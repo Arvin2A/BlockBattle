@@ -33,6 +33,7 @@ import { clearStun } from './combat/stun.js';
 import { getAttackPose } from './combat/attackSprite.js';
 import { updateLaunchArc, updateLandingHitstun, isInvincible, applyVictimShakes, restoreVictimShakes, isVictimShaking } from './combat/knockback.js';
 import { isAirDodgePhasing } from './combat/block.js';
+import { applySkin } from './combat/skins.js';
 import { MenuScene } from './scenes/MenuScene.js';
 import { fadeOutTo } from './scenes/transitions.js';
 import { player1Character, player2Character, player1Variant, player2Variant, CharacterSelectScene } from './scenes/CharacterSelectScreen.js';
@@ -1877,6 +1878,7 @@ function startCharacterIntro(scene, player) {
     const intro = scene.add.sprite(player.x, player.y, key)
         .setDepth(player.depth)
         .setFlipX(player.lastDir.x < 0);
+    applySkin(intro, player.skin);
     scene.objs.add(intro);
     const introSound = INTRO_SOUNDS[player.texture.key];
     if (introSound) {

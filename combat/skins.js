@@ -26,6 +26,8 @@ export const GOLD_TEXTURES = [
     { key: 'crowbarman', path: 'assets/sprites/crowbarman/crowbarman-default-gold.png' },
     { key: 'demolitionistman', path: 'assets/sprites/crowbarman/crowbarman-demolishionist-gold.png' },
     { key: 'gunman', path: 'assets/sprites/gunman/gunman-default-gold.png' },
+    { key: 'swordmanintro', path: 'assets/sprites/swordman/intro-gold.png', frame: [130, 200] },
+    { key: 'hammermanintro', path: 'assets/sprites/hammerman/malletintro-gold.png', frame: [200, 100] },
     { key: 'sledge_idle', path: 'assets/sprites/hammerman/sledge_idle-gold.png' },
     { key: 'sledgehammeratk', path: 'assets/sprites/hammerman/sledgehammerswing-gold.png', frame: [150, 150] },
     { key: 'sledge_walk', path: 'assets/sprites/hammerman/sledge_walk-gold.png', frame: [150, 150] },
