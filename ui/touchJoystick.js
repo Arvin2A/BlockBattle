@@ -9,12 +9,12 @@ const HORIZONTAL_DEADZONE = 0.35;
 
 export function addThumbstick(scene, { x, y, radius = 80, onChange, container = null }) {
     const base = scene.add.circle(x, y, radius, HEX.panel, 0.4)
-        .setStrokeStyle(3, HEX.border, 0.35)
+        .setStrokeStyle(3, HEX.white, 0.35)
         .setScrollFactor(0)
         .setDepth(999)
         .setInteractive()
         .setData('silentHover', true);
-    const knob = scene.add.circle(x, y, radius * 0.45, HEX.border, 0.35)
+    const knob = scene.add.circle(x, y, radius * 0.45, HEX.white, 0.35)
         .setScrollFactor(0)
         .setDepth(1000);
     container?.add(base);
@@ -43,14 +43,14 @@ export function addThumbstick(scene, { x, y, radius = 80, onChange, container = 
     const press = pointer => {
         if (pointerId !== null && pointerId !== pointer.id) return;
         pointerId = pointer.id;
-        knob.setFillStyle(HEX.border, 0.6);
+        knob.setFillStyle(HEX.white, 0.6);
         follow(pointer);
     };
 
     const release = pointer => {
         if (pointer.id !== pointerId) return;
         pointerId = null;
-        knob.setPosition(x, y).setFillStyle(HEX.border, 0.35);
+        knob.setPosition(x, y).setFillStyle(HEX.white, 0.35);
         setHeld({ left: false, right: false });
     };
 

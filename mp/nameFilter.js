@@ -17,7 +17,7 @@ const MIN_GLUED_PART_LENGTH = 3;
 // They're removed from a name before looking for hidden words.
 const SAFE_WORDS = [
     'therapist', 'scraping', 'draping', 'trimming', 'brimming', 'thumping',
-    'socialis', 'specialis', 'commercialis', 'provincialis', 'sclerotic', 'snigger',
+    'socialis', 'specialis', 'commercialis', 'provincialis', 'sclerotic',
     'scunthorpe', 'shiitake', 'shitake', 'chigger',
     'dickens', 'dickinson', 'dickson', 'dickey', 'dicker', 'benedick',
     'cocktail', 'cockatoo', 'cockatiel', 'cockpit', 'cockroach', 'cockney', 'cockle', 'cockerel',
@@ -205,11 +205,13 @@ export function createNameFilter(wordListText) {
 
     function checkName(name) {
         if (hasWildWord(name)) return true;
+        const spaced = toAsciiName(name).replace(/([a-z])([A-Z])/g, '$1 $2');
         return ['i', 'l'].some(iOrL => {
             const normalized = normalize(name, iOrL);
             const whole = squash(normalized);
             if (!whole) return false;
-            const parts = normalized.split(/[^a-z0-9]+/).filter(Boolean);
+            const camelParts = normalize(spaced, iOrL).split(/[^a-z0-9]+/).filter(part => part.length >= MIN_GLUED_PART_LENGTH);
+            const parts = [...normalized.split(/[^a-z0-9]+/), ...camelParts].filter(Boolean);
             if ([whole, ...parts].some(candidate => wholeWords.some(word => word.test(candidate)))) return true;
             const unsafe = SAFE_WORDS.reduce((text, safe) => text.replaceAll(safe.replace(I_OR_L, iOrL), ' '), whole);
             return hiddenWords.some(word => word.test(unsafe));

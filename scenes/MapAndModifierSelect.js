@@ -8,7 +8,7 @@ import { DEFAULT_MAP, MAP_LIST, SECRET_MAPS, getRandomMap } from './GameScene/Ma
 import { preloadMapSelection } from './GameScene/preload.js';
 import { fadeOutTo } from './transitions.js';
 import { clipScrollablePanel } from '../ui/clipScroll.js';
-import { CHAOS_TIERS, FONTS, COLORS, HEX, textStyle } from '../ui/theme.js';
+import { CHAOS_TIERS, FONTS, COLORS, HEX, darken, textStyle } from '../ui/theme.js';
 import { formatModifierValue, getEnabledCustomValues, modifierOptions } from '../modifiers.js';
 import { MODIFIER_ACHIEVEMENT_WARNING, warnModifiersOnce } from '../ui/modifierWarning.js';
 import { botMode, simulationMode } from '../gameSettings.js';
@@ -183,7 +183,7 @@ export class MapAndModifierSelectScene extends Phaser.Scene {
 	createButtons(offsetY) {
 		const nextButton = this.add.rectangle(NEXT_X, offsetY + 555, 220, 45, 0x228b22)
 			.setDepth(BUTTON_DEPTH)
-			.setStrokeStyle(3, 0xffffff)
+			.setStrokeStyle(4, darken(0x228b22))
 			.setInteractive({ useHandCursor: true });
 		this.add.text(NEXT_X, offsetY + 555, 'NEXT', {
 			fontFamily: 'GameFont',
@@ -196,7 +196,7 @@ export class MapAndModifierSelectScene extends Phaser.Scene {
 
 		const backButton = this.add.rectangle(BACK_X, offsetY + 555, 220, 45, 0x686868)
 			.setDepth(BUTTON_DEPTH)
-			.setStrokeStyle(3, 0xffffff)
+			.setStrokeStyle(4, darken(0x686868))
 			.setInteractive({ useHandCursor: true });
 		this.add.text(BACK_X, offsetY + 555, 'BACK', {
 			fontFamily: 'GameFont',
@@ -266,7 +266,7 @@ export class MapAndModifierSelectScene extends Phaser.Scene {
 				.setInteractive({ useHandCursor: true })
 				.setData('silentHover', true);
 			const card = this.add.rectangle(WHEEL.x, WHEEL.y, WHEEL.cardWidth, WHEEL.cardHeight, 0x000000, 0)
-				.setStrokeStyle(4, 0x686868)
+				.setStrokeStyle(4, HEX.border)
 				.setInteractive({ useHandCursor: true })
 				.setData('silentHover', true);
 			const name = this.add.text(WHEEL.x, WHEEL.y + WHEEL.cardHeight / 2 + 16, map.name, {
@@ -308,7 +308,7 @@ export class MapAndModifierSelectScene extends Phaser.Scene {
 				const alpha = selected ? 1 : shown ? WHEEL.neighborAlpha : 0;
 				const nameY = targetY + (WHEEL.cardHeight / 2 + 16) * scale;
 
-				mapCard.card.setStrokeStyle(4, selected ? 0xffffff : 0x686868);
+				mapCard.card.setStrokeStyle(4, selected ? HEX.highlight : HEX.border);
 				mapCard.name.setColor(selected ? COLORS.text : '#888888');
 				mapCard.card.input.enabled = shown;
 				mapCard.preview.input.enabled = shown;
@@ -442,8 +442,8 @@ export class MapAndModifierSelectScene extends Phaser.Scene {
 			width: MODIFIER_PANEL.width,
 			height: MODIFIER_PANEL.height,
 			scrollMode: 0,
-			background: this.add.rectangle(0, 0, MODIFIER_PANEL.width, MODIFIER_PANEL.height, 0x171717)
-				.setStrokeStyle(3, 0x686868),
+			background: this.add.rectangle(0, 0, MODIFIER_PANEL.width, MODIFIER_PANEL.height, HEX.panel)
+				.setStrokeStyle(3, HEX.highlight),
 			panel: { child: content, mask: false },
 			sliderY: {
 				track: this.add.rectangle(0, 0, 12, 0, 0x555555),
@@ -473,7 +473,7 @@ export class MapAndModifierSelectScene extends Phaser.Scene {
 				space: { left: 16, right: 16, top: 8, bottom: 8, item: 4 }
 			});
 			const background = this.add.rectangle(0, 0, MODIFIER_PANEL.cardWidth, MODIFIER_PANEL.cardHeight, tier.hex, 0)
-				.setStrokeStyle(3, tier.hex);
+				.setStrokeStyle(3, darken(tier.hex));
 			card.addBackground(background);
 			const name = this.add.text(0, 0, modifier.name, {
 				fontFamily: FONTS.body,
@@ -513,8 +513,8 @@ export class MapAndModifierSelectScene extends Phaser.Scene {
 			this.modifierCards.forEach(modifierCard => {
 				const enabled = modifierOptions[modifierCard.modifierKey].enabled;
 				modifierCard.background
-					.setFillStyle(modifierCard.tier.hex, enabled ? 0.22 : 0)
-					.setStrokeStyle(enabled ? 4 : 2, modifierCard.tier.hex, enabled ? 1 : 0.45);
+					.setFillStyle(modifierCard.tier.hex, enabled ? 0.3 : 0.08)
+					.setStrokeStyle(enabled ? 4 : 3, darken(modifierCard.tier.hex, enabled ? 0.45 : 0.65));
 				modifierCard.name.setAlpha(enabled ? 1 : 0.6);
 				modifierCard.description.setColor(enabled ? COLORS.text : '#888888');
 			});

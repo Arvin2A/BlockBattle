@@ -7,6 +7,7 @@ import {
     ACHIEVEMENTS,
     countDoneAchievements,
     getAchievementProgress,
+    getAchievementTargets,
     getMasteryProgress,
     getSaveData,
     getRequiredAchievement,
@@ -17,7 +18,8 @@ import {
 import { createTransferCode, redeemTransferCode } from '../mp/saveTransfer.js';
 import { preloadAchievementIcons } from '../scenes/GameScene/preload.js';
 import { clipScrollablePanel } from './clipScroll.js';
-import { COLORS, FONTS, HEX, makeButton, makePanel, textStyle } from './theme.js';
+import { getCharacterTexture } from '../characterTextures.js';
+import { COLORS, FONTS, HEX, darken, makeButton, makePanel, textStyle } from './theme.js';
 import { getConnectedControllers, getMenuGamepadInput } from '../navigation.js';
 
 const PANEL = { x: 500, y: 300, width: 780, height: 564 };
@@ -27,6 +29,8 @@ const ICON_SIZE = 72;
 const LOCKED_ALPHA = 0.25;
 const DESCRIPTION_WIDTH = 360;
 const REWARD_WIDTH = 170;
+const TARGET_ICON = { size: 22, gap: 3, unbeatenTint: 0x808080, unbeatenAlpha: 0.3 };
+const TIP = { padX: 8, height: 24, offsetY: 24, depth: 50 };
 const SAVE_BUTTON = { y: TOP + PANEL.height - 34, width: 230, height: 38, offset: 230 };
 const SCROLL_STEP = 0.12;
 const CODE_ENTRY = { width: 420, height: 230, inputY: 288, inputWidth: 240, inputHeight: 52 };
@@ -103,6 +107,7 @@ export class AchievementsScene extends Phaser.Scene {
         closeBox.on('pointerdown', () => this.finish());
 
         this.buildList();
+        this.buildTip();
         this.buildSaveButtons();
 
         const keyboard = this.input.keyboard;
@@ -119,7 +124,7 @@ export class AchievementsScene extends Phaser.Scene {
             width: LIST.width,
             height: LIST.height,
             scrollMode: 0,
-            background: this.add.rectangle(0, 0, LIST.width, LIST.height, HEX.panel).setStrokeStyle(3, HEX.cpu),
+            background: this.add.rectangle(0, 0, LIST.width, LIST.height, HEX.panel).setStrokeStyle(3, HEX.border),
             panel: { child: content, mask: false },
             sliderY: {
                 track: this.add.rectangle(0, 0, 12, 0, 0x555555),
@@ -144,7 +149,7 @@ export class AchievementsScene extends Phaser.Scene {
             space: { left: 12, right: 12, top: 10, bottom: 10, item: 14 }
         });
         card.addBackground(this.add.rectangle(0, 0, LIST.cardWidth, LIST.cardHeight, HEX.accent, done ? 0.12 : 0)
-            .setStrokeStyle(done ? 3 : 2, done ? HEX.accent : HEX.cpu));
+            .setStrokeStyle(done ? 3 : 2, done ? darken(HEX.accent) : HEX.border));
 
         const icon = fitIcon(this.add.image(0, 0, achievement.icon), ICON_SIZE).setAlpha(done ? 1 : locked ? LOCKED_ALPHA : 0.45);
         if (locked) icon.setTint(HEX.cpu);
@@ -157,6 +162,8 @@ export class AchievementsScene extends Phaser.Scene {
         details.add(this.add.text(0, 0, achievement.description, textStyle('body', {
             fontSize: '14px', fill: locked ? COLORS.cpu : COLORS.muted, wordWrap: { width: DESCRIPTION_WIDTH }, lineSpacing: 2
         })), { align: 'left' });
+        const targets = getAchievementTargets(achievement);
+        if (targets.length) details.add(this.buildTargetStrip(targets, locked), { align: 'left' });
         card.add(details, { proportion: 1, align: 'center' });
 
         const reward = this.rexUI.add.sizer({ orientation: 'y', width: REWARD_WIDTH, space: { item: 3 } });
@@ -170,6 +177,42 @@ export class AchievementsScene extends Phaser.Scene {
         })), { align: 'center' });
         card.add(reward, { proportion: 0, align: 'center' });
         return card;
+    }
+
+    buildTargetStrip(targets, locked) {
+        const strip = this.rexUI.add.sizer({ orientation: 'x', space: { item: TARGET_ICON.gap } });
+        targets.forEach(target => {
+            const icon = fitIcon(this.add.image(0, 0, getCharacterTexture(target.character, target.variant)), TARGET_ICON.size);
+            if (!target.beaten) icon.setTint(TARGET_ICON.unbeatenTint).setAlpha(TARGET_ICON.unbeatenAlpha);
+            else if (locked) icon.setAlpha(LOCKED_ALPHA);
+            icon.setInteractive();
+            icon.on('pointerover', pointer => this.showTip(icon, target, pointer));
+            icon.on('pointerout', () => this.hideTip());
+            strip.add(icon, { align: 'center' });
+        });
+        return strip;
+    }
+
+    buildTip() {
+        const box = this.add.rectangle(0, 0, 10, TIP.height, HEX.button).setStrokeStyle(2, HEX.border);
+        const label = this.add.text(0, 0, '', textStyle('body', { fontSize: '13px' })).setOrigin(0.5);
+        this.tip = { box, label, container: this.add.container(0, 0, [box, label]).setDepth(TIP.depth).setVisible(false) };
+        this.panel.on('scroll', () => this.hideTip());
+    }
+
+    showTip(icon, target, pointer) {
+        if (Math.abs(pointer.y - LIST.y) > LIST.height / 2 - 6) return;
+        const { box, label, container } = this.tip;
+        label.setText(target.beaten ? target.label : `${target.label} - NOT YET`)
+            .setColor(target.beaten ? COLORS.text : COLORS.muted);
+        box.setSize(label.width + TIP.padX * 2, TIP.height);
+        const half = box.width / 2;
+        const x = Phaser.Math.Clamp(icon.x, PANEL.x - PANEL.width / 2 + half, PANEL.x + PANEL.width / 2 - half);
+        container.setPosition(x, icon.y - TIP.offsetY).setVisible(true);
+    }
+
+    hideTip() {
+        this.tip?.container.setVisible(false);
     }
 
     buildSaveButtons() {
@@ -359,7 +402,7 @@ export class AchievementToastScene extends Phaser.Scene {
         const flash = this.add.rectangle(0, 0, TOAST.width, TOAST.height, HEX.accent, 0.9).setVisible(false);
         const parts = [
             flash,
-            makePanel(this, 0, 0, TOAST.width, TOAST.height).setStrokeStyle(3, completed ? HEX.accent : HEX.cpu),
+            makePanel(this, 0, 0, TOAST.width, TOAST.height).setStrokeStyle(3, completed ? darken(HEX.accent) : HEX.border),
             fitIcon(this.add.image(left + 40, 0, achievement.icon), 52),
             this.add.text(textX, -27, completed ? 'ACHIEVEMENT UNLOCKED!' : 'ACHIEVEMENT PROGRESS', textStyle('body', {
                 fontSize: '12px', fill: completed ? COLORS.accent : COLORS.muted

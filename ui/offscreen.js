@@ -12,7 +12,7 @@ const POINTER = { size: 22, alpha: 0.9, depth: 900, stroke: 3 };
 const DISTANCE_SCALE = { near: 1, far: 0.6, farPx: 1200 };
 
 function pointerColor(player) {
-    return player.isCpu ? HEX.cpu : PLAYER_COLORS[player.color]?.hex ?? HEX.border;
+    return player.isCpu ? HEX.cpu : PLAYER_COLORS[player.color]?.hex ?? HEX.white;
 }
 
 function createArrow(scene, player) {

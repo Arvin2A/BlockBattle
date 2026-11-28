@@ -230,6 +230,25 @@ export function getMasteryWins(characterKey) {
     return [...(save.masteryWins[characterKey] ?? [])];
 }
 
+export function getMasteryAchievement(characterKey) {
+    return ACHIEVEMENTS.find(achievement => achievement.masteryOf === characterKey) ?? null;
+}
+
+export function isMasteryDifficulty(difficulty) {
+    return MASTERY_DIFFICULTIES.includes(difficulty);
+}
+
+export function getAchievementTargets(achievement) {
+    if (!achievement.masteryOf && !achievement.botDifficulty) return [];
+    const wins = new Set(achievement.masteryOf
+        ? save.masteryWins[achievement.masteryOf] ?? []
+        : save.botWins[achievement.botDifficulty] ?? []);
+    return BOT_TARGETS.map(key => {
+        const [character, variant] = key.split(':');
+        return { key, character, variant, label: fighterName(character, variant), beaten: wins.has(key) };
+    });
+}
+
 export function getAchievementProgress(achievement) {
     if (achievement.botDifficulty) return save.botWins[achievement.botDifficulty]?.length ?? 0;
     if (achievement.masteryOf) return getMasteryProgress(achievement).wins;

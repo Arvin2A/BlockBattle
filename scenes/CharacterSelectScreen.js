@@ -21,7 +21,7 @@ import { createFighterDemo } from "../ui/fighterDemo.js";
 import { chosenSkin, isGoldSkinEnabled, isGoldSkinUnlocked, setGoldSkinEnabled } from "../combat/skins.js";
 import { openAdvancedInfo } from "../ui/advancedInfo.js";
 import { withCharacterInfoWarning } from "../ui/characterInfoWarning.js";
-import { botTargetKey, getBotMasterAchievement, getBotWins, getRequiredAchievement, isAchievementDone, isVariantUnlocked } from "../achievements.js";
+import { botTargetKey, getBotMasterAchievement, getBotWins, getMasteryAchievement, getMasteryProgress, getMasteryWins, getRequiredAchievement, isAchievementDone, isMasteryDifficulty, isVariantUnlocked } from "../achievements.js";
 import {
     getConnectedControllers,
     getMenuGamepadInput
@@ -165,7 +165,7 @@ export class CharacterSelectScene extends Phaser.Scene {
         this.tiles = this.characters.map((character, index) => {
             const { x, y } = this.tilePosition(index);
             const box = this.add.rectangle(x, y, cell, cell, 0x1e1e1e, 0.92)
-                .setStrokeStyle(2, 0x555555)
+                .setStrokeStyle(2, HEX.border)
                 .setInteractive({ useHandCursor: true })
                 .setData('silentHover', true);
             const icon = this.add.image(x, y - cell * 0.08, character.key).setDisplaySize(cell * 0.72, cell * 0.72);
@@ -173,10 +173,11 @@ export class CharacterSelectScene extends Phaser.Scene {
                 fontSize: `${Math.round(cell * 0.13)}px`
             })).setOrigin(0.5);
             const check = this.drawCheck(x + cell / 2 - 16, y - cell / 2 + 18, 1);
+            const masteryCheck = this.drawCheck(x - cell / 2 + 16, y - cell / 2 + 18, 1, HEX.mastery);
             box.on('pointerdown', pointer => this.pickFromGrid(index, pointer.rightButtonDown()));
-            box.on('pointerover', () => box.setStrokeStyle(2, 0x999999));
-            box.on('pointerout', () => box.setStrokeStyle(2, 0x555555));
-            return { box, icon, name, check, x, y };
+            box.on('pointerover', () => box.setStrokeStyle(2, HEX.borderHover));
+            box.on('pointerout', () => box.setStrokeStyle(2, HEX.border));
+            return { box, icon, name, check, masteryCheck, x, y };
         });
 
         [1, 2].forEach(player => {
@@ -262,6 +263,8 @@ export class CharacterSelectScene extends Phaser.Scene {
         });
 
         if (slot.isCpu) this.buildDifficulty(player, columnX, top + 244, top + 148);
+        const masteryText = slot.isCpu || !this.tracksProgress ? null
+            : this.add.text(columnX, top + 148, '', textStyle('body', { fontSize: '13px', fill: COLORS.mastery })).setOrigin(0.5);
         const goldToggle = slot.isCpu ? null : makeButton(this, columnX, top + 254, GOLD_TOGGLE.width, GOLD_TOGGLE.height, '', () => this.toggleGold(player), 15);
         const lockNote = this.add.text(columnX, top + 228, 'LOCKED - SEE ACHIEVEMENTS', textStyle('body', {
             fontSize: '14px', fill: COLORS.error
@@ -272,6 +275,9 @@ export class CharacterSelectScene extends Phaser.Scene {
         ]).setDepth(5).setVisible(false);
         const previewCheck = this.add.text(previewX, previewY - previewHeight / 2 + 20, 'DEFEATED', textStyle('title', {
             fontSize: '22px', fill: COLORS.accent, strokeThickness: 4
+        })).setOrigin(0.5).setDepth(6).setVisible(false);
+        const previewMastery = this.add.text(previewX, previewY - previewHeight / 2 + 44, 'MASTERY WIN', textStyle('title', {
+            fontSize: '16px', fill: COLORS.mastery, strokeThickness: 4
         })).setOrigin(0.5).setDepth(6).setVisible(false);
 
         const readyY = top + height - 42;
@@ -305,7 +311,7 @@ export class CharacterSelectScene extends Phaser.Scene {
             fontSize: '18px', fill: slot.colors.text, strokeThickness: 0
         })).setOrigin(0.5);
 
-        slot.card = { demo, name, variantText, variantArrows, lockShade, readyImage, refreshReady, lockNote, lockedPreview, previewCheck, goldToggle };
+        slot.card = { demo, name, variantText, variantArrows, lockShade, readyImage, refreshReady, lockNote, lockedPreview, previewCheck, previewMastery, masteryText, goldToggle };
     }
 
     buildPad(player, x, y) {
@@ -332,7 +338,7 @@ export class CharacterSelectScene extends Phaser.Scene {
 
     buildDifficulty(player, x, y, progressY) {
         const label = this.add.text(x, y, '', textStyle('body', { fontSize: '18px', fill: COLORS.accent })).setOrigin(0.5);
-        const tracksBotMaster = botMode && !simulationMode;
+        const tracksBotMaster = this.tracksProgress;
         const progress = this.add.text(x, progressY, '', textStyle('body', { fontSize: '13px', fill: COLORS.muted })).setOrigin(0.5);
         const show = () => {
             label.setText(`CPU: ${botDifficulty[player]}`);
@@ -369,10 +375,14 @@ export class CharacterSelectScene extends Phaser.Scene {
         show();
     }
 
-    drawCheck(cx, cy, size) {
+    get tracksProgress() {
+        return botMode && !simulationMode;
+    }
+
+    drawCheck(cx, cy, size, color = HEX.accent) {
         const check = this.add.graphics().setDepth(6).setVisible(false);
         const points = [[cx - 8 * size, cy], [cx - 2 * size, cy + 6 * size], [cx + 9 * size, cy - 7 * size]];
-        [[7 * size, 0x000000], [4 * size, HEX.accent]].forEach(([width, color]) => {
+        [[7 * size, 0x000000], [4 * size, color]].forEach(([width, color]) => {
             check.lineStyle(width, color, 1).beginPath().moveTo(...points[0]);
             check.lineTo(...points[1]).lineTo(...points[2]).strokePath();
         });
@@ -380,7 +390,38 @@ export class CharacterSelectScene extends Phaser.Scene {
     }
 
     beatenCharacters() {
-        return new Set(botMode && !simulationMode ? getBotWins(botDifficulty[2]) : []);
+        return new Set(this.tracksProgress ? getBotWins(botDifficulty[2]) : []);
+    }
+
+    activeMastery() {
+        if (!this.tracksProgress) return null;
+        const achievement = getMasteryAchievement(this.characters[this.slots[1].index].key);
+        if (!achievement || isAchievementDone(achievement) || getRequiredAchievement(achievement)) return null;
+        return achievement;
+    }
+
+    refreshMastery() {
+        const masteryText = this.slots[1].card?.masteryText;
+        const achievement = this.tracksProgress ? getMasteryAchievement(this.characters[this.slots[1].index].key) : null;
+        const active = this.activeMastery();
+        const wins = new Set(active ? getMasteryWins(active.masteryOf) : []);
+        this.tiles.forEach((tile, index) => {
+            const character = this.characters[index];
+            tile.masteryCheck.setVisible(Boolean(active)
+                && character.variants.every(variant => wins.has(botTargetKey(character.key, variant.name))));
+        });
+        const cpu = this.slots[2];
+        const cpuCharacter = this.characters[cpu.index];
+        cpu.card?.previewMastery.setVisible(Boolean(active) && cpu.isCpu
+            && wins.has(botTargetKey(cpuCharacter.key, cpuCharacter.variants[cpu.variant].name)));
+        if (!masteryText) return;
+        if (!achievement) return masteryText.setText('');
+        if (isAchievementDone(achievement)) return masteryText.setText(`${achievement.name} COMPLETE`).setColor(COLORS.accent);
+        if (!active) return masteryText.setText(`${achievement.name} LOCKED`).setColor(COLORS.cpu);
+        const { wins: count, targets } = getMasteryProgress(achievement);
+        const counts = isMasteryDifficulty(botDifficulty[2]);
+        masteryText.setText(`${achievement.name}: ${count} / ${targets}${counts ? ' BEATEN' : ' (HARD+)'}`)
+            .setColor(counts ? COLORS.mastery : COLORS.cpu);
     }
 
     refreshBotWins() {
@@ -395,6 +436,7 @@ export class CharacterSelectScene extends Phaser.Scene {
             const target = botTargetKey(character.key, character.variants[slot.variant].name);
             slot.card?.previewCheck.setVisible(slot.isCpu && beaten.has(target));
         });
+        this.refreshMastery();
     }
 
     pickFromGrid(index, wantsP2) {
@@ -545,7 +587,7 @@ export class CharacterSelectScene extends Phaser.Scene {
         const enabled = unlocked && isGoldSkinEnabled(character.key);
         [goldToggle.box, goldToggle.text].forEach(part => part.setVisible(true).setAlpha(unlocked ? 1 : 0.4));
         goldToggle.text.setText(!owned ? 'GOLD: NONE' : enabled ? 'GOLD: ON' : 'GOLD: OFF').setColor(enabled ? COLORS.accent : COLORS.muted);
-        goldToggle.box.setStrokeStyle(3, enabled ? HEX.accent : HEX.border);
+        goldToggle.box.setStrokeStyle(4, enabled ? HEX.accent : HEX.border);
     }
 
     refreshGrid() {

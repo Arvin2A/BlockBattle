@@ -21,7 +21,8 @@ export const COLORS = {
     ready: '#2fa100',
     stroke: '#000000',
     new: '#5dff6a',
-    changed: '#ffde4d'
+    changed: '#ffde4d',
+    mastery: '#ff9a2e'
 };
 
 export const HEX = {
@@ -32,9 +33,15 @@ export const HEX = {
     simCpu1: 0x000000,
     simCpu2: 0xffffff,
     accent: 0xffd34d,
+    mastery: 0xff9a2e,
     panel: 0x171717,
     panelHover: 0x444444,
-    border: 0xffffff,
+    button: 0x111111,
+    buttonHover: 0xffffff,
+    border: 0x000000,
+    borderHover: 0xbbbbbb,
+    highlight: 0x808080,
+    white: 0xffffff,
     error: 0xff6b6b,
     danger: 0xff1010,
     lockedPanel: 0x3a1414,
@@ -63,6 +70,11 @@ export function playerHex(slot) {
     return slot === 'p2' ? HEX.p2 : HEX.p1;
 }
 
+export function darken(hex, amount = 0.5) {
+    const channel = shift => Math.round(((hex >> shift) & 0xff) * (1 - amount)) << shift;
+    return channel(16) | channel(8) | channel(0);
+}
+
 export function textStyle(kind = 'body', overrides = {}) {
     const base = kind === 'title'
         ? { fontFamily: FONTS.title, fontSize: '32px', fill: COLORS.text, stroke: COLORS.stroke, strokeThickness: 5 }
@@ -76,15 +88,25 @@ export function makePanel(scene, x, y, width, height, alpha = 0.95) {
 }
 
 export function makeButton(scene, x, y, width, height, label, onClick, fontSize = 24) {
-    const box = scene.add.rectangle(x, y, width, height, HEX.panel)
-        .setStrokeStyle(3, HEX.border)
+    const box = scene.add.rectangle(x, y, width, height, HEX.button)
+        .setStrokeStyle(4, HEX.border)
         .setInteractive({ useHandCursor: true });
     const text = scene.add.text(x, y, label, textStyle('body', {
         fontSize: `${fontSize}px`,
-        align: 'center'
+        align: 'center',
+        stroke: COLORS.stroke,
+        strokeThickness: Math.max(3, Math.round(fontSize / 4))
     })).setOrigin(0.5);
-    box.on('pointerover', () => box.setFillStyle(HEX.panelHover));
-    box.on('pointerout', () => box.setFillStyle(HEX.panel));
+    let restingStroke = null;
+    box.on('pointerover', () => {
+        restingStroke = { width: box.lineWidth, color: box.strokeColor };
+        box.setFillStyle(HEX.buttonHover).setStrokeStyle(4, HEX.borderHover);
+    });
+    box.on('pointerout', () => {
+        box.setFillStyle(HEX.button);
+        if (restingStroke) box.setStrokeStyle(restingStroke.width, restingStroke.color);
+        restingStroke = null;
+    });
     box.on('pointerdown', () => {
         scene.sound.play('hover2');
         onClick();

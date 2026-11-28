@@ -77,7 +77,7 @@ function stepVolume(value, direction) {
 const percent = value => `${Math.round(value * 100)}%`;
 
 function setEnabled({ box, text }, enabled) {
-    box.setFillStyle(HEX.panel).setStrokeStyle(3, enabled ? HEX.border : HEX.cpu);
+    box.setFillStyle(HEX.button).setStrokeStyle(4, HEX.border);
     text.setColor(enabled ? COLORS.text : COLORS.cpu);
     if (enabled) box.setInteractive({ useHandCursor: true });
     else box.disableInteractive();

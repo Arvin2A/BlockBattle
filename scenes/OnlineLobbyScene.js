@@ -18,7 +18,7 @@ import { MODIFIER_ACHIEVEMENT_WARNING, warnModifiersOnce } from '../ui/modifierW
 import { createNameFilter } from '../mp/nameFilter.js';
 import inappropriateWords from '../assets/inappropriate_words?raw';
 import { getOnlineServerHost, getServerName, isOnlineConfigured, makeInviteLink } from '../mp/serverConfig.js';
-import { CHAOS_TIERS, COLORS, HEX, makeButton, makePanel } from '../ui/theme.js';
+import { CHAOS_TIERS, COLORS, HEX, darken, makeButton, makePanel } from '../ui/theme.js';
 import { openAdvancedInfo } from '../ui/advancedInfo.js';
 import { withCharacterInfoWarning } from '../ui/characterInfoWarning.js';
 import { openFighterPicker } from '../ui/fighterPicker.js';
@@ -51,7 +51,7 @@ const MEMBER_STATUS_GAP = 10;
 const COPY_LINK = { x: PANEL.x, y: 146, width: PANEL.width, height: 30, copiedMs: 1500 };
 const MODIFIER_LIST = { width: 520, height: 440, listHeight: 330, cardWidth: 440 };
 const SUB_SCREENS = ['create', 'stage', 'modifiers', 'browse', 'invite'];
-const ROOM = { infoY: 210, playerYs: [244, 284], rowHeight: 38, bansY: 320, stageY: 352, viewersY: 392, closeArmMs: 2500 };
+const ROOM = { infoY: 210, playerYs: [242, 288], rowHeight: 38, bansY: 320, stageY: 352, viewersY: 392, closeArmMs: 2500 };
 const ROOM_STAGE_BUTTON = { width: 120, height: 26 };
 const ROOM_VIEWERS_BUTTON = { width: 200, height: 30 };
 const VIEWER_ROWS = { top: 236, gap: 42, height: 36 };
@@ -345,7 +345,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
     }
 
     showHostingHelp() {
-        this.add.rectangle(500, 320, 760, 330, 0x171717, 0.95).setStrokeStyle(3, 0xffffff);
+        makePanel(this, 500, 320, 760, 330);
         this.add.text(500, 200, "ONLINE ISN'T SET UP FOR THIS WEBSITE", {
             fontFamily: 'VCROSD',
             fontSize: '24px',
@@ -426,7 +426,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
                 width: MODIFIER_LIST.cardWidth,
                 space: { left: 12, right: 12, top: 8, bottom: 8, item: 4 }
             });
-            card.addBackground(this.add.rectangle(0, 0, MODIFIER_LIST.cardWidth, 10, tier.hex, 0.15).setStrokeStyle(2, tier.hex));
+            card.addBackground(this.add.rectangle(0, 0, MODIFIER_LIST.cardWidth, 10, tier.hex, 0.15).setStrokeStyle(2, darken(tier.hex)));
             let setting = '';
             if (modifier.clicker && entry.value !== undefined) setting = `   ${formatModifierValue({ ...modifier, value: entry.value })}`;
             if (modifier.collisionToggle) setting = `   ${entry.collisions ? 'COLLIDE ON' : 'COLLIDE OFF'}`;
@@ -446,7 +446,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
             width: listWidth,
             height: MODIFIER_LIST.listHeight,
             scrollMode: 0,
-            background: this.add.rectangle(0, 0, listWidth, MODIFIER_LIST.listHeight, 0x202020).setStrokeStyle(2, 0x444444),
+            background: this.add.rectangle(0, 0, listWidth, MODIFIER_LIST.listHeight, 0x202020).setStrokeStyle(2, HEX.border),
             panel: { child: content, mask: false },
             sliderY: {
                 track: this.add.rectangle(0, 0, 12, 0, 0x444444),
@@ -503,7 +503,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
     }
 
     buildMatchPanel() {
-        this.add.rectangle(PANEL.x, PANEL.y, PANEL.width, PANEL.height, 0x171717, 0.92).setStrokeStyle(3, 0xffffff);
+        makePanel(this, PANEL.x, PANEL.y, PANEL.width, PANEL.height, 0.92);
         this.screens = {};
         this.buildHomeScreen();
         this.buildQuickScreen();
@@ -663,7 +663,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
     buildStageScreen() {
         this.screenTitle('stage', 'SELECT STAGE');
         this.stageCards = MAP_CHOICES.map(map => {
-            const card = this.add.rectangle(PANEL.x, 330, STAGE_CARD.width + 8, STAGE_CARD.height + 8, HEX.panel).setStrokeStyle(3, 0x686868)
+            const card = this.add.rectangle(PANEL.x, 330, STAGE_CARD.width + 8, STAGE_CARD.height + 8, HEX.panel).setStrokeStyle(3, HEX.border)
                 .setInteractive({ useHandCursor: true })
                 .setData('silentHover', true);
             const preview = this.add.image(PANEL.x, 330, MAPS[map]?.preview ?? 'randompreview')
@@ -693,7 +693,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
         for (let index = 0; index < MODIFIERS_PER_PAGE; index++) {
             const y = 228 + index * 38;
             const row = { key: null };
-            row.box = this.add.rectangle(PANEL.x, y, ROW_WIDTH, 32, HEX.panel).setStrokeStyle(2, 0xffffff)
+            row.box = this.add.rectangle(PANEL.x, y, ROW_WIDTH, 32, HEX.panel).setStrokeStyle(2, HEX.border)
                 .setInteractive({ useHandCursor: true })
                 .setData('silentHover', true);
             row.box.on('pointerdown', () => this.toggleModifier(row.key));
@@ -822,7 +822,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
         const controlX = offset => ROW_RIGHT - offset;
         this.roomPlayerRows = ROOM.playerYs.map(y => {
             const row = { member: null };
-            row.box = this.add.rectangle(PANEL.x, y, ROW_WIDTH, ROOM.rowHeight, HEX.panel).setStrokeStyle(2, HEX.border);
+            row.box = this.add.rectangle(PANEL.x, y, ROW_WIDTH, ROOM.rowHeight, HEX.panel).setStrokeStyle(3, HEX.border);
             row.swatch = this.add.rectangle(ROW_LEFT + 18, y, 18, 18, 0xffffff);
             row.name = text(this, ROW_LEFT + 36, y - 8, '', { fontFamily: 'VCROSD', fontSize: '17px' }).setOrigin(0, 0.5);
             row.status = text(this, ROW_LEFT + 36, y - 8, '', { fontFamily: 'VCROSD', fontSize: '13px' }).setOrigin(0, 0.5);
@@ -1097,7 +1097,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
             [row.map, row.swap, row.kick].forEach(button => showButton(button, controls));
             const color = PLAYER_COLORS[colors[index]];
             row.swatch.setFillStyle(color.hex, member ? 1 : 0.3);
-            row.box.setStrokeStyle(2, member?.ready ? HEX.accent : member?.you ? HEX.border : 0x666666);
+            row.box.setStrokeStyle(3, member?.ready ? HEX.accent : member?.you ? HEX.highlight : HEX.border);
             [row.readyShade, row.readyText].forEach(part => part.setVisible(visible && Boolean(member?.ready)));
             row.tag.setX(controls ? ROW_RIGHT - ROOM_CONTROLS.tagOffset : ROW_RIGHT - 15);
             if (!member) {
@@ -1556,7 +1556,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
         const locked = this.locked;
         this.fighterPanel.setFillStyle(locked ? HEX.lockedPanel : HEX.panel, 0.92)
             .setStrokeStyle(3, locked ? HEX.error : HEX.border);
-        this.nameButton.box.setStrokeStyle(3, locked ? HEX.error : HEX.border);
+        this.nameButton.box.setStrokeStyle(4, locked ? HEX.error : HEX.border);
         this.nameButton.text.setColor(locked ? COLORS.error : COLORS.text);
         this.fighterIcon.setTint(locked ? HEX.lockedTint : 0xffffff);
         [this.selectButton.box, this.selectButton.text].forEach(part => part.setAlpha(locked ? 0.4 : 1));
@@ -1578,7 +1578,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
         const enabled = unlocked && isGoldSkinEnabled(character.key);
         const label = !unlocked ? 'GOLD: NONE' : enabled ? 'GOLD: ON' : 'GOLD: OFF';
         this.goldButton.text.setText(label).setColor(enabled ? COLORS.accent : COLORS.muted);
-        this.goldButton.box.setStrokeStyle(3, enabled ? HEX.accent : HEX.border);
+        this.goldButton.box.setStrokeStyle(4, enabled ? HEX.accent : HEX.border);
         [this.goldButton.box, this.goldButton.text].forEach(part => part.setAlpha(this.locked || !unlocked ? 0.4 : 1));
     }
 
@@ -1777,7 +1777,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
             if (!key) return;
             const tier = CHAOS_TIERS[modifier.tier];
             row.box.setFillStyle(entry.enabled ? tier.hex : HEX.panel, entry.enabled ? 0.25 : 1)
-                .setStrokeStyle(entry.enabled ? 3 : 2, tier.hex, entry.enabled ? 1 : 0.45);
+                .setStrokeStyle(entry.enabled ? 3 : 2, darken(tier.hex, entry.enabled ? 0.45 : 0.65));
             row.name.setText(modifier.name).setColor(tier.css).setAlpha(entry.enabled ? 1 : 0.6);
             if (modifier.collisionToggle) {
                 row.value.setText(entry.collisions ? 'COLLIDE ON' : 'COLLIDE OFF').setFontSize(13);
@@ -1890,11 +1890,11 @@ export class OnlineLobbyScene extends Phaser.Scene {
         const canStart = full && this.everyoneReady;
         const rejected = Boolean(this.startErrorTimer);
         this.startButton.box.setVisible(visible && lobby.host).setAlpha(canStart || rejected ? 1 : 0.5)
-            .setStrokeStyle(3, rejected ? HEX.error : HEX.border);
+            .setStrokeStyle(4, rejected ? HEX.error : HEX.border);
         this.startButton.text.setVisible(visible && lobby.host).setAlpha(canStart || rejected ? 1 : 0.4)
             .setColor(rejected ? COLORS.error : COLORS.text);
         const ready = this.isReady;
-        this.readyButton.box.setVisible(visible).setStrokeStyle(3, ready ? HEX.accent : HEX.border);
+        this.readyButton.box.setVisible(visible).setStrokeStyle(4, ready ? HEX.accent : HEX.border);
         this.readyButton.text.setVisible(visible).setText(ready ? 'UNREADY' : 'READY')
             .setColor(ready ? COLORS.accent : COLORS.text);
         const layout = lobby.host ? HOST_BUTTON_X : GUEST_BUTTON_X;
