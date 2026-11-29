@@ -747,7 +747,7 @@ function isWithoutMower(player) {
 }
 
 function facingOf(player) {
-    return player.lastDir.x || (player.flipX ? -1 : 1);
+    return player.lastDir.x || player.facingX || 1;
 }
 
 function setupMower(scene, player) {
