@@ -88,6 +88,10 @@ export async function changePassword(oldPassword, newPassword) {
     return {};
 }
 
+export function getProfile(name) {
+    return post('profile', { name });
+}
+
 export function startAccountSync() {
     if (started) return;
     started = true;

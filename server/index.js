@@ -81,8 +81,10 @@ log(TOURNAMENT_CODES.length
     ? `Tournament rooms are on (${TOURNAMENT_CODES.length} code${TOURNAMENT_CODES.length === 1 ? '' : 's'} in BB_TOURNAMENT_CODE)`
     : 'Tournament rooms are off (set BB_TOURNAMENT_CODE to a comma-separated list of codes to turn them on)');
 
+const accounts = createAccounts(DATA_DIR, log);
 const lobby = new Lobby({
     maxMatches: MAX_MATCHES,
+    accountName: token => accounts.nameForToken(token),
     tournamentCodes: TOURNAMENT_CODES,
     log,
     discord,
@@ -103,7 +105,6 @@ const lobby = new Lobby({
 
 const serveStatic = createStaticHandler(path.join(ROOT, 'dist'), BASE_PATH);
 const saveTransfers = createSaveTransfers(log);
-const accounts = createAccounts(DATA_DIR, log);
 const SAVE_ROUTES = {
     [`${MP_PATH}/save`]: saveTransfers.save,
     [`${MP_PATH}/redeem`]: saveTransfers.redeem,
@@ -111,7 +112,8 @@ const SAVE_ROUTES = {
     [`${MP_PATH}/account/login`]: accounts.login,
     [`${MP_PATH}/account/sync`]: accounts.sync,
     [`${MP_PATH}/account/logout`]: accounts.logout,
-    [`${MP_PATH}/account/password`]: accounts.changePassword
+    [`${MP_PATH}/account/password`]: accounts.changePassword,
+    [`${MP_PATH}/account/profile`]: accounts.profile
 };
 
 function handleSaveTransfer(request, response, handler) {

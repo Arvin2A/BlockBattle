@@ -24,6 +24,7 @@ function getDeviceId() {
 }
 import { getOnlineServerUrl } from './serverConfig.js';
 import { PlayerFastPeer } from './rtc.js';
+import { readAccount } from './accountStore.js';
 
 class NetClient {
     constructor() {
@@ -98,6 +99,7 @@ class NetClient {
                     v: PROTOCOL_VERSION,
                     d: getDeviceId(),
                     n: this.name ?? undefined,
+                    a: this.accountToken() ?? undefined,
                     r: this.reconnecting ? this.resumeKey ?? undefined : undefined
                 });
             });
@@ -225,6 +227,16 @@ class NetClient {
         this.unwatchAway();
         this.fastPeer.close();
         socket.close();
+    }
+
+    accountToken() {
+        this.sentAccountToken = readAccount()?.token ?? null;
+        return this.sentAccountToken;
+    }
+
+    syncAccount() {
+        if (!this.connected || (readAccount()?.token ?? null) === this.sentAccountToken) return;
+        this.send({ t: 'account', a: this.accountToken() });
     }
 
     setName(name) {

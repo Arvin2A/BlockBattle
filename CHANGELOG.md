@@ -3,6 +3,8 @@
 ## 2026-11-29
 
 ### Added
+- Online names show accounts: signed in players appear as NAME (USERNAME), or just USERNAME when they match, in place of the #TAG (guests keep #TAG). The server verifies the account token sent with the online handshake (protocol 23). Signing in sets your online name to your username once; you can still change it.
+- Player profiles: hovering a signed in player's row in a lobby, tournament room or the player list covers it with a see-through black layer saying VIEW ACHIEVEMENTS; clicking opens their achievements, a read-only copy of the achievements panel (all achievements, no tabs) titled "USERNAME's ACHIEVEMENTS". The server serves it from POST /mp/account/profile.
 - FOREVER PLANKS modifier (orange): planks and walls of every kind (CHAINSAW's planks, MALLET's and SLEDGEHAMMER's steel walls) never expire and only go away when broken.
 - CHAINSAW chained building: in build mode, standing on a floor plank or a diagonal ramp, attack places the next plank end to end from it in the direction he's walking (or facing), continuing the floor sideways or the ramp along its slope. It only chains from the plank he's standing on, so he has to walk to the last plank to keep going; if that spot is taken, nothing is placed. Off a plank, placement aims like before.
 - Special while moving in build mode places a plank the normal aimed way (bypassing chaining). Plain double-taps don't trigger it.

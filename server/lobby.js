@@ -72,7 +72,8 @@ function resolveMap(choice) {
 }
 
 export class Lobby {
-    constructor({ launchAuthority, closeAuthority, maxMatches, log, getIce, discord, tournamentCodes = [] }) {
+    constructor({ launchAuthority, closeAuthority, maxMatches, log, getIce, discord, tournamentCodes = [], accountName = () => null }) {
+        this.accountName = accountName;
         this.tournamentCodes = [...new Set(tournamentCodes.map(code => String(code).trim()).filter(Boolean))];
         this.discord = discord ?? createDiscordNotifier({}, log);
         this.getIce = getIce ?? (async () => null);
@@ -98,6 +99,7 @@ export class Lobby {
             address,
             greeted: false,
             name: 'Player',
+            account: null,
             choice: null,
             state: 'idle',
             lobby: null,
@@ -245,6 +247,18 @@ export class Lobby {
         return randomId(3).toUpperCase();
     }
 
+    accountForToken(token) {
+        return typeof token === 'string' && token.length <= 100 ? this.accountName(token) : null;
+    }
+
+    setAccount(client, token) {
+        const account = this.accountForToken(token);
+        if (account === client.account) return;
+        client.account = account;
+        if (client.lobby) this.lobbyChanged(client.lobby);
+        else this.broadcastStatus();
+    }
+
     setName(client, raw) {
         const name = cleanName(raw);
         if (isNameBlocked(name) || isNameBlocked(String(raw ?? ''))) return false;
@@ -288,6 +302,7 @@ export class Lobby {
             client.greeted = true;
             this.dropStaleSpots(client);
             if (message.n !== undefined) this.setName(client, message.n);
+            client.account = this.accountForToken(message.a);
             sendJson(client.ws, { t: 'welcome', id: client.id, tag: client.tag, resume: client.resumeKey });
             this.sendRooms(client);
             this.broadcastStatus();
@@ -295,6 +310,9 @@ export class Lobby {
         }
 
         switch (message.t) {
+            case 'account':
+                this.setAccount(client, message.a);
+                break;
             case 'ping':
                 if (typeof message.c === 'number') sendJson(client.ws, { t: 'pong', c: message.c });
                 break;
@@ -688,6 +706,7 @@ export class Lobby {
                 variant: member.choice.variant,
                 skin: member.choice.skin ?? null,
                 tag: member.tag,
+                account: member.account ?? null,
                 you: member === viewer,
                 ready: Boolean(member.ready),
                 status: member.detached ? 'reconnecting' : member.away ? 'afk' : 'active'
@@ -725,6 +744,7 @@ export class Lobby {
                 tournament: true,
                 host: lobby.host.name,
                 hostTag: lobby.host.tag,
+                hostAccount: lobby.host.account ?? null,
                 mode: '1v1',
                 map: lobby.map,
                 modifiers: 0,
@@ -740,6 +760,7 @@ export class Lobby {
                 name: lobby.name,
                 host: lobby.members[0].name,
                 hostTag: lobby.members[0].tag,
+                hostAccount: lobby.members[0].account ?? null,
                 mode: lobby.mode,
                 map: lobby.map,
                 modifiers: lobby.modifiers.length,
@@ -764,6 +785,7 @@ export class Lobby {
             .slice(0, MAX_LISTED_PLAYERS)
             .map(client => ({
                 tag: client.tag,
+                account: client.account ?? null,
                 name: client.name,
                 away: client.away,
                 busy: client.state === 'lobby' && client.lobby !== viewer.lobby,
@@ -805,7 +827,8 @@ export class Lobby {
             modifiers: lobby.modifiers.length,
             tournament: Boolean(lobby.tournament),
             host: client.name,
-            hostTag: client.tag
+            hostTag: client.tag,
+            hostAccount: client.account ?? null
         });
         sendJson(client.ws, { t: 'inviteSent', tag: target.tag, name: target.name });
         this.log(`${client.name} invited ${target.name} to "${lobby.name}"`);
@@ -1465,6 +1488,7 @@ export class Lobby {
             character: member.choice.character,
             variant: member.choice.variant,
             tag: member.tag,
+            account: member.account ?? null,
             you: member === viewer,
             ready: Boolean(member.ready),
             status: status(member),
@@ -1488,9 +1512,10 @@ export class Lobby {
             role,
             hostName: lobby.host.name,
             hostTag: lobby.host.tag,
+            hostAccount: lobby.host.account ?? null,
             hostStatus: status(lobby.host),
             members: roster,
-            spectators: lobby.spectators.map(spectator => ({ name: spectator.name, tag: spectator.tag, you: spectator === viewer, status: status(spectator) })),
+            spectators: lobby.spectators.map(spectator => ({ name: spectator.name, tag: spectator.tag, account: spectator.account ?? null, you: spectator === viewer, status: status(spectator) })),
             maxSpectators: TOURNAMENT.spectators,
             bansDone: bothBanned(lobby),
             bans: revealBans ? [...lobby.bans.values()] : [],

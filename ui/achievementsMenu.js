@@ -6,6 +6,7 @@ import Phaser from 'phaser';
 import {
     ACHIEVEMENTS,
     ACHIEVEMENT_CATEGORIES,
+    viewingSave,
     UPCOMING_ACHIEVEMENTS,
     getAchievementProgress,
     getAchievementTargets,
@@ -25,6 +26,8 @@ import { getConnectedControllers, getMenuGamepadInput } from '../navigation.js';
 
 const PANEL = { x: 576, y: 300, width: 780, height: 564 };
 const TOP = PANEL.y - PANEL.height / 2;
+const PROFILE_PANEL_X = 500;
+const PROFILE_TITLE_WIDTH = PANEL.width - 150;
 const TABS = { x: 104, top: TOP + 22, width: 140, height: 44, gap: 10, fontSize: 18 };
 const LIST = { x: 576, y: 311, width: 740, height: 394, cardWidth: 690, cardHeight: 96 };
 const ICON_SIZE = 72;
@@ -100,7 +103,11 @@ export class AchievementsScene extends Phaser.Scene {
         this.transferBusy = false;
         this.startStatus = data.status ?? '';
         this.previousPad = {};
-        this.category = ACHIEVEMENT_CATEGORIES.includes(data.category) ? data.category : 'ALL';
+        this.profile = data.profile ?? null;
+        this.tabs = null;
+        this.panel = null;
+        this.category = !this.profile && ACHIEVEMENT_CATEGORIES.includes(data.category) ? data.category : 'ALL';
+        this.panelX = this.profile ? PROFILE_PANEL_X : PANEL.x;
     }
 
     preload() {
@@ -109,13 +116,14 @@ export class AchievementsScene extends Phaser.Scene {
 
     create() {
         this.add.rectangle(500, 300, 1000, 600, 0x000000, 0.72).setInteractive();
-        makePanel(this, PANEL.x, PANEL.y, PANEL.width, PANEL.height);
+        makePanel(this, this.panelX, PANEL.y, PANEL.width, PANEL.height);
 
-        this.add.text(PANEL.x, TOP + 36, 'ACHIEVEMENTS', textStyle('title')).setOrigin(0.5);
-        this.countText = this.add.text(PANEL.x, TOP + 72, '',
+        const title = this.add.text(this.panelX, TOP + 36, this.profile ? `${this.profile.name}'s ACHIEVEMENTS` : 'ACHIEVEMENTS', textStyle('title')).setOrigin(0.5);
+        for (let size = 30; title.width > PROFILE_TITLE_WIDTH && size > 16; size -= 2) title.setFontSize(size);
+        this.countText = this.add.text(this.panelX, TOP + 72, '',
             textStyle('body', { fontSize: '18px', fill: COLORS.accent })).setOrigin(0.5);
 
-        const closeX = PANEL.x + PANEL.width / 2 - 34;
+        const closeX = this.panelX + PANEL.width / 2 - 34;
         const closeBox = this.add.rectangle(closeX, TOP + 34, 48, 40, 0x771c1c).setStrokeStyle(2, HEX.border)
             .setInteractive({ useHandCursor: true });
         this.add.text(closeX, TOP + 34, 'X', textStyle('body', { fontSize: '26px' })).setOrigin(0.5);
@@ -123,15 +131,21 @@ export class AchievementsScene extends Phaser.Scene {
         closeBox.on('pointerout', () => closeBox.setFillStyle(0x771c1c));
         closeBox.on('pointerdown', () => this.finish());
 
-        this.buildTabs();
         this.buildTip();
-        this.showCategory(this.category);
-        this.buildSaveButtons();
+        if (this.profile) {
+            viewingSave(this.profile.save, () => this.showCategory('ALL'));
+        } else {
+            this.buildTabs();
+            this.showCategory(this.category);
+            this.buildSaveButtons();
+        }
 
         const keyboard = this.input.keyboard;
         keyboard?.on('keydown-ESC', () => this.finish());
-        keyboard?.on('keydown-Q', () => this.cycleCategory(-1));
-        keyboard?.on('keydown-E', () => this.cycleCategory(1));
+        if (!this.profile) {
+            keyboard?.on('keydown-Q', () => this.cycleCategory(-1));
+            keyboard?.on('keydown-E', () => this.cycleCategory(1));
+        }
         ['UP', 'W'].forEach(key => keyboard?.on(`keydown-${key}`, () => this.scrollBy(-SCROLL_STEP)));
         ['DOWN', 'S'].forEach(key => keyboard?.on(`keydown-${key}`, () => this.scrollBy(SCROLL_STEP)));
     }
@@ -146,7 +160,7 @@ export class AchievementsScene extends Phaser.Scene {
     }
 
     styleTabs() {
-        this.tabs.forEach(({ category, box, text }) => {
+        this.tabs?.forEach(({ category, box, text }) => {
             const selected = category === this.category;
             box.setStrokeStyle(4, selected ? darken(HEX.accent) : HEX.border);
             text.setColor(selected ? COLORS.accent : COLORS.text);
@@ -154,7 +168,7 @@ export class AchievementsScene extends Phaser.Scene {
     }
 
     cycleCategory(step) {
-        if (this.codeEntry) return;
+        if (this.codeEntry || this.profile) return;
         const count = ACHIEVEMENT_CATEGORIES.length;
         const index = ACHIEVEMENT_CATEGORIES.indexOf(this.category);
         this.sound.play('hover2');
@@ -173,7 +187,7 @@ export class AchievementsScene extends Phaser.Scene {
     buildList(achievements) {
         const content = this.rexUI.add.sizer({ orientation: 'y', width: LIST.cardWidth, space: { item: 10 } });
         this.panel = this.rexUI.add.scrollablePanel({
-            x: LIST.x,
+            x: this.panelX,
             y: LIST.y,
             width: LIST.width,
             height: LIST.height,
@@ -261,7 +275,7 @@ export class AchievementsScene extends Phaser.Scene {
             .setColor(target.beaten ? COLORS.text : COLORS.muted);
         box.setSize(label.width + TIP.padX * 2, TIP.height);
         const half = box.width / 2;
-        const x = Phaser.Math.Clamp(icon.x, PANEL.x - PANEL.width / 2 + half, PANEL.x + PANEL.width / 2 - half);
+        const x = Phaser.Math.Clamp(icon.x, this.panelX - PANEL.width / 2 + half, this.panelX + PANEL.width / 2 - half);
         container.setPosition(x, icon.y - TIP.offsetY).setVisible(true);
     }
 
@@ -270,19 +284,19 @@ export class AchievementsScene extends Phaser.Scene {
     }
 
     buildSaveButtons() {
-        const codeText = this.add.text(PANEL.x, SAVE_BUTTON.y - 9, '', textStyle('title', {
+        const codeText = this.add.text(this.panelX, SAVE_BUTTON.y - 9, '', textStyle('title', {
             fontSize: '22px', fill: COLORS.accent, strokeThickness: 3
         })).setOrigin(0.5);
-        const status = this.add.text(PANEL.x, SAVE_BUTTON.y, this.startStatus, textStyle('body', {
+        const status = this.add.text(this.panelX, SAVE_BUTTON.y, this.startStatus, textStyle('body', {
             fontSize: '12px', fill: COLORS.accent, align: 'center', wordWrap: { width: 200 }
         })).setOrigin(0.5);
         this.showStatus = (text, code = '') => {
             codeText.setText(code);
             status.setText(text).setY(code ? SAVE_BUTTON.y + 14 : SAVE_BUTTON.y).setColor(code ? COLORS.muted : COLORS.accent);
         };
-        makeButton(this, PANEL.x - SAVE_BUTTON.offset, SAVE_BUTTON.y, SAVE_BUTTON.width, SAVE_BUTTON.height,
+        makeButton(this, this.panelX - SAVE_BUTTON.offset, SAVE_BUTTON.y, SAVE_BUTTON.width, SAVE_BUTTON.height,
             'GET TRANSFER CODE', () => this.getTransferCode(), 16);
-        makeButton(this, PANEL.x + SAVE_BUTTON.offset, SAVE_BUTTON.y, SAVE_BUTTON.width, SAVE_BUTTON.height,
+        makeButton(this, this.panelX + SAVE_BUTTON.offset, SAVE_BUTTON.y, SAVE_BUTTON.width, SAVE_BUTTON.height,
             'ENTER TRANSFER CODE', () => this.openCodeEntry(), 16);
     }
 

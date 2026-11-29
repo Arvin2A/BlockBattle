@@ -4,7 +4,7 @@
 
 const BUTTON = { x: 968, y: 86, scale: 0.12 };
 
-export function openOverlayScene(scene, key, { onClose = null } = {}) {
+export function openOverlayScene(scene, key, { onClose = null, data = {} } = {}) {
     if (scene.settingsPanel || scene.scene.isActive(key)) return;
     const release = () => {
         if (scene.settingsPanel === handle) scene.settingsPanel = null;
@@ -20,6 +20,7 @@ export function openOverlayScene(scene, key, { onClose = null } = {}) {
     scene.events.once('shutdown', handle.close);
     scene.sound.play('hover2');
     scene.scene.launch(key, {
+        ...data,
         onClose: () => {
             release();
             onClose?.();

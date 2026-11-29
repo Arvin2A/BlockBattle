@@ -20,7 +20,7 @@ var navBox = null;
 var layout = []
 var selectedIndex = 0;
 var previousInput = {};
-const CHANGELOG_VERSION = "2026-11-29-1";
+const CHANGELOG_VERSION = "2026-11-29-2";
 const ONLINE_STATUS_REFRESH_MS = 10000;
 const MIN_VERSION_COLOR_BRIGHTNESS = 170;
 
@@ -111,7 +111,7 @@ export class MenuScene extends Phaser.Scene {
                     },
                     {
                         title: "ACCOUNTS",
-                        body: "You can make an account now. Open settings, hit SIGN IN next to ACCOUNT, and pick a name and password. Your progress still saves on your device like before, but it also gets copied to the server after every match, so if one BLOCK BATTLE site is down you can sign in on another and pick up where you left off.\n Signing in on a new device combines what's there with what's on your account, so you never lose anything, and nobody can wipe your progress even if they get into your account. You stay signed in until you log out. If you're on a shared computer, log out when you're done. There's no password reset yet, so don't forget it. Transfer codes still work too."
+                        body: "You can make an account now. Open settings, hit SIGN IN next to ACCOUNT, and pick a name and password. Your progress still saves on your device like before, but it also gets copied to the server after every match, so if one BLOCK BATTLE site is down you can sign in on another and pick up where you left off.\n Signing in on a new device combines what's there with what's on your account, so you never lose anything, and nobody can wipe your progress even if they get into your account. You stay signed in until you log out. If you're on a shared computer, log out when you're done. There's no password reset yet, so don't forget it. Transfer codes still work too.\n Online, signed in players show up by their account name instead of a #number, like NAME (USERNAME), or just the username if it matches. Your online name starts as your username, and you can still change it. Hover over a signed in player's row in a lobby or the player list and click VIEW ACHIEVEMENTS to see their achievements."
                     },
                     {
                         title: "CHAINSAW BUILDING",

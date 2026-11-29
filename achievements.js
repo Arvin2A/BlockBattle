@@ -420,6 +420,16 @@ export function mergeSaveTexts(storedText, incomingText) {
     return JSON.stringify(combineSaves(parseSave(storedText) ?? emptySave(), incoming));
 }
 
+export function viewingSave(text, build) {
+    const own = save;
+    save = parseSave(text) ?? emptySave();
+    try {
+        return build();
+    } finally {
+        save = own;
+    }
+}
+
 export function resetSaveData() {
     save = emptySave();
     writeSave();

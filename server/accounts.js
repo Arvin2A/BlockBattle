@@ -20,7 +20,7 @@ const MAX_TOKENS = 10;
 const MAX_ACCOUNTS = 20000;
 const WRITE_DELAY_MS = 2000;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
-const LIMITS = { signup: 3, login: 15, loginName: 10, sync: 60, account: 20 };
+const LIMITS = { signup: 3, login: 15, loginName: 10, sync: 60, account: 20, profile: 60 };
 
 const tokenHash = token => crypto.createHash('sha256').update(token).digest('hex');
 const nameKey = name => name.toLowerCase();
@@ -174,5 +174,16 @@ export function createAccounts(dataDir, log) {
         return signedIn(account, token);
     }
 
-    return { signup, login, sync, logout, changePassword, flush };
+    async function profile(request, address) {
+        if (!allow('profile', address)) return [429, { error: 'too_many' }];
+        const body = await readJson(request, 1024);
+        const name = cleanAccountName(body?.name);
+        const account = name ? accounts.get(nameKey(name)) : null;
+        if (!account) return [404, { error: 'not_found' }];
+        return [200, { name: account.name, save: account.save }];
+    }
+
+    const nameForToken = token => findByToken(token)?.name ?? null;
+
+    return { signup, login, sync, logout, changePassword, profile, nameForToken, flush };
 }

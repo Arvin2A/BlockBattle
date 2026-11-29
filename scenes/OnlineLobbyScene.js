@@ -23,6 +23,8 @@ import { openAdvancedInfo } from '../ui/advancedInfo.js';
 import { withCharacterInfoWarning } from '../ui/characterInfoWarning.js';
 import { openFighterPicker } from '../ui/fighterPicker.js';
 import { isVariantUnlocked } from '../achievements.js';
+import { getAccountName, getProfile } from '../mp/account.js';
+import { openOverlayScene } from '../ui/achievementsButton.js';
 import { chosenSkin, isGoldSkinEnabled, isGoldSkinUnlocked, setGoldSkinEnabled, skinTextureKey } from '../combat/skins.js';
 import { clipScrollablePanel } from '../ui/clipScroll.js';
 
@@ -62,6 +64,7 @@ const TOURNAMENT_BUTTON = { width: 240, height: 30 };
 const TOURNAMENT_CODE_LENGTH = 64;
 const SHAKE_OFFSETS = [0, -12, 10, -8, 6, -3, 0];
 const SHAKE_MS = 350;
+const PROFILE_HOVER = { alpha: 0.65, fontSize: '18px' };
 const START_ERROR_MS = 1500;
 const LOBBY_BUTTON = { y: 446, width: 150, height: 40 };
 const HOST_BUTTON_X = { ready: -175, start: 0, leave: 175 };
@@ -69,6 +72,11 @@ const GUEST_BUTTON_X = { ready: -95, leave: 95 };
 const mapLabel = map => MAPS[map]?.name ?? map;
 const isNameBlocked = createNameFilter(inappropriateWords);
 const randomPlayerName = () => `Player${Math.floor(Math.random() * 900 + 100)}`;
+const sameName = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+const personName = person => !person.account ? person.name
+    : sameName(person.name, person.account) ? person.account : `${person.name} (${person.account})`;
+const personTag = person => person.account || !person.tag ? '' : `#${person.tag}`;
+const personLabel = person => [personName(person), personTag(person)].filter(Boolean).join(' ');
 
 function loadSettings() {
     try {
@@ -258,6 +266,8 @@ export class OnlineLobbyScene extends Phaser.Scene {
     }
 
     create() {
+        this.profileHovers = [];
+        this.viewingProfile = false;
         this.cameras.main.fadeIn(200, 0, 0, 0);
         addSettingsButton(this);
         this.add.image(500, 300, 'menuBackground').setDisplaySize(1000, 600);
@@ -308,6 +318,13 @@ export class OnlineLobbyScene extends Phaser.Scene {
             mapIndex: Math.max(0, MAP_CHOICES.indexOf(saved.map)),
             name: cleanName(saved.name ?? randomPlayerName())
         };
+        const accountName = getAccountName();
+        if (accountName && saved.nameAccount !== accountName) {
+            this.selection.name = cleanName(accountName);
+            this.nameAccount = accountName;
+        } else {
+            this.nameAccount = saved.nameAccount ?? null;
+        }
         if (isNameBlocked(this.selection.name)) this.selection.name = randomPlayerName();
         const savedLobby = saved.lobby ?? {};
         this.lobbySettings = {
@@ -391,7 +408,48 @@ export class OnlineLobbyScene extends Phaser.Scene {
     }
 
     get modalOpen() {
-        return Boolean(this.advancedInfo || this.modifierList || this.modifierWarning || this.fighterPicker || this.characterInfoWarning);
+        return Boolean(this.advancedInfo || this.modifierList || this.modifierWarning || this.fighterPicker || this.characterInfoWarning || this.viewingProfile);
+    }
+
+    linkProfile(row, person) {
+        const { box } = row;
+        if (!row.profileHover) {
+            row.profileHover = this.add.container(box.x, box.y, [
+                this.add.rectangle(0, 0, box.width, box.height, 0x000000, PROFILE_HOVER.alpha),
+                text(this, 0, 0, 'VIEW ACHIEVEMENTS', { fontFamily: 'VCROSD', fontSize: PROFILE_HOVER.fontSize, fill: COLORS.text }).setOrigin(0.5)
+            ]).setVisible(false);
+            (this.profileHovers ??= []).push(row.profileHover);
+            box.on('pointerover', () => row.profileHover.setVisible(Boolean(row.profileName) && box.visible));
+            box.on('pointerout', () => row.profileHover.setVisible(false));
+            box.on('pointerdown', () => this.openProfile(row.profileName));
+        }
+        row.profileName = person?.account ?? null;
+        if (row.profileName && box.visible) {
+            box.setInteractive({ useHandCursor: true });
+        } else {
+            box.disableInteractive();
+            row.profileHover.setVisible(false);
+        }
+    }
+
+    openProfile(name) {
+        if (!name || this.viewingProfile || this.closeNameBox || this.invitePopup) return;
+        this.viewingProfile = true;
+        getProfile(name).then(profile => {
+            if (!this.sys.isActive()) return;
+            if (profile.error || this.settingsPanel || this.scene.isActive('AchievementsScene')) {
+                this.viewingProfile = false;
+                return;
+            }
+            this.input.keyboard.enabled = false;
+            openOverlayScene(this, 'AchievementsScene', {
+                data: { profile },
+                onClose: () => {
+                    this.viewingProfile = false;
+                    if (this.sys.isActive()) this.input.keyboard.enabled = true;
+                }
+            });
+        });
     }
 
     openModifierList() {
@@ -545,6 +603,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
     }
 
     showScreen(name) {
+        this.profileHovers?.forEach(hover => hover.setVisible(false));
         if (this.screen === 'invite' && name !== 'invite') net.send({ t: 'watchPlayers', on: false });
         if (name === 'invite' && this.screen !== 'invite') net.send({ t: 'watchPlayers', on: true });
         this.screen = name;
@@ -907,8 +966,9 @@ export class OnlineLobbyScene extends Phaser.Scene {
             showButton(row.play, controls && lobby.members.length < 2);
             if (!viewer) return;
             const status = viewer.status !== 'active' ? `   ${MEMBER_STATUS[viewer.status]?.label ?? ''}` : '';
-            row.name.setText(`${viewer.name}${viewer.you ? ' (YOU)' : ''}`).setColor(viewer.you ? COLORS.accent : COLORS.text);
-            row.tag.setText(`#${viewer.tag}${status}`.toUpperCase());
+            row.name.setText(`${personName(viewer)}${viewer.you ? ' (YOU)' : ''}`).setColor(viewer.you ? COLORS.accent : COLORS.text);
+            this.linkProfile(row, viewer);
+            row.tag.setText(`${personTag(viewer)}${status}`.trim().toUpperCase());
         });
         if (visible) this.queueText.setText(this.roomPhase(lobby)).setColor(COLORS.accent);
     }
@@ -1087,7 +1147,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
         const between = !lobby.inMatch;
         this.roomTitle.setText(lobby.name).setFontSize(lobby.name.length > 26 ? 16 : lobby.name.length > 16 ? 18 : 24);
         const hostAway = lobby.hostStatus !== 'active' ? ` (${MEMBER_STATUS[lobby.hostStatus]?.label ?? ''})` : '';
-        this.roomInfo.setText(`TOURNAMENT MATCH   1V1   PRIVATE   NO MODIFIERS   HOST ${lobby.hostName} #${lobby.hostTag}${hostAway}`.toUpperCase());
+        this.roomInfo.setText(`TOURNAMENT MATCH   1V1   PRIVATE   NO MODIFIERS   HOST ${personLabel({ name: lobby.hostName, tag: lobby.hostTag, account: lobby.hostAccount })}${hostAway}`.toUpperCase());
         showButton(this.roomCopyLink, visible && isHost);
         const colors = MATCH_MODES['1v1'].colors;
         this.roomPlayerRows.forEach((row, index) => {
@@ -1107,11 +1167,12 @@ export class OnlineLobbyScene extends Phaser.Scene {
                 row.tag.setText('');
                 return;
             }
-            row.name.setText(member.name).setColor(color.css);
+            row.name.setText(personName(member)).setColor(color.css);
+            this.linkProfile(row, member);
             const status = member.status !== 'active' ? MEMBER_STATUS[member.status] : null;
             row.status.setVisible(visible && Boolean(status));
             if (status) row.status.setText(status.label).setColor(status.color).setX(row.name.x + row.name.width + MEMBER_STATUS_GAP);
-            row.fighter.setText(`#${member.tag}   ${this.roomFighterName(member)}`);
+            row.fighter.setText([personTag(member), this.roomFighterName(member)].filter(Boolean).join('   '));
             row.map.text.setColor(member.mapPicker ? COLORS.accent : COLORS.text);
             const labels = [`${member.wins ?? 0} WIN${member.wins === 1 ? '' : 'S'}`, member.mapPicker ? 'PICKS STAGE' : '', member.ready ? 'READY' : 'NOT READY', member.you ? 'YOU' : ''];
             row.tag.setText(labels.filter(Boolean).join(' / ')).setColor(member.ready ? COLORS.accent : COLORS.error);
@@ -1244,8 +1305,9 @@ export class OnlineLobbyScene extends Phaser.Scene {
             if (!player) return;
             const state = this.inviteState(player);
             const usable = state === 'INVITE' || state === 'AGAIN';
-            row.name.setText(player.name);
-            row.tag.setText(player.away ? `#${player.tag}   AFK` : `#${player.tag}`);
+            row.name.setText(personName(player));
+            this.linkProfile(row, player);
+            row.tag.setText([personTag(player), player.away ? 'AFK' : ''].filter(Boolean).join('   '));
             row.button.text.setText(state).setColor(state === 'SENT' ? COLORS.accent : COLORS.text);
             row.button.box.setAlpha(usable ? 1 : 0.5);
             row.button.text.setAlpha(usable ? 1 : 0.6);
@@ -1277,7 +1339,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
         add(this.add.rectangle(500, 300, 1000, 600, 0x000000, 0.55).setInteractive());
         add(makePanel(this, 500, 300, 480, 230));
         add(text(this, 500, 215, 'LOBBY INVITE', { fontFamily: 'VCROSD', fontSize: '28px' }).setOrigin(0.5));
-        add(text(this, 500, 262, `${invite.host} #${invite.hostTag} invited you to`, { fontSize: '13px', fill: COLORS.muted }).setOrigin(0.5));
+        add(text(this, 500, 262, `${personLabel({ name: invite.host, tag: invite.hostTag, account: invite.hostAccount })} invited you to`, { fontSize: '13px', fill: COLORS.muted }).setOrigin(0.5));
         add(text(this, 500, 290, String(invite.name), { fontFamily: 'VCROSD', fontSize: '22px', fill: COLORS.accent }).setOrigin(0.5));
         const mods = invite.modifiers ? `   ${invite.modifiers} MODIFIER${invite.modifiers === 1 ? '' : 'S'}` : '';
         add(text(this, 500, 318, `${String(invite.mode).toUpperCase()}   ${mapLabel(invite.map)}${mods}`.toUpperCase(), { fontSize: '11px', fill: COLORS.muted }).setOrigin(0.5));
@@ -1812,13 +1874,13 @@ export class OnlineLobbyScene extends Phaser.Scene {
                 .forEach(part => part.setVisible(visible && Boolean(room)));
             row.badge.setVisible(visible && Boolean(room?.tournament));
             if (!room) return;
-            const hostTag = room.hostTag ? ` #${room.hostTag}` : '';
+            const hostLabel = personLabel({ name: room.host, tag: room.hostTag, account: room.hostAccount });
             row.name.setText(`${index + 1}. ${room.name}`).setColor(room.tournament ? COLORS.accent : COLORS.text);
             if (room.tournament) {
                 const fighters = room.fighters?.length === 2 ? `${room.fighters[0]} VS ${room.fighters[1]}` : `WAITING FOR PLAYERS (${room.fighters?.length ?? 0}/2)`;
                 const phase = room.inMatch ? 'LIVE NOW' : 'BETWEEN MATCHES';
                 row.box.setFillStyle(TOURNAMENT_ROW.fill).setStrokeStyle(3, TOURNAMENT_ROW.stroke);
-                row.details.setText(`${fighters}   ${phase}   ${mapLabel(room.map)}   HOST ${room.host}${hostTag}`.toUpperCase()).setColor(COLORS.accent);
+                row.details.setText(`${fighters}   ${phase}   ${mapLabel(room.map)}   HOST ${hostLabel}`.toUpperCase()).setColor(COLORS.accent);
                 row.count.setText(`${room.spectators}/${room.maxSpectators}`).setColor(COLORS.accent);
                 const full = room.spectators >= room.maxSpectators;
                 row.join.text.setText('WATCH').setFontSize(14).setColor(full ? COLORS.muted : COLORS.accent);
@@ -1827,7 +1889,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
             }
             const mods = room.modifiers ? `   ${room.modifiers} MODIFIER${room.modifiers === 1 ? '' : 'S'}` : '';
             row.box.setFillStyle(HEX.panel).setStrokeStyle(2, HEX.border);
-            row.details.setText(`${room.mode.toUpperCase()}   ${mapLabel(room.map)}   HOST ${room.host}${hostTag}${mods}`.toUpperCase()).setColor('#aaaaaa');
+            row.details.setText(`${room.mode.toUpperCase()}   ${mapLabel(room.map)}   HOST ${hostLabel}${mods}`.toUpperCase()).setColor('#aaaaaa');
             row.count.setText(`${room.players}/${room.max}`).setColor(COLORS.text);
             row.join.text.setText('JOIN').setFontSize(16).setColor(COLORS.text);
             row.join.box.setAlpha(1);
@@ -1878,9 +1940,10 @@ export class OnlineLobbyScene extends Phaser.Scene {
                 return;
             }
             const character = CHARACTER_ROSTER.find(entry => entry.key === member.character);
-            row.name.setText(member.name).setColor(color.css);
+            row.name.setText(personName(member)).setColor(color.css);
+            this.linkProfile(row, member);
             if (status) row.status.setText(status.label).setColor(status.color).setX(row.name.x + row.name.width + MEMBER_STATUS_GAP);
-            const tag = member.tag ? `#${member.tag}   ` : '';
+            const tag = personTag(member) ? `${personTag(member)}   ` : '';
             row.fighter.setText(`${tag}${character?.name ?? member.character} - ${member.variant}${mode.teams ? `   TEAM ${color.label}` : ''}`.toUpperCase());
             const labels = [index === 0 ? 'HOST' : '', member.ready ? 'READY' : 'NOT READY', member.you ? 'YOU' : ''];
             row.tag.setText(member.bot ? (lobby.host ? '' : 'CPU') : labels.filter(Boolean).join(' / '))
@@ -1986,6 +2049,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
             variant: variant.name,
             map,
             name: this.selection.name,
+            nameAccount: this.nameAccount,
             lobby: {
                 name: settings.name,
                 mode: settings.mode,
@@ -2005,11 +2069,13 @@ export class OnlineLobbyScene extends Phaser.Scene {
         this.variantText.setText(variant.name).setColor(variant.color ?? '#ffffff');
         this.refreshVariantLabel();
         this.fighterPicker?.refresh();
-        this.nameButton.text.setFontSize(15).setText(`NAME: ${this.selection.name}${net.tag ? ` #${net.tag}` : ''}`);
+        const account = getAccountName();
+        this.nameButton.text.setFontSize(15).setText(`NAME: ${personLabel({ name: this.selection.name, tag: net.tag, account })}`);
         for (let size = 14; size >= 10 && this.nameButton.text.width > FIGHTER.width - 16; size--) {
             this.nameButton.text.setFontSize(size);
         }
         net.setName(this.selection.name);
+        net.syncAccount();
         this.sendLobbyPick();
         this.quickMapText.setText(mapLabel(map));
         if (this.screen === 'create') this.refreshCreate();
