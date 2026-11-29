@@ -1,5 +1,43 @@
 # Changelog
 
+## 2026-11-29
+
+### Added
+- FOREVER PLANKS modifier (orange): planks and walls of every kind (CHAINSAW's planks, MALLET's and SLEDGEHAMMER's steel walls) never expire and only go away when broken.
+- CHAINSAW chained building: in build mode, standing on a floor plank or a diagonal ramp, attack places the next plank end to end from it in the direction he's walking (or facing), continuing the floor sideways or the ramp along its slope. It only chains from the plank he's standing on, so he has to walk to the last plank to keep going; if that spot is taken, nothing is placed. Off a plank, placement aims like before.
+- Special while moving in build mode places a plank the normal aimed way (bypassing chaining). Plain double-taps don't trigger it.
+
+### Changed
+- CHAINSAW can jump in build mode again, but starting a jump from the ground needs a double-tap (two presses within 300ms). Air jumps work like normal.
+- Flat planks and walls take priority over diagonal ramps: walking down a ramp onto a flat plank lands you on the plank, and climbing a ramp into a flat plank or wall blocks you instead of pulling you through it.
+
+## 2026-11-28
+
+### Added
+- CHAINSAW can place diagonal planks: in build mode, hold up or down together with left or right. The plank goes right under his feet as a 45° ramp rising or falling toward the held side. A diagonal held in the last 200ms still counts, for keyboards that can't register three keys at once. Any fighter can walk up and down it smoothly, and it only catches fighters landing from above (they pass through from below, like a platform). Its small collision blocks still stop attacks.
+- Accounts. SIGN IN under ACCOUNT in settings (outside matches) to sign up or log in with a name (3-16 letters, numbers or _) and password (6-64 characters). Progress still saves in localStorage, and a copy syncs to the home server (NEW YORK) after every change, at startup and when signing in, so it can be loaded on any site. The server only ever merges saves (progress can't go down), so a stolen account can't be wiped. You stay signed in until LOG OUT, which syncs first and then clears this device's progress. CHANGE PASSWORD asks for the old one and signs out other devices. Passwords are hashed with scrypt; logins, signups and syncs are rate-limited; names go through the name filter. Transfer codes still work. The server keeps accounts in server-data/accounts.json (BB_DATA_DIR).
+- Lethal hits: on every map except INFINITE BRIDGE, a fighter at 200% KB or more takes 3x launch from any hit whose launch grows with KB. Fixed and capped launches don't count.
+- Mastery progress display. Character select shows "n / 14 BEATEN" for the selected fighter's mastery, orange checks on variants already beaten for it, and "MASTERY WIN" on the CPU preview when a win would count. Mastery and BOT MASTER cards in the achievements menu show all 14 variants, with unbeaten ones dimmed and a name tooltip on hover.
+- Achievement tabs: ALL, UNLOCKS, BOT MASTER, MASTERY, EXTRA and SECRETS, switchable with Q/E or a controller's shoulder buttons.
+- DEFEAT PRIME SCYTHEMAN in SECRETS, with its own icon (achievements_primescytheman.png) and a ??? reward. It's marked IN PROGRESS, can't be earned yet and doesn't count toward the achievement total.
+- Gold skins work online, with a GOLD button under your fighter in the online menu.
+- The KB% number on the HUD shakes when KB goes up, harder for bigger increases.
+
+### Changed
+- Fighters hit by an up tilt stay unable to act for 0.4s after their hitstun ends (was 0.6s).
+- CHAINSAW's build mode planks line up into a closed box: side walls go 95px out (was 200px) and reach down to his feet, the ceiling sits on the walls' tops and the floor plank goes right under his feet. His air neutral special plank also goes right under his feet, so he lands on it instantly.
+- Buttons and outlines match the main menu (dark body, dark outline) in the online menus, map and modifier select, character select and achievements.
+- Tournament room player slots are spaced further apart with thicker outlines.
+- MALLET's swing shakes whoever it hits much harder.
+- CRAZER's 5th shot explosion: its up/down launch is capped at 400, and its sideways launch grows with KB at half the rate (no cap).
+- HARD and VERY HARD CPUs block TRAPPER's nets, and VERY HARD CPUs block ANGLER's hook.
+- The tournament on Monday 11/30 is on hold because too few players signed up. Both players who reach the finals get a digital Steam gift card.
+
+### Fixed
+- CHAINSAW's regular grind can hit fighters above him again. Its upward reach is the full 100px (was 50px, too short to reach anyone standing on top of him), and the narrow sideways aim from 11/26 was reverted.
+- LAWNMOWER's up special goes the way he last faced instead of always going right.
+- The name filter catches slurs hidden inside camelCase names and a few more spellings.
+
 ## 2026-11-27
 
 ### Added

@@ -439,7 +439,7 @@ export function spikeAttack(scene, attacker, target, animKey, options = {}) {
     return true;
 }
 
-const UP_TILT_AIM = { degrees: 65, holdMs: 300, extraStunMs: 600 };
+const UP_TILT_AIM = { degrees: 65, holdMs: 300, extraStunMs: 400 };
 
 function aimUpTilt(scene, attacker) {
     const facing = attacker.facingX || Math.sign(attacker.lastDir.x) || 1;

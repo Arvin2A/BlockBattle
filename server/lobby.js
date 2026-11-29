@@ -4,9 +4,8 @@
 
 
 import crypto from 'node:crypto';
-import fs from 'node:fs';
 import { WebSocket } from 'ws';
-import { createNameFilter } from '../mp/nameFilter.js';
+import { loadNameFilter } from './nameFilter.js';
 import { ALL_BUTTONS_MASK } from '../input.js';
 import { CHARACTER_ROSTER, isValidSelection } from '../characterRoster.js';
 import { cleanName, cleanSkin, cleanDeviceId, cleanInviteCode, cleanMatchResult, cleanMatchStats, END_REASONS, INVITE_CODE_LENGTH, INVITE_CODE_LETTERS, MAP_CHOICES, MAX_LOBBY_NAME_LENGTH, PROTOCOL_VERSION, RECONNECT_GRACE_MS } from '../mp/protocol.js';
@@ -40,14 +39,6 @@ const SAME_DEVICE_MESSAGE = 'You are already hosting or playing in another tab. 
 const TOURNAMENT = { players: 2, spectators: 4, matchCost: 2, maxCodeLength: 64 };
 const TOURNAMENT_NAME_SUFFIX = "'s Tournament Match";
 
-function loadNameFilter() {
-    try {
-        return createNameFilter(fs.readFileSync(new URL('../assets/inappropriate_words', import.meta.url), 'utf8'));
-    } catch (error) {
-        console.warn(`Name filter disabled, could not read assets/inappropriate_words: ${error.message}`);
-        return () => false;
-    }
-}
 const isNameBlocked = loadNameFilter();
 
 const lobbyCount = lobby => lobby.members.length + (lobby.bot ? 1 : 0);

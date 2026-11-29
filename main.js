@@ -55,6 +55,8 @@ import { isAuthority, beginAuthorityCapture, attachAuthority, consumeLeftPlayers
 import { OnlineLobbyScene } from './scenes/OnlineLobbyScene.js';
 import { OnlineGameScene, OnlineOverlayScene } from './scenes/OnlineGameScene.js';
 import { AchievementsScene, AchievementToastScene, showAchievementToasts } from './ui/achievementsMenu.js';
+import { AccountScene } from './ui/accountMenu.js';
+import { startAccountSync } from './mp/account.js';
 import { qualifiesForAchievements, recordMatchResult } from './achievements.js';
 import { ControllerSetupScene, controllerInputs } from './scenes/ControllerSetupScene.js';
 import { startDesktopPresence } from './desktopPresence.js';
@@ -120,30 +122,51 @@ function getKBTextStrokeColor(multiplier) {
     }
     return '#ffffff';
 }
-function createKBText(scene, player, x, y) {
+function createKBText(scene, player, x, y, scale) {
     const style = { fontFamily: 'GameFont', fontSize: '20px', fill: '#FFFFFF' };
-    player.KBText = scene.add.text(x, y, 'KB: 0.0%', style);
-    player.KBText.setStroke('#000000', 3);
-    player.KBFlashText = scene.add.text(x, y, 'KB: 0.0%', {
-        ...style,
-        fill: '#FFFFFF'
-    });
-    player.KBFlashText.setStroke('#000000', 3);
-    player.KBFlashText.setAlpha(0);
+    player.KBLabel = scene.add.text(x, y, 'KB:', style).setStroke('#000000', 3).setScale(scale);
+    const digitsX = x + player.KBLabel.displayWidth + KB_SHAKE.labelGap * scale;
+    player.KBText = scene.add.text(digitsX, y, '0.0%', style).setStroke('#000000', 3).setScale(scale);
+    player.KBFlashText = scene.add.text(digitsX, y, '0.0%', style).setStroke('#000000', 3).setScale(scale).setAlpha(0);
+    player.kbTextBase = { x: digitsX, y };
     player.kbDisplayedValue = null;
 }
+const KB_SHAKE = { ms: 250, perKB: 20, min: 1.5, max: 5, labelGap: 5, fighterScale: 1.2, fighterMax: 12 };
+
+function shakeKBDigits(scene, player, multiplier) {
+    const now = scene.time.now;
+    const gained = multiplier - (player.kbLastMultiplier ?? multiplier);
+    player.kbLastMultiplier = multiplier;
+    if (gained > 0) {
+        player.kbShakeUntil = now + KB_SHAKE.ms;
+        player.kbShakeStrength = Phaser.Math.Clamp(gained * KB_SHAKE.perKB, KB_SHAKE.min, KB_SHAKE.max);
+    }
+    const base = player.kbTextBase;
+    const jitter = now < (player.jitterUntil ?? 0) ? player.jitterStrength ?? 0 : 0;
+    const fighterShake = Math.min(KB_SHAKE.fighterMax, Math.max(player.victimShake ?? 0, jitter) * KB_SHAKE.fighterScale);
+    const ownShake = now < (player.kbShakeUntil ?? 0) ? player.kbShakeStrength : 0;
+    const shaking = fighterShake > 0 || ownShake > 0;
+    const strength = Math.max(ownShake, fighterShake) * player.KBText.scaleX;
+    const x = base.x + (shaking ? Phaser.Math.FloatBetween(-strength, strength) : 0);
+    const y = base.y + (shaking ? Phaser.Math.FloatBetween(-strength, strength) : 0);
+    player.KBText.setPosition(x, y);
+    player.KBFlashText.setPosition(x, y);
+}
+
 function updateKBText(scene, player, multiplier) {
     const damagePercent = (multiplier * 100) - 100;
-    const nextValue = `KB: ${damagePercent.toFixed(1)}%`;
+    const nextValue = `${damagePercent.toFixed(1)}%`;
     if (player.kbTextValue !== nextValue) {
         player.KBText.setText(nextValue);
         player.kbTextValue = nextValue;
     }
     if (player.kbColorMultiplier !== multiplier) {
-        player.KBText.setColor(getKBTextColor(multiplier));
-        player.KBText.setStroke(getKBTextStrokeColor(multiplier), 3);
+        [player.KBLabel, player.KBText].forEach(text => text
+            .setColor(getKBTextColor(multiplier))
+            .setStroke(getKBTextStrokeColor(multiplier), 3));
         player.kbColorMultiplier = multiplier;
     }
+    shakeKBDigits(scene, player, multiplier);
 
     if (player.kbDisplayedValue !== null && player.kbDisplayedValue !== nextValue) {
         scene.tweens.killTweensOf(player.KBFlashText);
@@ -233,7 +256,7 @@ export var config = {
         antialias: false,
         pixelArt: true
     },
-    scene: [ControllerSetupScene, MenuScene, MapAndModifierSelectScene, CharacterSelectScene, GameScene, OnlineLobbyScene, OnlineGameScene, OnlineOverlayScene, AchievementsScene, AchievementToastScene]
+    scene: [ControllerSetupScene, MenuScene, MapAndModifierSelectScene, CharacterSelectScene, GameScene, OnlineLobbyScene, OnlineGameScene, OnlineOverlayScene, AchievementsScene, AchievementToastScene, AccountScene]
 };
 
 for (const Manager of [Phaser.Sound.WebAudioSoundManager, Phaser.Sound.HTML5AudioSoundManager]) {
@@ -255,6 +278,7 @@ loadFont().then(() => {
         installCharacterInfoHotkey(game);
         applyVolume(game, false);
         startDesktopPresence(game);
+        startAccountSync();
     });
 });
 
@@ -1174,11 +1198,9 @@ function create() {
         player.statIcon = this.add.image(x - 50 * scale, STAT_BLOCK.y, player.icon).setScale(scale);
         const nameText = this.add.text(x - 20 * scale, 47, player.name, { fontFamily: 'GameFont', fontSize: '16px', fill: '#FFFFFF' }).setScale(scale);
         nameText.setStroke('#000000', 3);
-        createKBText(this, player, x - 15 * scale, STAT_BLOCK.y);
-        player.KBText.setScale(scale);
-        player.KBFlashText.setScale(scale);
+        createKBText(this, player, x - 15 * scale, STAT_BLOCK.y, scale);
         player.lifeBar = createLifeBar(this, player, x, scale);
-        this.hud.add([player.statIcon, nameText, player.KBText, player.KBFlashText, player.lifeBar]);
+        this.hud.add([player.statIcon, nameText, player.KBLabel, player.KBText, player.KBFlashText, player.lifeBar]);
     });
 
     attackKey1 = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
@@ -2649,17 +2671,18 @@ function handleMovementInput(scene, player, input, victim) {
     else if (input.right) command(Commands.RIGHT);
     else command(Commands.NONE);
 
-    if (input.up && player.body.touching.down) command(Commands.UP);
-    if (player.body.touching.down) player.hasDoubleJumped = false;
+    const standing = player.body.touching.down || Boolean(player.onRamp);
+    if (input.up && standing) command(Commands.UP);
+    if (standing) player.hasDoubleJumped = false;
     if (player.body.blocked.down && player.isUsingSideSpecial === false) player.afterimage = false;
 
     if (input.upPressed) {
         player.lastInput.up = now;
         if (!consumePress(input, 'up')) markKeyboardInput(scene, slot);
         const quickslamJumped = tryQuickslamJump(scene, player, now);
-        if (!quickslamJumped && !player.body.touching.down && !player.hasDoubleJumped) {
+        if (!quickslamJumped && !standing && !player.hasDoubleJumped) {
             command(Commands.DOUBLE_UP);
-        } else if (!quickslamJumped && !player.body.touching.down) {
+        } else if (!quickslamJumped && !standing) {
             tryExtraJump(scene, player, victim);
         }
     }
@@ -2780,7 +2803,7 @@ function releaseHoldsOn(scene, player) {
     }
 }
 
-const KEEP_VISIBLE_WHEN_OUT = ['statBackground', 'statIcon', 'KBText', 'KBFlashText', 'winText'];
+const KEEP_VISIBLE_WHEN_OUT = ['statBackground', 'statIcon', 'KBLabel', 'KBText', 'KBFlashText', 'winText'];
 
 function hideFighter(scene, player) {
     const fighters = scene.gameState.players;
@@ -2809,7 +2832,7 @@ function eliminateFighter(scene, player) {
     hideFighter(scene, player);
     player.afterimage = false;
     player.body.enable = false;
-    for (const key of ['statBackground', 'statIcon', 'KBText']) player[key].setAlpha(0.35);
+    for (const key of ['statBackground', 'statIcon', 'KBLabel', 'KBText']) player[key].setAlpha(0.35);
 }
 
 function creditScorer(scene, loser) {

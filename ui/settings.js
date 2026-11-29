@@ -5,11 +5,16 @@
 import { COLORS, HEX, makeButton, makePanel, textStyle } from './theme.js';
 import { isPhoneScreen } from './touchAssist.js';
 import { openAdvancedInfo } from './advancedInfo.js';
-import { addAchievementsButton, openAchievements, setAchievementsButtonTint } from './achievementsButton.js';
+import { addAchievementsButton, openAchievements, openOverlayScene, setAchievementsButtonTint } from './achievementsButton.js';
+import { readAccount } from '../mp/accountStore.js';
 
 const STORAGE_KEY = 'blockBattleSettings';
 const VOLUME_STEP = 0.1;
 const MATCH_SCENES = ['GameScene', 'OnlineGameScene'];
+const LAYOUT = { width: 620, margin: 36, controlWidth: 194, arrowGap: 75 };
+LAYOUT.labelX = 500 - LAYOUT.width / 2 + LAYOUT.margin;
+LAYOUT.controlX = 500 + LAYOUT.width / 2 - LAYOUT.margin - LAYOUT.controlWidth / 2;
+
 export const TOUCH_LAYOUTS = ['DPAD', 'THUMBSTICK'];
 const SCREEN_SHAKE = { DEFAULT: 1, REDUCED: 0.4, NONE: 0 };
 const SCREEN_SHAKE_OPTIONS = Object.keys(SCREEN_SHAKE);
@@ -142,27 +147,28 @@ export function openSettings(scene, { container = null, onClose } = {}) {
     const touch = scene.sys.game.device.input.touch;
     const showInfo = !MATCH_SCENES.includes(scene.sys.settings.key) || Boolean(scene.openCharacterInfo);
     const showAchievements = matchRunning(scene.game);
+    const showAccount = !showAchievements && Boolean(scene.scene.manager.keys.AccountScene);
     const touchRow = 4;
     const infoRow = touch ? 5 : 4;
     const achievementsRow = infoRow + (showInfo ? 1 : 0);
-    const rows = achievementsRow + (showAchievements ? 1 : 0);
+    const rows = achievementsRow + (showAchievements || showAccount ? 1 : 0);
     const rowGap = rows > 5 ? 58 : 70;
     const height = 170 + rows * rowGap;
     const top = 300 - height / 2;
 
     add(scene.add.rectangle(500, 300, 1000, 600, 0x000000, 0.6).setInteractive());
-    add(makePanel(scene, 500, 300, 580, height));
+    add(makePanel(scene, 500, 300, LAYOUT.width, height));
     add(scene.add.text(500, top + 45, 'SETTINGS', textStyle('title')).setOrigin(0.5));
 
     const rowY = index => top + 115 + index * rowGap;
-    const label = (index, text) => add(scene.add.text(240, rowY(index), text, textStyle('body', { fontSize: '22px' })).setOrigin(0, 0.5));
+    const label = (index, text) => add(scene.add.text(LAYOUT.labelX, rowY(index), text, textStyle('body', { fontSize: '22px' })).setOrigin(0, 0.5));
 
     const volumeRow = (index, title, key) => {
         label(index, title);
-        const value = scene.add.text(690, rowY(index), percent(settings[key]), textStyle('body', { fontSize: '22px', fill: COLORS.accent }))
+        const value = scene.add.text(LAYOUT.controlX, rowY(index), percent(settings[key]), textStyle('body', { fontSize: '22px', fill: COLORS.accent }))
             .setOrigin(0.5);
-        const less = makeButton(scene, 615, rowY(index), 44, 40, '<', () => change(-1), 22);
-        const more = makeButton(scene, 765, rowY(index), 44, 40, '>', () => change(1), 22);
+        const less = makeButton(scene, LAYOUT.controlX - LAYOUT.arrowGap, rowY(index), 44, 40, '<', () => change(-1), 22);
+        const more = makeButton(scene, LAYOUT.controlX + LAYOUT.arrowGap, rowY(index), 44, 40, '>', () => change(1), 22);
         const refresh = () => {
             value.setText(percent(settings[key]));
             setEnabled(less, settings[key] > 0);
@@ -182,7 +188,7 @@ export function openSettings(scene, { container = null, onClose } = {}) {
     volumeRow(1, 'IN GAME VOLUME', 'gameVolume');
 
     label(2, 'SCREEN SHAKE');
-    const shake = makeButton(scene, 690, rowY(2), 194, 40, getScreenShakeOption(), () => {
+    const shake = makeButton(scene, LAYOUT.controlX, rowY(2), LAYOUT.controlWidth, 40, getScreenShakeOption(), () => {
         const next = SCREEN_SHAKE_OPTIONS[(SCREEN_SHAKE_OPTIONS.indexOf(getScreenShakeOption()) + 1) % SCREEN_SHAKE_OPTIONS.length];
         settings.screenShake = next;
         saveSettings();
@@ -191,7 +197,7 @@ export function openSettings(scene, { container = null, onClose } = {}) {
     add(shake.box, shake.text);
 
     label(3, 'HIT PARTICLES');
-    const particles = makeButton(scene, 690, rowY(3), 194, 40, hitParticlesEnabled() ? 'ON' : 'OFF', () => {
+    const particles = makeButton(scene, LAYOUT.controlX, rowY(3), LAYOUT.controlWidth, 40, hitParticlesEnabled() ? 'ON' : 'OFF', () => {
         settings.hitParticles = !hitParticlesEnabled();
         saveSettings();
         particles.text.setText(hitParticlesEnabled() ? 'ON' : 'OFF');
@@ -200,7 +206,7 @@ export function openSettings(scene, { container = null, onClose } = {}) {
 
     if (touch) {
         label(touchRow, 'TOUCH CONTROLS');
-        const toggle = makeButton(scene, 690, rowY(touchRow), 194, 40, getTouchLayout(), () => {
+        const toggle = makeButton(scene, LAYOUT.controlX, rowY(touchRow), LAYOUT.controlWidth, 40, getTouchLayout(), () => {
             const next = TOUCH_LAYOUTS[(TOUCH_LAYOUTS.indexOf(getTouchLayout()) + 1) % TOUCH_LAYOUTS.length];
             settings.touchControls = next;
             saveSettings();
@@ -208,7 +214,7 @@ export function openSettings(scene, { container = null, onClose } = {}) {
         }, 20);
         add(toggle.box, toggle.text);
         if (matchRunning(scene.game)) {
-            add(scene.add.text(690, rowY(touchRow) + 30, 'STARTS NEXT MATCH', textStyle('body', { fontSize: '13px', fill: COLORS.muted }))
+            add(scene.add.text(LAYOUT.controlX, rowY(touchRow) + 30, 'STARTS NEXT MATCH', textStyle('body', { fontSize: '13px', fill: COLORS.muted }))
                 .setOrigin(0.5));
         }
     }
@@ -225,7 +231,7 @@ export function openSettings(scene, { container = null, onClose } = {}) {
 
     if (showInfo) {
         label(infoRow, 'FIGHTER INFO');
-        const view = makeButton(scene, 690, rowY(infoRow), 194, 40, 'VIEW', () => {
+        const view = makeButton(scene, LAYOUT.controlX, rowY(infoRow), LAYOUT.controlWidth, 40, 'VIEW', () => {
             dismiss();
             const reopen = () => openSettings(scene, { container, onClose });
             if (scene.openCharacterInfo) scene.openCharacterInfo(reopen);
@@ -235,7 +241,7 @@ export function openSettings(scene, { container = null, onClose } = {}) {
     }
     if (showAchievements) {
         label(achievementsRow, 'ACHIEVEMENTS');
-        const icon = scene.add.image(690, rowY(achievementsRow), 'achievementsButton')
+        const icon = scene.add.image(LAYOUT.controlX, rowY(achievementsRow), 'achievementsButton')
             .setDisplaySize(rowGap - 16, rowGap - 16)
             .setInteractive({ useHandCursor: true });
         icon.on('pointerdown', () => {
@@ -243,6 +249,16 @@ export function openSettings(scene, { container = null, onClose } = {}) {
             openAchievements(scene, { onClose: () => openSettings(scene, { container, onClose }) });
         });
         add(icon);
+    }
+    if (showAccount) {
+        label(achievementsRow, 'ACCOUNT');
+        const name = readAccount()?.name;
+        const account = makeButton(scene, LAYOUT.controlX, rowY(achievementsRow), LAYOUT.controlWidth, 40, name ?? 'SIGN IN', () => {
+            dismiss();
+            openOverlayScene(scene, 'AccountScene', { onClose: () => openSettings(scene, { container, onClose }) });
+        }, name && name.length > 10 ? 15 : 20);
+        if (name) account.text.setColor(COLORS.accent);
+        add(account.box, account.text);
     }
     const back = makeButton(scene, 500, top + height - 45, 200, 44, 'BACK', close);
     add(back.box, back.text);

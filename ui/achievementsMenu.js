@@ -5,7 +5,8 @@
 import Phaser from 'phaser';
 import {
     ACHIEVEMENTS,
-    countDoneAchievements,
+    ACHIEVEMENT_CATEGORIES,
+    UPCOMING_ACHIEVEMENTS,
     getAchievementProgress,
     getAchievementTargets,
     getMasteryProgress,
@@ -22,9 +23,10 @@ import { getCharacterTexture } from '../characterTextures.js';
 import { COLORS, FONTS, HEX, darken, makeButton, makePanel, textStyle } from './theme.js';
 import { getConnectedControllers, getMenuGamepadInput } from '../navigation.js';
 
-const PANEL = { x: 500, y: 300, width: 780, height: 564 };
+const PANEL = { x: 576, y: 300, width: 780, height: 564 };
 const TOP = PANEL.y - PANEL.height / 2;
-const LIST = { x: 500, y: 311, width: 740, height: 394, cardWidth: 690, cardHeight: 96 };
+const TABS = { x: 104, top: TOP + 22, width: 140, height: 44, gap: 10, fontSize: 18 };
+const LIST = { x: 576, y: 311, width: 740, height: 394, cardWidth: 690, cardHeight: 96 };
 const ICON_SIZE = 72;
 const LOCKED_ALPHA = 0.25;
 const DESCRIPTION_WIDTH = 360;
@@ -54,12 +56,26 @@ function fitIcon(image, size) {
 }
 
 function progressLabel(achievement) {
+    if (achievement.upcoming) return 'IN PROGRESS';
     if (isAchievementDone(achievement)) return 'COMPLETE';
     const required = getRequiredAchievement(achievement);
     if (required) return `${required.name} REQUIRED`;
     if (achievement.masteryOf) return masteryLabel(achievement);
     if (achievement.goal <= 1) return 'NOT YET';
     return `${getAchievementProgress(achievement)} / ${achievement.goal}`;
+}
+
+function achievementsIn(category) {
+    const all = [...ACHIEVEMENTS, ...UPCOMING_ACHIEVEMENTS];
+    return category === 'ALL' ? all : all.filter(achievement => achievement.category === category);
+}
+
+function categoryCountLabel(category) {
+    const counted = achievementsIn(category).filter(achievement => !achievement.upcoming);
+    const done = counted.filter(isAchievementDone).length;
+    if (category === 'ALL') return `${done} / ${counted.length} COMPLETE`;
+    if (!counted.length) return `${category}: ???`;
+    return `${category}: ${done} / ${counted.length} COMPLETE`;
 }
 
 function masteryToastLabel(achievement) {
@@ -84,6 +100,7 @@ export class AchievementsScene extends Phaser.Scene {
         this.transferBusy = false;
         this.startStatus = data.status ?? '';
         this.previousPad = {};
+        this.category = ACHIEVEMENT_CATEGORIES.includes(data.category) ? data.category : 'ALL';
     }
 
     preload() {
@@ -95,7 +112,7 @@ export class AchievementsScene extends Phaser.Scene {
         makePanel(this, PANEL.x, PANEL.y, PANEL.width, PANEL.height);
 
         this.add.text(PANEL.x, TOP + 36, 'ACHIEVEMENTS', textStyle('title')).setOrigin(0.5);
-        this.add.text(PANEL.x, TOP + 72, `${countDoneAchievements()} / ${ACHIEVEMENTS.length} COMPLETE`,
+        this.countText = this.add.text(PANEL.x, TOP + 72, '',
             textStyle('body', { fontSize: '18px', fill: COLORS.accent })).setOrigin(0.5);
 
         const closeX = PANEL.x + PANEL.width / 2 - 34;
@@ -106,17 +123,54 @@ export class AchievementsScene extends Phaser.Scene {
         closeBox.on('pointerout', () => closeBox.setFillStyle(0x771c1c));
         closeBox.on('pointerdown', () => this.finish());
 
-        this.buildList();
+        this.buildTabs();
         this.buildTip();
+        this.showCategory(this.category);
         this.buildSaveButtons();
 
         const keyboard = this.input.keyboard;
         keyboard?.on('keydown-ESC', () => this.finish());
+        keyboard?.on('keydown-Q', () => this.cycleCategory(-1));
+        keyboard?.on('keydown-E', () => this.cycleCategory(1));
         ['UP', 'W'].forEach(key => keyboard?.on(`keydown-${key}`, () => this.scrollBy(-SCROLL_STEP)));
         ['DOWN', 'S'].forEach(key => keyboard?.on(`keydown-${key}`, () => this.scrollBy(SCROLL_STEP)));
     }
 
-    buildList() {
+    buildTabs() {
+        this.tabs = ACHIEVEMENT_CATEGORIES.map((category, index) => {
+            const y = TABS.top + TABS.height / 2 + index * (TABS.height + TABS.gap);
+            const tab = makeButton(this, TABS.x, y, TABS.width, TABS.height, category, () => this.showCategory(category), TABS.fontSize);
+            tab.box.on('pointerout', () => this.styleTabs());
+            return { category, ...tab };
+        });
+    }
+
+    styleTabs() {
+        this.tabs.forEach(({ category, box, text }) => {
+            const selected = category === this.category;
+            box.setStrokeStyle(4, selected ? darken(HEX.accent) : HEX.border);
+            text.setColor(selected ? COLORS.accent : COLORS.text);
+        });
+    }
+
+    cycleCategory(step) {
+        if (this.codeEntry) return;
+        const count = ACHIEVEMENT_CATEGORIES.length;
+        const index = ACHIEVEMENT_CATEGORIES.indexOf(this.category);
+        this.sound.play('hover2');
+        this.showCategory(ACHIEVEMENT_CATEGORIES[(index + step + count) % count]);
+    }
+
+    showCategory(category) {
+        this.category = category;
+        this.hideTip();
+        this.panel?.destroy();
+        this.countText.setText(categoryCountLabel(category));
+        this.styleTabs();
+        this.buildList(achievementsIn(category));
+    }
+
+    buildList(achievements) {
         const content = this.rexUI.add.sizer({ orientation: 'y', width: LIST.cardWidth, space: { item: 10 } });
         this.panel = this.rexUI.add.scrollablePanel({
             x: LIST.x,
@@ -134,8 +188,9 @@ export class AchievementsScene extends Phaser.Scene {
             space: { left: 10, right: 10, top: 10, bottom: 10, panel: 10 },
             mouseWheelScroller: { focus: 2, speed: 0.1 }
         });
-        ACHIEVEMENTS.forEach(achievement => content.add(this.buildCard(achievement), { expand: true }));
+        achievements.forEach(achievement => content.add(this.buildCard(achievement), { expand: true }));
         this.panel.layout();
+        this.panel.on('scroll', () => this.hideTip());
         clipScrollablePanel(this, this.panel, { inset: 6 });
     }
 
@@ -197,7 +252,6 @@ export class AchievementsScene extends Phaser.Scene {
         const box = this.add.rectangle(0, 0, 10, TIP.height, HEX.button).setStrokeStyle(2, HEX.border);
         const label = this.add.text(0, 0, '', textStyle('body', { fontSize: '13px' })).setOrigin(0.5);
         this.tip = { box, label, container: this.add.container(0, 0, [box, label]).setDepth(TIP.depth).setVisible(false) };
-        this.panel.on('scroll', () => this.hideTip());
     }
 
     showTip(icon, target, pointer) {
@@ -314,7 +368,7 @@ export class AchievementsScene extends Phaser.Scene {
                     return;
                 }
                 close();
-                this.scene.restart({ onClose: this.onDone, status: 'SAVE LOADED!' });
+                this.scene.restart({ onClose: this.onDone, status: 'SAVE LOADED!', category: this.category });
             });
         };
         field.addEventListener('keydown', event => {
@@ -351,6 +405,8 @@ export class AchievementsScene extends Phaser.Scene {
         const pressed = key => input[key] && !this.previousPad[key];
         if (pressed('up')) this.scrollBy(-SCROLL_STEP);
         if (pressed('down')) this.scrollBy(SCROLL_STEP);
+        if (pressed('lb')) this.cycleCategory(-1);
+        if (pressed('rb')) this.cycleCategory(1);
         if (pressed('b')) this.finish();
         this.previousPad = { ...input };
     }

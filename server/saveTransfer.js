@@ -4,9 +4,10 @@
 
 import crypto from 'node:crypto';
 import { SAVE_TRANSFER, cleanTransferCode } from '../mp/protocol.js';
+import { createRateLimiter, readJson } from './requests.js';
 
-const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_BODY_BYTES = SAVE_TRANSFER.maxSaveBytes + 512;
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const RATE_WINDOW_MS = 10 * 60 * 1000;
 const LIMITS = { save: 10, redeem: 20 };
 const MAX_STORED = 5000;
@@ -17,59 +18,20 @@ function randomCode() {
     return `${code.slice(0, 3)}-${code.slice(3)}`;
 }
 
-function readJson(request) {
-    return new Promise(resolve => {
-        let size = 0;
-        const chunks = [];
-        request.on('data', chunk => {
-            size += chunk.length;
-            if (size > MAX_BODY_BYTES) {
-                request.destroy();
-                resolve(null);
-                return;
-            }
-            chunks.push(chunk);
-        });
-        request.on('end', () => {
-            try {
-                resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
-            } catch {
-                resolve(null);
-            }
-        });
-        request.on('error', () => resolve(null));
-    });
-}
-
 export function createSaveTransfers(log) {
     const stored = new Map();
-    const attempts = new Map();
+    const allow = createRateLimiter(RATE_WINDOW_MS, LIMITS);
 
-    const sweep = () => {
+    setInterval(() => {
         const now = Date.now();
         for (const [code, entry] of stored) if (entry.expiresAt <= now) stored.delete(code);
-        for (const [key, entry] of attempts) if (entry.resetAt <= now) attempts.delete(key);
-    };
-    setInterval(sweep, 60 * 1000).unref();
-
-    const allow = (kind, address) => {
-        const key = `${kind}:${address}`;
-        const now = Date.now();
-        const entry = attempts.get(key);
-        if (!entry || entry.resetAt <= now) {
-            attempts.set(key, { count: 1, resetAt: now + RATE_WINDOW_MS });
-            return true;
-        }
-        entry.count += 1;
-        return entry.count <= LIMITS[kind];
-    };
+    }, 60 * 1000).unref();
 
     async function save(request, address) {
         if (!allow('save', address)) return [429, { error: 'too_many' }];
-        const body = await readJson(request);
+        const body = await readJson(request, MAX_BODY_BYTES);
         const data = body?.save;
         if (typeof data !== 'string' || !data.length || data.length > SAVE_TRANSFER.maxSaveBytes) return [400, { error: 'bad_save' }];
-        sweep();
         if (stored.size >= MAX_STORED) return [503, { error: 'full' }];
         let code = randomCode();
         while (stored.has(code)) code = randomCode();
@@ -80,7 +42,7 @@ export function createSaveTransfers(log) {
 
     async function redeem(request, address) {
         if (!allow('redeem', address)) return [429, { error: 'too_many' }];
-        const body = await readJson(request);
+        const body = await readJson(request, MAX_BODY_BYTES);
         const code = cleanTransferCode(body?.code);
         const entry = code ? stored.get(code) : null;
         if (!entry || entry.expiresAt <= Date.now()) {

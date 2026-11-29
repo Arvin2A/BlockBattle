@@ -22,6 +22,7 @@
 //   CHROME_PATH=...      Chrome/Chromium/Edge to use if it isn't found automatically
 //   BB_GAME_URL=...      page the hidden tabs load (e.g. a Vite dev server, see README)
 //   BB_AUTHORITY=manual  don't start Chrome; print each match's URL to open yourself
+//   BB_DATA_DIR=...      folder for accounts.json (default: server-data/ in the repo)
 
 import http from 'node:http';
 import path from 'node:path';
@@ -33,6 +34,7 @@ import { Lobby } from './lobby.js';
 import { createIceProvider, describeIceSetup } from './ice.js';
 import { createDiscordNotifier } from './discord.js';
 import { createSaveTransfers } from './saveTransfer.js';
+import { createAccounts } from './accounts.js';
 import { DEFAULT_PORT, MP_PATH } from '../mp/protocol.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -47,6 +49,7 @@ const MAX_PER_IP = Math.max(1, Number(process.env.BB_MAX_PER_IP) || 32);
 const MAX_MATCHES = Math.max(1, Number(process.env.BB_MAX_MATCHES) || 4);
 const GAME_URL = process.env.BB_GAME_URL || `http://127.0.0.1:${PORT}${BASE_PATH}`;
 const MANUAL_AUTHORITY = process.env.BB_AUTHORITY === 'manual';
+const DATA_DIR = path.resolve(process.env.BB_DATA_DIR || path.join(ROOT, 'server-data'));
 
 const log = message => console.log(`[${new Date().toLocaleTimeString()}] ${message}`);
 
@@ -100,7 +103,16 @@ const lobby = new Lobby({
 
 const serveStatic = createStaticHandler(path.join(ROOT, 'dist'), BASE_PATH);
 const saveTransfers = createSaveTransfers(log);
-const SAVE_ROUTES = { [`${MP_PATH}/save`]: saveTransfers.save, [`${MP_PATH}/redeem`]: saveTransfers.redeem };
+const accounts = createAccounts(DATA_DIR, log);
+const SAVE_ROUTES = {
+    [`${MP_PATH}/save`]: saveTransfers.save,
+    [`${MP_PATH}/redeem`]: saveTransfers.redeem,
+    [`${MP_PATH}/account/signup`]: accounts.signup,
+    [`${MP_PATH}/account/login`]: accounts.login,
+    [`${MP_PATH}/account/sync`]: accounts.sync,
+    [`${MP_PATH}/account/logout`]: accounts.logout,
+    [`${MP_PATH}/account/password`]: accounts.changePassword
+};
 
 function handleSaveTransfer(request, response, handler) {
     const headers = { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Vary: 'Origin' };
@@ -254,6 +266,7 @@ function shutdown() {
     if (shuttingDown) return;
     shuttingDown = true;
     log('Shutting down...');
+    accounts.flush();
     lobby.shutdown();
     chrome?.stop();
     sockets.clients.forEach(ws => ws.terminate());
@@ -264,4 +277,7 @@ function shutdown() {
 }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
-process.on('exit', () => chrome?.stop());
+process.on('exit', () => {
+    accounts.flush();
+    chrome?.stop();
+});

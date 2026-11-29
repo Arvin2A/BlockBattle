@@ -11,6 +11,7 @@ const SCENE_STATUS = [
     ['MapAndModifierSelectScene', { details: 'Picking a map' }],
     ['OnlineLobbyScene', { details: 'In the online menu' }],
     ['AchievementsScene', { details: 'Checking achievements' }],
+    ['AccountScene', { details: 'In account settings' }],
     ['MenuScene', { details: 'In the main menu' }]
 ];
 

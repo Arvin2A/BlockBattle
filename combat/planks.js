@@ -44,6 +44,6 @@ export function damagePlanksInAttack(attacker, damage) {
     if (intersectingPlanks.length === 0) return false;
 
     attacker.lastPlankDamageSequence = attackSequence;
-    intersectingPlanks.forEach(plank => damagePlank(scene, plank, damage));
+    new Set(intersectingPlanks.map(plank => plank.plankParent ?? plank)).forEach(plank => damagePlank(scene, plank, damage));
     return true;
 }

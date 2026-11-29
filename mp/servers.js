@@ -7,3 +7,4 @@ export const SERVERS = {
 };
 
 export const DEFAULT_SERVER = 'ny1';
+export const HOME_SERVER = 'ny1';

@@ -5,7 +5,11 @@
 import { spawnDirtBurst } from './attacks.js';
 import { SQUASH, kickSquash } from './combat/squash.js';
 import { isAirDodging } from './combat/block.js';
-import { isSuppressed } from './combat/characterStats.js';
+import { getCharacterScript, isSuppressed } from './combat/characterStats.js';
+function cannotGroundJump(attacker) {
+    return isSuppressed(attacker) || Boolean(getCharacterScript(attacker)?.blocksGroundJump?.(attacker));
+}
+
 export const Commands = {
     LEFT: 0,
     RIGHT: 1,
@@ -89,7 +93,7 @@ export function executeStateCommand(scene, players, command) {
             break;
 
         case Commands.UP:
-            if (isSuppressed(attacker)) break;
+            if (cannotGroundJump(attacker)) break;
             attacker.setVelocityY(jumpVelocity(attacker));
             kickSquash(attacker, SQUASH.jump);
             

@@ -1,0 +1,178 @@
+// BlockBattle — Copyright (C) 2026 Arvin Zaman
+// Original source: https://github.com/Arvin2A/BlockBattle
+// Licensed under the GNU GPL v3 only. See LICENSE.
+
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { promisify } from 'node:util';
+import { mergeSaveTexts } from '../achievements.js';
+import { SAVE_TRANSFER, cleanAccountName, isAccountPasswordValid } from '../mp/protocol.js';
+import { loadNameFilter } from './nameFilter.js';
+import { createRateLimiter, readJson } from './requests.js';
+
+const scrypt = promisify(crypto.scrypt);
+const MAX_BODY_BYTES = SAVE_TRANSFER.maxSaveBytes + 1024;
+const HASH_BYTES = 64;
+const SALT_BYTES = 16;
+const TOKEN_BYTES = 32;
+const MAX_TOKENS = 10;
+const MAX_ACCOUNTS = 20000;
+const WRITE_DELAY_MS = 2000;
+const RATE_WINDOW_MS = 10 * 60 * 1000;
+const LIMITS = { signup: 3, login: 15, loginName: 10, sync: 60, account: 20 };
+
+const tokenHash = token => crypto.createHash('sha256').update(token).digest('hex');
+const nameKey = name => name.toLowerCase();
+
+async function hashPassword(password, salt = crypto.randomBytes(SALT_BYTES).toString('hex')) {
+    const hash = await scrypt(password, salt, HASH_BYTES);
+    return { salt, hash: hash.toString('hex') };
+}
+
+async function passwordMatches(account, password) {
+    const { hash } = await hashPassword(password, account.salt);
+    return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(account.hash, 'hex'));
+}
+
+export function createAccounts(dataDir, log) {
+    const file = path.join(dataDir, 'accounts.json');
+    const isNameBlocked = loadNameFilter();
+    const allow = createRateLimiter(RATE_WINDOW_MS, LIMITS);
+    const accounts = new Map();
+    const byToken = new Map();
+
+    try {
+        const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+        for (const account of Object.values(raw.accounts ?? {})) {
+            accounts.set(nameKey(account.name), account);
+            account.tokens.forEach(hash => byToken.set(hash, account));
+        }
+        log(`Accounts loaded (${accounts.size})`);
+    } catch (error) {
+        if (error.code !== 'ENOENT') log(`Could not read ${file}: ${error.message}`);
+    }
+
+    let writeTimer = null;
+    const writeNow = () => {
+        clearTimeout(writeTimer);
+        writeTimer = null;
+        try {
+            fs.mkdirSync(dataDir, { recursive: true });
+            const temp = `${file}.tmp`;
+            fs.writeFileSync(temp, JSON.stringify({ accounts: Object.fromEntries(accounts) }));
+            fs.renameSync(temp, file);
+        } catch (error) {
+            log(`Could not save accounts: ${error.message}`);
+        }
+    };
+    const scheduleWrite = () => {
+        writeTimer ??= setTimeout(writeNow, WRITE_DELAY_MS);
+    };
+    const flush = () => {
+        if (writeTimer) writeNow();
+    };
+
+    const issueToken = account => {
+        const token = crypto.randomBytes(TOKEN_BYTES).toString('base64url');
+        const hash = tokenHash(token);
+        account.tokens.push(hash);
+        byToken.set(hash, account);
+        while (account.tokens.length > MAX_TOKENS) byToken.delete(account.tokens.shift());
+        return token;
+    };
+
+    const dropTokens = account => {
+        account.tokens.forEach(hash => byToken.delete(hash));
+        account.tokens = [];
+    };
+
+    const findByToken = token => (typeof token === 'string' && token.length <= 100 ? byToken.get(tokenHash(token)) ?? null : null);
+
+    const mergeInto = (account, saveText) => {
+        if (typeof saveText !== 'string' || saveText.length > SAVE_TRANSFER.maxSaveBytes) return;
+        const merged = mergeSaveTexts(account.save, saveText);
+        if (!merged || merged === account.save) return;
+        account.save = merged;
+        account.updatedAt = Date.now();
+    };
+
+    const signedIn = (account, token) => [200, { name: account.name, token, save: account.save }];
+
+    async function signup(request, address) {
+        if (!allow('account', address)) return [429, { error: 'too_many' }];
+        const body = await readJson(request, MAX_BODY_BYTES);
+        const name = cleanAccountName(body?.name);
+        if (!name) return [400, { error: 'bad_name' }];
+        if (!isAccountPasswordValid(body?.password)) return [400, { error: 'bad_password' }];
+        if (isNameBlocked(name)) return [400, { error: 'blocked_name' }];
+        if (accounts.has(nameKey(name))) return [409, { error: 'taken' }];
+        if (accounts.size >= MAX_ACCOUNTS) return [503, { error: 'full' }];
+        if (!allow('signup', address)) return [429, { error: 'too_many' }];
+        const { salt, hash } = await hashPassword(body.password);
+        if (accounts.has(nameKey(name))) return [409, { error: 'taken' }];
+        const account = { name, salt, hash, save: null, tokens: [], createdAt: Date.now(), updatedAt: Date.now() };
+        mergeInto(account, body.save);
+        accounts.set(nameKey(name), account);
+        const token = issueToken(account);
+        scheduleWrite();
+        log(`Account made: ${name} (${accounts.size} total)`);
+        return signedIn(account, token);
+    }
+
+    async function login(request, address) {
+        if (!allow('login', address)) return [429, { error: 'too_many' }];
+        const body = await readJson(request, MAX_BODY_BYTES);
+        const name = cleanAccountName(body?.name);
+        if (!name || typeof body?.password !== 'string' || body.password.length > 200) return [401, { error: 'wrong_login' }];
+        if (!allow('loginName', nameKey(name))) return [429, { error: 'too_many' }];
+        const account = accounts.get(nameKey(name));
+        if (!account || !(await passwordMatches(account, body.password))) return [401, { error: 'wrong_login' }];
+        mergeInto(account, body.save);
+        const token = issueToken(account);
+        scheduleWrite();
+        return signedIn(account, token);
+    }
+
+    async function sync(request, address) {
+        if (!allow('sync', address)) return [429, { error: 'too_many' }];
+        const body = await readJson(request, MAX_BODY_BYTES);
+        const account = findByToken(body?.token);
+        if (!account) return [401, { error: 'signed_out' }];
+        const before = account.save;
+        mergeInto(account, body.save);
+        if (account.save !== before) scheduleWrite();
+        return [200, { name: account.name, save: account.save }];
+    }
+
+    async function logout(request, address) {
+        if (!allow('account', address)) return [429, { error: 'too_many' }];
+        const body = await readJson(request, MAX_BODY_BYTES);
+        const hash = typeof body?.token === 'string' ? tokenHash(body.token) : null;
+        const account = hash ? byToken.get(hash) : null;
+        if (account) {
+            account.tokens = account.tokens.filter(each => each !== hash);
+            byToken.delete(hash);
+            scheduleWrite();
+        }
+        return [200, {}];
+    }
+
+    async function changePassword(request, address) {
+        if (!allow('account', address)) return [429, { error: 'too_many' }];
+        const body = await readJson(request, MAX_BODY_BYTES);
+        const account = findByToken(body?.token);
+        if (!account) return [401, { error: 'signed_out' }];
+        if (!isAccountPasswordValid(body?.newPassword)) return [400, { error: 'bad_password' }];
+        if (!allow('loginName', nameKey(account.name))) return [429, { error: 'too_many' }];
+        if (typeof body?.oldPassword !== 'string' || !(await passwordMatches(account, body.oldPassword))) return [401, { error: 'wrong_password' }];
+        Object.assign(account, await hashPassword(body.newPassword));
+        dropTokens(account);
+        const token = issueToken(account);
+        scheduleWrite();
+        log(`Account password changed: ${account.name}`);
+        return signedIn(account, token);
+    }
+
+    return { signup, login, sync, logout, changePassword, flush };
+}

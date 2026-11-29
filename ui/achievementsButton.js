@@ -4,8 +4,8 @@
 
 const BUTTON = { x: 968, y: 86, scale: 0.12 };
 
-export function openAchievements(scene, { onClose = null } = {}) {
-    if (scene.settingsPanel || scene.scene.isActive('AchievementsScene')) return;
+export function openOverlayScene(scene, key, { onClose = null } = {}) {
+    if (scene.settingsPanel || scene.scene.isActive(key)) return;
     const release = () => {
         if (scene.settingsPanel === handle) scene.settingsPanel = null;
         scene.events.off('shutdown', handle.close);
@@ -13,20 +13,24 @@ export function openAchievements(scene, { onClose = null } = {}) {
     const handle = {
         close: () => {
             release();
-            scene.scene.stop('AchievementsScene');
+            scene.scene.stop(key);
         }
     };
     scene.settingsPanel = handle;
     scene.events.once('shutdown', handle.close);
     scene.sound.play('hover2');
-    scene.scene.launch('AchievementsScene', {
+    scene.scene.launch(key, {
         onClose: () => {
             release();
             onClose?.();
         }
     });
-    scene.scene.bringToTop('AchievementsScene');
+    scene.scene.bringToTop(key);
     if (scene.scene.isActive('AchievementToastScene')) scene.scene.bringToTop('AchievementToastScene');
+}
+
+export function openAchievements(scene, options) {
+    openOverlayScene(scene, 'AchievementsScene', options);
 }
 
 export function setAchievementsButtonTint(scene, button, tint) {

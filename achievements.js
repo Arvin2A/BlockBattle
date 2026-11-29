@@ -68,6 +68,7 @@ function variantUnlock({ id, name, as, unlocks, description, goal = 1, counts })
         description: `As ${fighterName(...as)}, ${description} ${QUALIFY_NOTE}`,
         reward: `UNLOCKS ${fighterName(...unlocks)}`,
         unlocks: { character: unlocks[0], variant: unlocks[1] },
+        category: 'UNLOCKS',
         goal,
         counts: result => (result.qualifies && playingAs(result, ...as) ? counts(result) : 0)
     };
@@ -128,6 +129,7 @@ export const ACHIEVEMENTS = [
         icon: 'achievement_BlockHead',
         description: `Block 500 hits in total. ${QUALIFY_NOTE}`,
         reward: 'NONE',
+        category: 'EXTRA',
         goal: 500,
         counts: result => (result.qualifies ? result.blocks : 0)
     },
@@ -137,6 +139,7 @@ export const ACHIEVEMENTS = [
         icon: `achievement_BotMaster${level.numeral}`,
         description: `Beat every fighter and every variant as a ${level.difficulty} CPU, one by one. Any fighter of yours works. No modifiers.`,
         reward: level.reward,
+        category: 'BOT MASTER',
         goal: BOT_TARGETS.length,
         botDifficulty: level.difficulty
     })),
@@ -150,9 +153,26 @@ export const ACHIEVEMENTS = [
             reward: `UNLOCKS GOLD ${character.name}`,
             goldReward: true,
             masteryOf: mastery.character,
+            category: 'MASTERY',
             goal: MASTERY_TARGETS.length
         };
     })
+];
+
+export const ACHIEVEMENT_CATEGORIES = ['ALL', 'UNLOCKS', 'BOT MASTER', 'MASTERY', 'EXTRA', 'SECRETS'];
+
+export const UPCOMING_ACHIEVEMENTS = [
+    {
+        id: 'DEFEAT_PRIME_SCYTHEMAN',
+        name: 'DEFEAT PRIME SCYTHEMAN',
+        icon: 'achievement_primescytheman',
+        iconPath: 'assets/achievements/achievements_primescytheman.png',
+        description: 'This achievement isn\'t in the game yet.',
+        reward: '???',
+        category: 'SECRETS',
+        upcoming: true,
+        goal: 1
+    }
 ];
 
 export const ACHIEVEMENT_ICONS = [
@@ -212,11 +232,19 @@ function loadSave() {
 let save = loadSave();
 if (reachedOnLoad.length) writeSave();
 
+const saveListeners = new Set();
+
 function writeSave() {
     try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(save));
     } catch {
     }
+    saveListeners.forEach(listener => listener());
+}
+
+export function onSaveChanged(listener) {
+    saveListeners.add(listener);
+    return () => saveListeners.delete(listener);
 }
 
 export function getMasteryProgress(achievement) {
@@ -357,31 +385,50 @@ export function getSaveData() {
     return JSON.stringify(save);
 }
 
-export function mergeSaveData(text) {
-    let incoming;
-    try {
-        incoming = cleanSave(JSON.parse(text));
-    } catch {
-        return false;
-    }
+function combineSaves(first, second) {
     const merged = emptySave();
     for (const achievement of ACHIEVEMENTS) {
-        if (save.done[achievement.id] || incoming.done[achievement.id]) merged.done[achievement.id] = true;
+        if (first.done[achievement.id] || second.done[achievement.id]) merged.done[achievement.id] = true;
         else {
-            const progress = Math.max(save.progress[achievement.id] ?? 0, incoming.progress[achievement.id] ?? 0);
+            const progress = Math.max(first.progress[achievement.id] ?? 0, second.progress[achievement.id] ?? 0);
             if (progress > 0) merged.progress[achievement.id] = progress;
         }
     }
     for (const level of BOT_MASTER_LEVELS) {
-        const wins = new Set([...(save.botWins[level.difficulty] ?? []), ...(incoming.botWins[level.difficulty] ?? [])]);
+        const wins = new Set([...(first.botWins[level.difficulty] ?? []), ...(second.botWins[level.difficulty] ?? [])]);
         if (wins.size) merged.botWins[level.difficulty] = [...wins];
     }
     for (const mastery of MASTERIES) {
         const character = mastery.character;
-        const wins = new Set([...(save.masteryWins[character] ?? []), ...(incoming.masteryWins[character] ?? [])]);
+        const wins = new Set([...(first.masteryWins[character] ?? []), ...(second.masteryWins[character] ?? [])]);
         if (wins.size) merged.masteryWins[character] = [...wins];
     }
-    save = merged;
+    return merged;
+}
+
+function parseSave(text) {
+    try {
+        return cleanSave(JSON.parse(text));
+    } catch {
+        return null;
+    }
+}
+
+export function mergeSaveTexts(storedText, incomingText) {
+    const incoming = parseSave(incomingText);
+    if (!incoming) return null;
+    return JSON.stringify(combineSaves(parseSave(storedText) ?? emptySave(), incoming));
+}
+
+export function resetSaveData() {
+    save = emptySave();
+    writeSave();
+}
+
+export function mergeSaveData(text) {
+    const incoming = parseSave(text);
+    if (!incoming) return false;
+    save = combineSaves(save, incoming);
     writeSave();
     return true;
 }

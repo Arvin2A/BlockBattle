@@ -6,13 +6,14 @@ import Phaser from 'phaser';
 import { grindExplosion, grindTick, setGrindFloat, ALWAYS_ON_GRINDERS, interruptGrinder, grinderCanResume, holdGrinderInPlace } from '../combat/grinder.js';
 import { MIN_ABILITY_COOLDOWN_MS, SIDE_SPECIAL_POWER } from '../gameSettings.js';
 import { jitterVictim } from '../combat/knockback.js';
+import { planksLastForever } from '../modifiers.js';
 
 export const MAX_WOOD_COUNT = 225;
 const WOOD_PER_TICK = 10;
 export const CHAINSAW_COOLDOWN_MS = 4000;
+const CHAINSAW_UPWARD_REACH = 1;
 const CHAINSAW_CHIP_DAMAGE = 0.005;
 const CHAINSAW_EXPLOSION_SCALE = 0.75;
-const CHAINSAW_SIDE_MIN_DOT = 0.8;
 const VERTICAL_RAMPAGE = {
     grindMs: { up: 390, downAir: 390 },
     chipScale: { up: 2.1, downAir: 1 },
@@ -221,6 +222,10 @@ function explodeChainsaw(api, scene, attacker, victim, options = {}) {
 
 const FINAL_STAND_MS = 100;
 
+const PLANK = { length: 200, thickness: 10, wallGap: 95, segments: 10, segmentSize: 16, rampAnchorAlong: 70, diagonalGraceMs: 200 };
+const RAMP = { supportWidth: 60, supportHeight: 10, landSlack: 6, stickSlack: 4 };
+const BUILD = { jumpDoubleTapMs: 300, standSlack: 4 };
+
 function finalStand(api, scene, plank) {
     plank.broken = true;
     plank.expireEvent?.remove(false);
@@ -252,14 +257,20 @@ function burstPlank(api, scene, plank) {
 }
 
 function destroyPlank(api, scene, plank) {
+    plank = plank.plankParent ?? plank;
     if (!plank.active || plank.broken) return;
     plank.expireEvent?.remove(false);
     scene.planks.remove(plank, false, false);
+    plank.segments?.forEach(segment => {
+        scene.planks.remove(segment, false, false);
+        segment.destroy();
+    });
     burstPlank(api, scene, plank);
     plank.destroy();
 }
 
 export function damagePlank(api, scene, plank, damage = 0.02) {
+    plank = plank.plankParent ?? plank;
     if (!plank.active || plank.broken || !Number.isFinite(damage) || damage <= 0) return;
 
     plank.health = Math.max(0, plank.health - damage);
@@ -328,13 +339,12 @@ function updateChainsaw(api, scene, attacker, victim, options = {}) {
         special: rampaging,
         range: options.range ?? api.STANDARD_HITS.jab.range,
         extraReach: attacker.sawExtension ?? 0,
-        upwardScale: rampaging && attacker.rampageMode === 'up' ? 1 : undefined,
+        upwardScale: rampaging && attacker.rampageMode === 'up' ? 1 : CHAINSAW_UPWARD_REACH,
         chipDamage: (options.chipDamage ?? CHAINSAW_CHIP_DAMAGE) * (grinding ? VERTICAL_RAMPAGE.chipScale[attacker.rampageMode] : 1) *
             (rampaging && attacker.rampageMode === 'side' ? SIDE_SPECIAL_POWER : 1),
         hitstun: options.hitstunDuration,
         freeze: options.freezeDuration,
         reboundOnBlock: rampaging,
-        eligibility: attacker.lastDir.y === 0 ? { minDot: CHAINSAW_SIDE_MIN_DOT } : {},
         ...(grinding ? { sound: VERTICAL_RAMPAGE.tickSound, soundConfig: { rate: VERTICAL_RAMPAGE.tickRate } } : {})
     });
     if (contact === null) {
@@ -396,16 +406,87 @@ function updateRampageReach(scene, attacker) {
     drawSawRope(scene, attacker);
 }
 
+function diagonalAim(scene, attacker) {
+    if (attacker.isBot) return null;
+    const input = scene.playerInputs?.[attacker.slot] ?? {};
+    const x = input.right && !input.left ? 1 : input.left && !input.right ? -1 : 0;
+    const y = input.down && !input.up ? 1 : input.up && !input.down ? -1 : 0;
+    if (x && y) {
+        attacker.heldDiagonal = { x, y, until: scene.time.now + PLANK.diagonalGraceMs };
+        return attacker.heldDiagonal;
+    }
+    if (scene.time.now > (attacker.heldDiagonal?.until ?? 0)) attacker.heldDiagonal = null;
+    return attacker.heldDiagonal;
+}
+
+function floorPlankY(attacker) {
+    return attacker.body.bottom + PLANK.thickness / 2 + 1;
+}
+
+function aimedPlank(scene, attacker) {
+    const diagonal = diagonalAim(scene, attacker);
+    if (diagonal) {
+        const anchorX = attacker.x;
+        const anchorY = attacker.body.bottom + rampTopOffset();
+        const offset = PLANK.rampAnchorAlong / Math.SQRT2;
+        return {
+            x: anchorX + diagonal.x * offset,
+            y: anchorY + diagonal.y * offset,
+            angle: diagonal.x * diagonal.y > 0 ? 45 : -45
+        };
+    }
+    const floorY = floorPlankY(attacker);
+    const wallY = floorY + PLANK.thickness / 2 - PLANK.length / 2;
+    if (attacker.lastDir.y === 0) return { x: attacker.x + attacker.lastDir.x * PLANK.wallGap, y: wallY, angle: 90 };
+    if (attacker.lastDir.y < 0) return { x: attacker.x, y: wallY - PLANK.length / 2 + PLANK.thickness / 2, angle: 0 };
+    return { x: attacker.x, y: floorY, angle: 0 };
+}
+
+function floorPlankUnder(scene, attacker) {
+    if (!attacker.body.touching.down) return null;
+    const feet = attacker.body.bottom;
+    return scene.planks.getChildren().find(plank =>
+        plank.active && !plank.plankParent && plank.owner && plank.texture.key === 'plank' && plank.angle === 0 &&
+        Math.abs(plank.body.top - feet) <= BUILD.standSlack &&
+        attacker.body.right > plank.body.left && attacker.body.left < plank.body.right) ?? null;
+}
+
+function buildDirection(scene, attacker) {
+    const input = scene.playerInputs?.[attacker.slot] ?? {};
+    if (input.left && !input.right) return -1;
+    if (input.right && !input.left) return 1;
+    return attacker.lastDir.x || attacker.facingX || 1;
+}
+
+function plankAt(scene, spot) {
+    const near = plank => plank.active && plank.angle === spot.angle &&
+        Math.abs(plank.x - spot.x) < 2 && Math.abs(plank.y - spot.y) < 2;
+    if (spot.angle % 90 !== 0) return [...(scene.diagonalPlanks ?? [])].find(near) ?? null;
+    return scene.planks.getChildren().find(plank => !plank.plankParent && near(plank)) ?? null;
+}
+
+function nextAlong(plank, direction) {
+    if (plank.angle === 0) return { x: plank.x + PLANK.length * direction, y: plank.y, angle: 0 };
+    const run = PLANK.length * Math.SQRT1_2 * direction;
+    return { x: plank.x + run, y: plank.y + run * Math.tan(Phaser.Math.DegToRad(plank.angle)), angle: plank.angle };
+}
+
+function chainedPlank(scene, attacker) {
+    const ramp = attacker.onRamp && attacker.rampUnder?.active ? attacker.rampUnder : null;
+    const current = ramp ?? floorPlankUnder(scene, attacker);
+    if (!current) return null;
+    const spot = nextAlong(current, buildDirection(scene, attacker));
+    return plankAt(scene, spot) ? { ...spot, blocked: true } : spot;
+}
+
 function updateChainsawWood(scene, attacker, victim) {
     if (attacker.name !== 'AXEMAN' || attacker.variant !== 'CHAINSAW') return;
 
-    const isRotated = attacker.lastDir.y === 0;
-    const intendedX = attacker.x + attacker.lastDir.x * 200;
-    let intendedY = attacker.y + attacker.lastDir.y * 200 - 50;
-    if (attacker.lastDir.y === 1) intendedY = attacker.y + attacker.lastDir.y * 100;
-    attacker.plankGhost.setPosition(intendedX, intendedY);
-    attacker.plankGhost.setAngle(isRotated ? 90 : 0);
-    attacker.plankGhost.setVisible(!attacker.chainsawMode);
+    const aim = chainedPlank(scene, attacker) ?? aimedPlank(scene, attacker);
+    attacker.plankBlocked = Boolean(aim.blocked) && !attacker.isBot;
+    attacker.plankGhost.setPosition(aim.x, aim.y);
+    attacker.plankGhost.setAngle(aim.angle);
+    attacker.plankGhost.setVisible(!attacker.chainsawMode && !attacker.plankBlocked);
     attacker.plankGhost.setTint(0x000080);
     attacker.plankGhost.setAlpha(attacker.woodCount >= 15 ? 0.45 : 0.2);
 
@@ -462,44 +543,176 @@ function updateChainsawWood(scene, attacker, victim) {
     }
 }
 
+function rampTopOffset() {
+    return PLANK.thickness / 2 / Math.SQRT1_2;
+}
+
+function rampSurfaceAt(ramp, x) {
+    const slope = Math.tan(Phaser.Math.DegToRad(ramp.angle));
+    const halfSpan = PLANK.length / 2 * Math.SQRT1_2;
+    if (Math.abs(x - ramp.x) > halfSpan) return null;
+    return ramp.y + (x - ramp.x) * slope - rampTopOffset();
+}
+
+function rampSupport(scene, fighter) {
+    if (fighter.rampSupport?.active) return fighter.rampSupport;
+    if (!scene.rampSupports) {
+        scene.rampSupports = scene.physics.add.group({ allowGravity: false, immovable: true });
+        scene.gameState.players.forEach(player => scene.physics.add.collider(player, scene.rampSupports));
+    }
+    const support = scene.physics.add.image(fighter.x, fighter.y, 'plank').setVisible(false);
+    scene.objs.add(support);
+    scene.rampSupports.add(support);
+    support.body.setSize(RAMP.supportWidth, RAMP.supportHeight);
+    support.body.enable = false;
+    fighter.rampSupport = support;
+    return support;
+}
+
+function solidOverlapping(scene, fighter, left, bottom) {
+    const { width, height } = fighter.body;
+    return scene.planks.getChildren().map(plank => plank.body).find(body =>
+        body?.enable && !body.checkCollision.none && !body.gameObject.plankParent &&
+        left < body.right && left + width > body.left &&
+        bottom - height < body.bottom && bottom > body.top + 0.5) ?? null;
+}
+
+function shiftFighter(fighter, dx, dy) {
+    fighter.x += dx;
+    fighter.y += dy;
+    fighter.body.x += dx;
+    fighter.body.y += dy;
+    fighter.body.updateCenter();
+}
+
+function respectFlatPlanks(scene, fighter, surface, ramp, feet) {
+    const blocker = solidOverlapping(scene, fighter, fighter.body.left, surface);
+    if (!blocker) return surface;
+    if (blocker.top >= feet - RAMP.stickSlack) {
+        shiftFighter(fighter, 0, blocker.top - feet);
+        fighter.setVelocityY(0);
+        return null;
+    }
+    const previous = fighter.rampPrevious;
+    if (!fighter.onRamp || !previous) return null;
+    const top = rampSurfaceAt(ramp, previous.x);
+    const dx = previous.x - fighter.x;
+    if (top === null || solidOverlapping(scene, fighter, fighter.body.left + dx, top)) return null;
+    shiftFighter(fighter, dx, 0);
+    fighter.setVelocityX(0);
+    return top;
+}
+
+function standOnRamps(scene) {
+    if (scene.rampFrame === scene.game.loop.frame) return;
+    scene.rampFrame = scene.game.loop.frame;
+    const ramps = [...(scene.diagonalPlanks ?? [])].filter(ramp => ramp.active);
+    const dt = scene.game.loop.delta / 1000;
+    for (const fighter of scene.gameState.players) {
+        if (!fighter?.active || !fighter.body) continue;
+        const { velocity } = fighter.body;
+        const feet = fighter.body.bottom;
+        const above = fighter.onRamp ? Math.abs(velocity.x) * dt + RAMP.stickSlack : 1;
+        const below = Math.max(velocity.y, 0) * dt + Math.abs(velocity.x) * dt + RAMP.landSlack;
+        const previous = fighter.rampPrevious;
+        let surface = null;
+        let surfaceRamp = null;
+        if (velocity.y >= 0) {
+            for (const ramp of ramps) {
+                const top = rampSurfaceAt(ramp, fighter.x);
+                if (top === null || feet < top - above || feet > top + below) continue;
+                const previousTop = previous ? rampSurfaceAt(ramp, previous.x) ?? top : top;
+                const cameFromAbove = fighter.onRamp || (previous ? previous.feet : feet) <= previousTop + RAMP.stickSlack;
+                if (!cameFromAbove) continue;
+                if (surface === null || top < surface) {
+                    surface = top;
+                    surfaceRamp = ramp;
+                }
+            }
+        }
+        if (surface !== null) surface = respectFlatPlanks(scene, fighter, surface, surfaceRamp, feet);
+        fighter.rampPrevious = { x: fighter.x, feet: surface ?? fighter.body.bottom };
+        fighter.onRamp = surface !== null;
+        fighter.rampUnder = fighter.onRamp ? surfaceRamp : null;
+        if (!fighter.onRamp) {
+            if (fighter.rampSupport?.active) fighter.rampSupport.body.enable = false;
+            continue;
+        }
+        shiftFighter(fighter, 0, surface - fighter.body.bottom);
+        fighter.setVelocityY(0);
+        const support = rampSupport(scene, fighter);
+        support.body.enable = true;
+        support.body.reset(fighter.x, surface + RAMP.supportHeight / 2);
+    }
+}
+
+function addPlankSegments(scene, plank) {
+    const radians = Phaser.Math.DegToRad(plank.angle);
+    const step = PLANK.length / PLANK.segments;
+    return Array.from({ length: PLANK.segments }, (_, index) => {
+        const along = (index + 0.5) * step - PLANK.length / 2;
+        const segment = scene.physics.add.image(
+            plank.x + Math.cos(radians) * along,
+            plank.y + Math.sin(radians) * along,
+            'plank'
+        ).setVisible(false);
+        scene.objs.add(segment);
+        scene.planks.add(segment);
+        segment.body.allowGravity = false;
+        segment.setImmovable(true);
+        segment.body.setSize(PLANK.segmentSize, PLANK.segmentSize);
+        segment.body.setOffset((segment.width - PLANK.segmentSize) / 2, (segment.height - PLANK.segmentSize) / 2);
+        segment.body.checkCollision.none = true;
+        segment.plankParent = plank;
+        segment.owner = plank.owner;
+        Object.defineProperty(segment, 'health', { get: () => plank.health });
+        Object.defineProperty(segment, 'maxHealth', { get: () => plank.maxHealth });
+        return segment;
+    });
+}
+
 function placePlank(
     api,
     scene,
     attacker,
     { x = attacker.plankGhost.x, y = attacker.plankGhost.y,
-        rotated = attacker.lastDir.y === 0, allowChainsawMode = false } = {}
+        angle = attacker.plankGhost.angle, allowChainsawMode = false } = {}
 ) {
     if ((!allowChainsawMode && attacker.chainsawMode) || attacker.hitstun || attacker.freeze ||
         attacker.woodCount < 15) return;
 
-    const plank = scene.physics.add.image(
-        x,
-        y,
-        'plank'
-    );
+    const diagonal = Math.abs(angle) % 90 !== 0;
+    const rotated = Math.abs(angle) === 90;
+    const plank = diagonal ? scene.add.image(x, y, 'plank') : scene.physics.add.image(x, y, 'plank');
     scene.sound.play('placeplank');
     api.applySkin(plank, attacker.skin);
     plank.setOrigin(0.5);
-    plank.setAngle(rotated ? 90 : 0);
+    plank.setAngle(angle);
     plank.setDepth(3);
-    plank.body.allowGravity = false;
-    plank.setImmovable(true);
-    plank.body.setSize(rotated ? 10 : 200, rotated ? 200 : 10);
-    plank.body.setOffset(rotated ? 95 : 0, rotated ? 0 : 95);
     plank.health = 0.12;
     plank.maxHealth = plank.health;
     plank.owner = attacker;
     scene.objs.add(plank);
-    scene.planks.add(plank);
+    if (diagonal) {
+        plank.segments = addPlankSegments(scene, plank);
+        (scene.diagonalPlanks ??= new Set()).add(plank);
+        plank.once('destroy', () => scene.diagonalPlanks?.delete(plank));
+    } else {
+        plank.body.allowGravity = false;
+        plank.setImmovable(true);
+        plank.body.setSize(rotated ? PLANK.thickness : PLANK.length, rotated ? PLANK.length : PLANK.thickness);
+        plank.body.setOffset(rotated ? 95 : 0, rotated ? 0 : 95);
+        scene.planks.add(plank);
+    }
 
     attacker.woodCount -= 15;
     attacker.woodText.setText(`Wood: ${attacker.woodCount} ft³`);
-    plank.expireEvent = scene.time.delayedCall(10000, () => {
-        destroyPlank(api, scene, plank);
-    });
+    if (!planksLastForever()) {
+        plank.expireEvent = scene.time.delayedCall(10000, () => {
+            destroyPlank(api, scene, plank);
+        });
+    }
 }
-
-
 
 function setChainsawMode(scene, attacker, enabled) {
     if (!enabled) {
@@ -558,14 +771,22 @@ function handleAttack(api, scene, attacker, victim) {
         return api.tryAttack(scene, attacker, victim, 'axeatk', 'axeatkthird');
     }
     if (!attacker.chainsawMode) {
+        if (attacker.plankBlocked) return;
         return placePlank(api, scene, attacker);
     }
     return toggleChainsaw(api, scene, attacker, victim);
 }
 
+function bypassPlacement(api, scene, attacker) {
+    const input = scene.playerInputs?.[attacker.slot] ?? {};
+    if (!input.special && !input.specialPressed) return;
+    placePlank(api, scene, attacker, aimedPlank(scene, attacker));
+}
+
 function handleDirSpecial(api, scene, attacker, direction, currentTime, victim) {
     if (attacker.variant === 'CHAINSAW') {
-        if (!attacker.chainsawMode || attacker.hitstun || attacker.freeze ||
+        if (!attacker.chainsawMode) return bypassPlacement(api, scene, attacker);
+        if (attacker.hitstun || attacker.freeze ||
             currentTime < (attacker.chainsawCooldownUntil ?? 0)) return;
 
         const doubleTap = currentTime - attacker.lastTap[direction] < 250;
@@ -591,8 +812,8 @@ function neutralPlaceAndHarvest(api, scene, attacker, victim) {
 
     placePlank(api, scene, attacker, {
         x: attacker.x,
-        y: attacker.y + 100,
-        rotated: false,
+        y: floorPlankY(attacker),
+        angle: 0,
         allowChainsawMode: true
     });
 }
@@ -1001,7 +1222,13 @@ export default {
         attacker.chainsawHitEvent = null;
         attacker.chainsawSFX?.stop();
     },
+    blocksGroundJump: player => {
+        if (player.variant !== 'CHAINSAW' || player.chainsawMode) return false;
+        const input = player.scene.playerInputs?.[player.slot] ?? {};
+        return !(input.upPressed && player.scene.time.now - (player.lastInput?.up ?? -Infinity) <= BUILD.jumpDoubleTapMs);
+    },
     update: (api, scene, attacker, victim) => {
+        if (scene.diagonalPlanks) standOnRamps(scene);
         keepChainsawRunning(api, scene, attacker, victim);
         updateRampageReach(scene, attacker);
         updateThrownAxe(api, scene, attacker);

@@ -3,7 +3,7 @@
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
 import { preloadGoldTextures } from '../../combat/skins.js';
-import { MASTERY_ICON_FILES } from '../../achievements.js';
+import { MASTERY_ICON_FILES, UPCOMING_ACHIEVEMENTS } from '../../achievements.js';
 
 export function preloadAchievementsButton() {
     this.load.image('achievementsButton', 'assets/ui/buttons/achievementsButton.png');
@@ -14,6 +14,7 @@ export function preloadAchievementIcons() {
     ['BlockHead', 'BotMasterI', 'BotMasterII', 'BotMasterIII', 'BotMasterIV']
         .forEach(name => this.load.image(`achievement_${name}`, `assets/achievements/achievement_${name}.png`));
     MASTERY_ICON_FILES.forEach(({ key, path }) => this.load.image(key, path));
+    UPCOMING_ACHIEVEMENTS.forEach(({ icon, iconPath }) => this.load.image(icon, iconPath));
     preloadCharacterIcons.call(this);
 }
 

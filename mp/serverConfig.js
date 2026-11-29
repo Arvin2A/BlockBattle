@@ -3,7 +3,7 @@
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
 import { cleanInviteCode, getServerSocketUrl } from './protocol.js';
-import { DEFAULT_SERVER, SERVERS } from './servers.js';
+import { DEFAULT_SERVER, HOME_SERVER, SERVERS } from './servers.js';
 
 const SERVER_STORAGE_KEY = 'blockBattleServer';
 const PUBLIC_GAME_URL = 'https://arvin2a.github.io/BlockBattle/';
@@ -78,11 +78,23 @@ export function getOnlineServerHost() {
     }
 }
 
-export function getOnlineHttpUrl(route) {
-    const url = new URL(getOnlineServerUrl());
+function httpUrl(socketUrl, route) {
+    const url = new URL(socketUrl);
     url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:';
     url.pathname = `${url.pathname.replace(/\/$/, '')}/${route}`;
     return url;
+}
+
+export function getOnlineHttpUrl(route) {
+    return httpUrl(getOnlineServerUrl(), route);
+}
+
+export function getHomeHttpUrl(route) {
+    return httpUrl(ONLINE_ENABLED ? SERVERS[HOME_SERVER].url : getServerSocketUrl(), route);
+}
+
+export function getHomeServerName() {
+    return ONLINE_ENABLED ? SERVERS[HOME_SERVER].name : 'ONLINE';
 }
 
 // Asks the server how it's doing (its /mp/status page).

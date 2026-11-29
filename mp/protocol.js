@@ -57,6 +57,17 @@ export const END_REASONS = {
 
 export const SAVE_TRANSFER = { lifetimeMs: 10 * 60 * 1000, maxSaveBytes: 8192 };
 
+export const ACCOUNT = { nameMin: 3, nameMax: 16, passwordMin: 6, passwordMax: 64 };
+
+export function cleanAccountName(name) {
+    const text = String(name ?? '').trim();
+    return new RegExp(`^[A-Za-z0-9_]{${ACCOUNT.nameMin},${ACCOUNT.nameMax}}$`).test(text) ? text : null;
+}
+
+export function isAccountPasswordValid(password) {
+    return typeof password === 'string' && password.length >= ACCOUNT.passwordMin && password.length <= ACCOUNT.passwordMax;
+}
+
 export function cleanTransferCode(code) {
     const letters = String(code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     return /^[A-Z0-9]{6}$/.test(letters) ? `${letters.slice(0, 3)}-${letters.slice(3)}` : null;

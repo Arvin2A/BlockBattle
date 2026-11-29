@@ -3,6 +3,7 @@
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
 import { SIDE_SPECIAL_POWER } from '../gameSettings.js';
+import { planksLastForever } from '../modifiers.js';
 
 function attackAnim(attacker) {
     return attacker.variant === 'SLEDGEHAMMER' ? 'sledgehammeratk' : 'hammeratk';
@@ -122,9 +123,11 @@ function steelPlank(
     );
 
     const plankDeletionTime = attacker.variant === 'SLEDGEHAMMER' ? 20000 : 10000;
-    plank.expireEvent = scene.time.delayedCall(plankDeletionTime, () => {
-        destroyPlank(api, scene, plank);
-    });
+    if (!planksLastForever()) {
+        plank.expireEvent = scene.time.delayedCall(plankDeletionTime, () => {
+            destroyPlank(api, scene, plank);
+        });
+    }
 }
 
 const MALLET_SWING = {
@@ -133,6 +136,7 @@ const MALLET_SWING = {
     plankDamage: 0.08,
     hitstun: 800,
     hitFreeze: 100,
+    victimShake: 8,
     sound: 'hammerhit',
     knockback: { x: 450, y: 300 },
     decelerateAfter: 1000,

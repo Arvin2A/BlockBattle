@@ -56,6 +56,12 @@ export const modifierOptions = {
         tier: 'orange',
         enabled: false
     },
+    FOREVER_PLANKS: {
+        name: 'FOREVER PLANKS',
+        description: 'Planks and walls of every kind never expire. You have to break them.',
+        tier: 'orange',
+        enabled: false
+    },
     CUSTOM_DAMAGE_A: clickModifier('CUSTOM DAMAGE A', 'Multiplies all damage. Click the box for +1x, up to 10x.', 'red', 'damage', 1, 10),
     CUSTOM_SPEED_A: clickModifier('CUSTOM SPEED A', 'Adds movement speed. Click the box for +50%, up to +500%.', 'red', 'speed', 50, 10),
     FAST: {
@@ -115,6 +121,10 @@ const NULLIFIED_WHEN = {
     NO_MERCY: (_options, map) => Boolean(map?.infinite),
     MAP_DANGERS: (options, map) => options.NO_MERCY.enabled || Boolean(map && (!map.mapEvent || map.infinite))
 };
+
+export function planksLastForever() {
+    return modifierOptions.FOREVER_PLANKS.enabled;
+}
 
 export function formatModifierValue(modifier) {
     return CLICK_VALUE_FORMATS[modifier.clicker.stat](modifier.value);

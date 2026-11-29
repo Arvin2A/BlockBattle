@@ -12,7 +12,17 @@ const MINI_SUPPRESS_MS = 150;
 const MINI_DURATION_MS = 1000;
 
 const SHOT_SHIELD_COST = 0.05;
-const EXPLOSION_KNOCKBACK = { x: 600 * 0.75, y: 600 * 0.75 / 2, lift: 220 * 0.75 / 2 };
+const EXPLOSION_KNOCKBACK = { x: 600 * 0.75, y: 600 * 0.75 / 2, lift: 220 * 0.75 / 2, xGrowth: 0.5, maxY: 400 };
+
+function explosionLaunch(api, target, direction, damageScale) {
+    const kb = target.KBmultiplier;
+    const xScale = (1 + (kb - 1) * EXPLOSION_KNOCKBACK.xGrowth) * api.lethalKnockbackScale(target) * damageScale;
+    const rawY = (direction.y === 0 ? -EXPLOSION_KNOCKBACK.lift : direction.y * EXPLOSION_KNOCKBACK.y) * kb * damageScale;
+    return {
+        x: direction.x * EXPLOSION_KNOCKBACK.x * xScale,
+        y: Math.sign(rawY) * Math.min(EXPLOSION_KNOCKBACK.maxY, Math.abs(rawY))
+    };
+}
 const EXPLOSION_SHIELD_COST = 0.4;
 
 function playShotAnimation(
@@ -211,12 +221,7 @@ function reflectShot(api, scene, gunman, reflector, damage, isExplosion) {
         hitstun: isExplosion ? 300 : 0,
         sound: isExplosion ? 'explosion' : null,
         knockback: isExplosion
-            ? ({ kb, damageScale }) => ({
-                x: direction.x * EXPLOSION_KNOCKBACK.x * kb * damageScale,
-                y: direction.y === 0
-                    ? api.capHorizontalLaunchY(-EXPLOSION_KNOCKBACK.lift * kb * damageScale)
-                    : direction.y * EXPLOSION_KNOCKBACK.y * kb * damageScale
-            })
+            ? ({ target, damageScale }) => explosionLaunch(api, target, direction, damageScale)
             : null,
         decelerateAfter: isExplosion ? 800 : null,
         resetCombo: false,
@@ -289,20 +294,8 @@ function handleShot(api, scene, attacker, victim, options = {}) {
             const side = shotDir.x || Math.sign(victim.x - attacker.x) || 1;
             api.applyKnockback(scene, victim, side * options.chipKnockbackX, victim.body.velocity.y);
         } else {
-            const scale = victim.KBmultiplier * api.lethalKnockbackScale(victim) * damageScale;
-            const knockback = (isExplosion ? EXPLOSION_KNOCKBACK.x : 0) * scale;
-            const verticalKick = !isExplosion
-                ? 0
-                : shotDir.y === 0
-                    ? api.capHorizontalLaunchY(-EXPLOSION_KNOCKBACK.lift * scale)
-                    : shotDir.y * EXPLOSION_KNOCKBACK.y * scale;
-
-            api.applyKnockback(
-                scene,
-                victim,
-                shotDir.x * knockback,
-                verticalKick
-            );
+            const launch = isExplosion ? explosionLaunch(api, victim, shotDir, damageScale) : { x: 0, y: 0 };
+            api.applyKnockback(scene, victim, launch.x, launch.y);
         }
         if (options.attackerFallSpeed !== undefined) {
             attacker.setVelocityY(Math.min(attacker.body.velocity.y, options.attackerFallSpeed));

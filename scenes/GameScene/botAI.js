@@ -378,7 +378,7 @@ function send(scene, bot, type) {
 }
 
 function isGrounded(player) {
-    return player.body.blocked.down || player.body.touching.down;
+    return player.body.blocked.down || player.body.touching.down || Boolean(player.onRamp);
 }
 
 // Every platform as a plain box. The main ground is solid from below too.

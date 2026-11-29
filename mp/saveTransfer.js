@@ -4,28 +4,10 @@
 
 import { getOnlineHttpUrl, isOnlineConfigured } from './serverConfig.js';
 import { cleanTransferCode } from './protocol.js';
+import { postJson } from './postJson.js';
 
-const TIMEOUT_MS = 8000;
-
-async function post(route, body) {
-    if (!isOnlineConfigured()) return { error: 'offline' };
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-    try {
-        const response = await fetch(getOnlineHttpUrl(route), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-            cache: 'no-store',
-            signal: controller.signal
-        });
-        const data = await response.json().catch(() => ({}));
-        return response.ok ? data : { error: data.error ?? 'failed' };
-    } catch {
-        return { error: 'offline' };
-    } finally {
-        clearTimeout(timer);
-    }
+function post(route, body) {
+    return isOnlineConfigured() ? postJson(getOnlineHttpUrl(route), body) : Promise.resolve({ error: 'offline' });
 }
 
 export function createTransferCode(saveData) {

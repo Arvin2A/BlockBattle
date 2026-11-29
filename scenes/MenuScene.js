@@ -20,7 +20,7 @@ var navBox = null;
 var layout = []
 var selectedIndex = 0;
 var previousInput = {};
-const CHANGELOG_VERSION = "2026-11-27-3";
+const CHANGELOG_VERSION = "2026-11-29-1";
 const ONLINE_STATUS_REFRESH_MS = 10000;
 const MIN_VERSION_COLOR_BRIGHTNESS = 170;
 
@@ -102,20 +102,48 @@ export class MenuScene extends Phaser.Scene {
 
         const changelogUpdates = [
             {
-                name: "UP & DOWN SPECIALS",
-                date: "11/27/26",
+                name: "UP & DOWN SPECIALS 1ST PATCH",
+                date: "11/28/26",
                 entries: [
+                    {
+                        title: "TOURNAMENT ON HOLD",
+                        body: "The tournament is on hold and will NOT start Monday 11/30, since not enough players signed up. If you want in, please email zamanarvin@sewanhakaschools.org as soon as you can. The two players who make it to the finals each get a digital Steam gift card."
+                    },
+                    {
+                        title: "ACCOUNTS",
+                        body: "You can make an account now. Open settings, hit SIGN IN next to ACCOUNT, and pick a name and password. Your progress still saves on your device like before, but it also gets copied to the server after every match, so if one BLOCK BATTLE site is down you can sign in on another and pick up where you left off.\n Signing in on a new device combines what's there with what's on your account, so you never lose anything, and nobody can wipe your progress even if they get into your account. You stay signed in until you log out. If you're on a shared computer, log out when you're done. There's no password reset yet, so don't forget it. Transfer codes still work too."
+                    },
+                    {
+                        title: "CHAINSAW BUILDING",
+                        body: "CHAINSAW builds a lot cleaner now. In build mode, walls go right beside you and the ceiling and floor line up with them, so you can box yourself in without moving, with no gaps in the corners.\n Standing on a floor plank or a ramp you built, attack keeps building from its end, whichever way you're walking, so you can lay out a bridge or a long ramp as you go. You have to walk out to the last plank to keep going. Press special while moving to place the normal aimed way instead.\n Hold up or down with left or right to place a plank diagonally. It goes right under your feet as a ramp heading up or down the way you hold, and anyone can walk up and down it smoothly or land on it from above. Flat planks and walls still win, so a ramp can't pull you through them. And his air plank drops right under your feet, so you land on it instantly instead of falling onto it. In build mode you need to double-tap jump to jump off the ground, so tapping up to aim doesn't send you flying. Jumping again in the air works like normal."
+                    },
+                    {
+                        title: "FOREVER PLANKS",
+                        body: "New orange modifier. With FOREVER PLANKS on, every plank and wall stays up until somebody breaks it, CHAINSAW's planks and MALLET's and SLEDGEHAMMER's steel walls alike. Build a fortress and keep it."
+                    },
+                    {
+                        title: "LETHAL HITS",
+                        body: "Once you're at 200% KB, you're in real danger. On every map except INFINITE BRIDGE, any hit whose launch grows with your KB sends you flying three times as hard. Hits with a fixed or capped launch stay the same, so tilts and the like still won't finish you."
+                    },
+                    {
+                        title: "MASTERY PROGRESS",
+                        body: "You can finally see how close you are to a mastery. Character select shows how many of the 14 variants you've beaten with the fighter you're on, the tiles you've already beaten get an orange check, and the CPU preview tells you when a win would count.\n Every mastery and BOT MASTER card in the achievements menu has a row of all 14 variants too, with the ones you haven't beaten dimmed. Hover one to see who it is."
+                    },
+                    {
+                        title: "ACHIEVEMENT TABS",
+                        body: "The achievements menu is split into tabs now: ALL, UNLOCKS, BOT MASTER, MASTERY, EXTRA and SECRETS. Click one, or use Q and E (or the shoulder buttons on a controller) to flip through them. There's already something waiting in SECRETS."
+                    },
+                    {
+                        title: "GOLD SKINS ONLINE",
+                        body: "Gold skins work online now. Pick your fighter in the online menu and use the GOLD button under it, and everyone in the match sees you in gold."
+                    },
+                    {
+                        title: "NEW BUTTON LOOK",
+                        body: "Buttons all over the game match the main menu now, with dark bodies and dark outlines. That covers the online menus, map and modifier select, character select and the achievements menu."
+                    },
                     {
                         title: "BLOCKABLE NETS",
                         body: "TRAPPER's net can be blocked now, by anyone. It pops up off your shield and keeps flying the way it was thrown, landing past you instead of wrapping you up. That net won't catch you, but it can still catch anyone else who walks into it."
-                    },
-                    {
-                        title: "TOURNAMENT ON MONDAY",
-                        body: "A BLOCK BATTLE tournament starts Monday, 11/30. If you want in, email zamanarvin@sewanhakaschools.org to sign up."
-                    },
-                    {
-                        title: "UP & DOWN SPECIALS",
-                        body: "Every fighter's special got split three ways. Double-tap left or right for the side special like always, or hold up or down and press special for two brand new ones.\n LONGSWORD lunges twice, DAGGER darts diagonally, LUMBERER power swings up or down, and CHAINSAW grinds people above or below him. ANGLER casts his hook up to pull himself onto platforms or down to reel people in, and TRAPPER rises on a harpoon with SPEARFISH or dives diagonally into a stab flurry with HARPOON DIVE.\n LANDSCAPER reaps over his head or whirls down onto people, and LAWNMOWER rockets himself into a headbutt or crash rides his mower onto your head. MALLET does a three-swing dash, SLEDGEHAMMER slams down or spins up in a WHIRLWIND, SLATE dashes with his dagger out, HOOKER grabs above and below, and DEMOLITIONIST pogos off his tape measure or drops into a slam."
                     },
                     {
                         title: "TRAPPER'S NEW FINISHER",
@@ -124,6 +152,20 @@ export class MenuScene extends Phaser.Scene {
                     {
                         title: "MALLET TRIPLE DASH",
                         body: "MALLET's up and down special has its own swing animation now: a quick three-strike flurry, one per dash. The first swing that lands drags them along in front of the mallet through the whole thing, and the last one launches them along the dash. He goes right through people while dashing, so carrying someone doesn't knock him off course."
+                    },
+                    {
+                        title: "MORE CHANGES",
+                        body: "Your KB% number shakes whenever it goes up, harder for bigger hits. MALLET's swing shakes whoever it hits a lot harder too. Up tilts leave you stuck for a bit less time after the hit.\n CRAZER's 5th shot explosion can't launch you up or down as far anymore, and its sideways push grows slower with KB. HARD and VERY HARD CPUs block TRAPPER's nets, and VERY HARD ones block ANGLER's hook.\n LAWNMOWER's up special goes the way he last faced instead of always going right. CHAINSAW can grind people above him again. The name filter catches a few more bad names, and tournament room player slots are spaced out more."
+                    }
+                ]
+            },
+            {
+                name: "UP & DOWN SPECIALS",
+                date: "11/27/26",
+                entries: [
+                    {
+                        title: "UP & DOWN SPECIALS",
+                        body: "Every fighter's special got split three ways. Double-tap left or right for the side special like always, or hold up or down and press special for two brand new ones.\n LONGSWORD lunges twice, DAGGER darts diagonally, LUMBERER power swings up or down, and CHAINSAW grinds people above or below him. ANGLER casts his hook up to pull himself onto platforms or down to reel people in, and TRAPPER rises on a harpoon with SPEARFISH or dives diagonally into a stab flurry with HARPOON DIVE.\n LANDSCAPER reaps over his head or whirls down onto people, and LAWNMOWER rockets himself into a headbutt or crash rides his mower onto your head. MALLET does a three-swing dash, SLEDGEHAMMER slams down or spins up in a WHIRLWIND, SLATE dashes with his dagger out, HOOKER grabs above and below, and DEMOLITIONIST pogos off his tape measure or drops into a slam."
                     },
                     {
                         title: "SPIKES",
@@ -780,7 +822,7 @@ export class MenuScene extends Phaser.Scene {
 
         const changelogBlurb = this.add.text(
             40, 180,
-            "A tournament starts Monday 11/30, email zamanarvin@sewanhakaschools.org to join. Every fighter gets an up and a down special, TRAPPER has a new finisher and blockable nets, and mastering a fighter unlocks its gold skin.",
+            "The tournament is on hold since not enough players joined. Email zamanarvin@sewanhakaschools.org to sign up, both finalists get Steam gift cards. You can make an account in settings now, and hits at 200% KB are lethal.",
             {
                 fontFamily: "VCROSD",
                 fontSize: "16px",
