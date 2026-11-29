@@ -25,7 +25,7 @@ import { MAX_WOOD_COUNT, CHAINSAW_COOLDOWN_MS } from './playerAttackScripts/axem
 import { initiatePlayers, updateCombo } from './players.js';
 import { Commands, executeStateCommand} from './commands.js';
 import { applySquash, cancelDownslamFx, restoreSquash, squashOnLanding } from './combat/squash.js';
-import { updateCrashes } from './combat/crash.js';
+import { bounceOffPlank, updateCrashes } from './combat/crash.js';
 import { KILLZONE, attachKillzoneWalls } from './combat/borders.js';
 import { INFINITE_SPAN } from './scenes/GameScene/MapDefinitions.js';
 import { updateUniversalMoves, isUniversalBusy, tryLedgeGrab, hideWeaponsForUniversalMoves, restoreHiddenWeapons } from './combat/universalMoves.js';
@@ -1136,7 +1136,7 @@ function create() {
         const player = this.gameState.players[key];
         this.physics.add.collider(player, this.gameState.map.platforms);
         this.physics.add.collider(player, this.gameState.map.topPlatforms);
-        this.physics.add.collider(player, this.planks);
+        this.physics.add.collider(player, this.planks, () => bounceOffPlank(this, player), (_player, plank) => plank.solidFor?.(player) ?? true);
 
         player.stats = { kos: 0, maxKB: player.KBmultiplier, damageDealt: 0, blocks: 0, counters: 0, timesKOd: 0, untouchedKO: false, flingKO: false };
         player.statsLastKB = player.KBmultiplier;

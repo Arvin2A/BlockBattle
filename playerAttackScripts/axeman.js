@@ -14,6 +14,7 @@ export const CHAINSAW_COOLDOWN_MS = 4000;
 const CHAINSAW_UPWARD_REACH = 1;
 const CHAINSAW_CHIP_DAMAGE = 0.005;
 const CHAINSAW_EXPLOSION_SCALE = 0.75;
+const CHAINSAW_EXPLOSION_KNOCKBACK_BOOST = 1.3;
 const VERTICAL_RAMPAGE = {
     grindMs: { up: 390, downAir: 390 },
     chipScale: { up: 2.1, downAir: 1 },
@@ -27,7 +28,7 @@ const VERTICAL_RAMPAGE = {
     hitstun: 450,
     hitFreeze: 60
 };
-const UP_RAMPAGE = { maxX: 240, y: 450 };
+const UP_RAMPAGE = { maxX: 240, y: 450 * 1.5 };
 const TEAR_DOWN = {
     x: 150,
     y: 600,
@@ -207,7 +208,7 @@ function explodeChainsaw(api, scene, attacker, victim, options = {}) {
     const rampaging = scene.time.now < (attacker.rampageExplosionUntil ?? 0);
     attacker.rampageExplosionUntil = 0;
     const sidePower = rampaging && attacker.rampageExplosionMode === 'side' ? SIDE_SPECIAL_POWER : 1;
-    const force = (options.explosionKnockback ?? 450) * CHAINSAW_EXPLOSION_SCALE *
+    const force = (options.explosionKnockback ?? 450) * CHAINSAW_EXPLOSION_SCALE * CHAINSAW_EXPLOSION_KNOCKBACK_BOOST *
         (rampaging ? RAMPAGE_EXPLOSION_KNOCKBACK_SCALE : 1) * sidePower;
     grindExplosion(api, scene, attacker, victim, {
         special: rampaging,
@@ -222,7 +223,7 @@ function explodeChainsaw(api, scene, attacker, victim, options = {}) {
 
 const FINAL_STAND_MS = 100;
 
-const PLANK = { length: 200, thickness: 10, wallGap: 95, segments: 10, segmentSize: 16, rampAnchorAlong: 70, diagonalGraceMs: 200 };
+const PLANK = { length: 200, thickness: 10, wallGap: 95, segments: 10, segmentSize: 24, rampAnchorAlong: 70, diagonalGraceMs: 200 };
 const RAMP = { supportWidth: 60, supportHeight: 10, landSlack: 6, stickSlack: 4 };
 const BUILD = { jumpDoubleTapMs: 300, standSlack: 4 };
 
@@ -554,12 +555,26 @@ function rampSurfaceAt(ramp, x) {
     return ramp.y + (x - ramp.x) * slope - rampTopOffset();
 }
 
-function rampSupport(scene, fighter) {
-    if (fighter.rampSupport?.active) return fighter.rampSupport;
-    if (!scene.rampSupports) {
+function prepareRampSupports(scene) {
+    if (!scene.rampSupports?.children) {
         scene.rampSupports = scene.physics.add.group({ allowGravity: false, immovable: true });
         scene.gameState.players.forEach(player => scene.physics.add.collider(player, scene.rampSupports));
     }
+    scene.gameState.players.forEach(player => player?.active && rampSupport(scene, player));
+}
+
+function onRampTopSide(fighter, ramp) {
+    if (!fighter.body || fighter.onRamp) return true;
+    const previous = fighter.rampPrevious;
+    const x = previous?.x ?? fighter.x;
+    const halfSpan = PLANK.length / 2 * Math.SQRT1_2;
+    const top = rampSurfaceAt(ramp, Phaser.Math.Clamp(x, ramp.x - halfSpan, ramp.x + halfSpan));
+    return (previous?.feet ?? fighter.body.bottom) <= top + RAMP.stickSlack;
+}
+
+function rampSupport(scene, fighter) {
+    if (fighter.rampSupport?.active) return fighter.rampSupport;
+    if (!scene.rampSupports?.children) prepareRampSupports(scene);
     const support = scene.physics.add.image(fighter.x, fighter.y, 'plank').setVisible(false);
     scene.objs.add(support);
     scene.rampSupports.add(support);
@@ -571,10 +586,20 @@ function rampSupport(scene, fighter) {
 
 function solidOverlapping(scene, fighter, left, bottom) {
     const { width, height } = fighter.body;
-    return scene.planks.getChildren().map(plank => plank.body).find(body =>
-        body?.enable && !body.checkCollision.none && !body.gameObject.plankParent &&
+    const planks = scene.planks.getChildren().filter(plank => !plank.plankParent).map(plank => plank.body);
+    const platforms = scene.gameState.map?.platforms?.getChildren().map(platform => platform.body) ?? [];
+    return [...planks, ...platforms].find(body =>
+        body?.enable && !body.checkCollision.none &&
         left < body.right && left + width > body.left &&
         bottom - height < body.bottom && bottom > body.top + 0.5) ?? null;
+}
+
+function platformFloorUnder(scene, fighter, bottom, feet) {
+    const { left, width } = fighter.body;
+    const platforms = scene.gameState.map?.topPlatforms?.getChildren() ?? [];
+    return platforms.map(platform => platform.body).find(body =>
+        body?.enable && left < body.right && left + width > body.left &&
+        bottom > body.top && body.top >= feet - RAMP.stickSlack) ?? null;
 }
 
 function shiftFighter(fighter, dx, dy) {
@@ -586,6 +611,12 @@ function shiftFighter(fighter, dx, dy) {
 }
 
 function respectFlatPlanks(scene, fighter, surface, ramp, feet) {
+    const floor = platformFloorUnder(scene, fighter, surface, feet);
+    if (floor) {
+        shiftFighter(fighter, 0, floor.top - feet);
+        fighter.setVelocityY(0);
+        return null;
+    }
     const blocker = solidOverlapping(scene, fighter, fighter.body.left, surface);
     if (!blocker) return surface;
     if (blocker.top >= feet - RAMP.stickSlack) {
@@ -662,7 +693,7 @@ function addPlankSegments(scene, plank) {
         segment.setImmovable(true);
         segment.body.setSize(PLANK.segmentSize, PLANK.segmentSize);
         segment.body.setOffset((segment.width - PLANK.segmentSize) / 2, (segment.height - PLANK.segmentSize) / 2);
-        segment.body.checkCollision.none = true;
+        segment.solidFor = fighter => !onRampTopSide(fighter, plank);
         segment.plankParent = plank;
         segment.owner = plank.owner;
         Object.defineProperty(segment, 'health', { get: () => plank.health });
@@ -695,7 +726,9 @@ function placePlank(
     scene.objs.add(plank);
     if (diagonal) {
         plank.segments = addPlankSegments(scene, plank);
-        (scene.diagonalPlanks ??= new Set()).add(plank);
+        if (!scene.diagonalPlanks || !scene.rampSupports?.children) scene.diagonalPlanks = new Set();
+        scene.diagonalPlanks.add(plank);
+        prepareRampSupports(scene);
         plank.once('destroy', () => scene.diagonalPlanks?.delete(plank));
     } else {
         plank.body.allowGravity = false;

@@ -45,6 +45,43 @@ function crash(scene, player, impactX) {
     spawnHitParticles(scene, player, vx, vy);
 }
 
+export const PLANK_BOUNCE = {
+    rebound: 1.1,
+    maxRebound: 1200,
+    minSpeed: 150,
+    extraStunMs: 100,
+    crashImmuneMs: 60
+};
+
+function inHitstun(scene, player) {
+    return player.hitstun || scene.time.now < (player.hitstunUntil ?? 0);
+}
+
+function applyBounce(scene, player, vx, vy, sideways) {
+    const now = scene.time.now;
+    clearLaunchArc(player);
+    player.setVelocity(vx, vy);
+    player.crashTrack = { ...(player.crashTrack ?? {}), x: vx, y: vy };
+    player.crashImmuneUntil = now + PLANK_BOUNCE.crashImmuneMs;
+    player.hitstunUntil = Math.max(player.hitstunUntil ?? 0, now) + PLANK_BOUNCE.extraStunMs;
+    player.willDecelerate = false;
+    scheduleDecelerate(scene, player, player.hitstunUntil - now);
+    kickSquash(player, sideways ? SQUASH.limit : -SQUASH.limit, CRASH.holdMs);
+}
+
+export function bounceOffPlank(scene, player) {
+    const last = player.crashTrack;
+    if (!last || isExempt(player) || !inHitstun(scene, player)) return;
+    const { touching } = player.body;
+    const hitX = (touching.left && last.x < 0) || (touching.right && last.x > 0);
+    const hitY = (touching.up && last.y < 0) || (touching.down && last.y > 0);
+    const rebound = speed => -Math.sign(speed) * Math.min(Math.abs(speed) * PLANK_BOUNCE.rebound, PLANK_BOUNCE.maxRebound);
+    const vx = hitX && Math.abs(last.x) >= PLANK_BOUNCE.minSpeed ? rebound(last.x) : null;
+    const vy = hitY && Math.abs(last.y) >= PLANK_BOUNCE.minSpeed ? rebound(last.y) : null;
+    if (vx === null && vy === null) return;
+    applyBounce(scene, player, vx ?? player.body.velocity.x, vy ?? player.body.velocity.y, vx !== null);
+}
+
 export function updateCrashes(scene, players) {
     const frozen = scene.gamePaused || scene.hitFreezeUntil > scene.time.now;
     for (const player of players) {

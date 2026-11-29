@@ -10,8 +10,15 @@
 - Special while moving in build mode places a plank the normal aimed way (bypassing chaining). Plain double-taps don't trigger it.
 
 ### Changed
+- Fighters still in hitstun bounce off planks and walls (CHAINSAW's planks, MALLET's and SLEDGEHAMMER's steel walls) when they hit them at 150px/s or faster: they rebound at 1.1x the speed they hit with (up to 1200px/s) and their hitstun lasts 100ms longer. Diagonal ramps still catch them.
+- CHAINSAW's explosion knockback is 1.3x stronger.
+- CHAINSAW's up RAMPAGE launches 1.3x harder upward (sideways launch unchanged).
 - CHAINSAW can jump in build mode again, but starting a jump from the ground needs a double-tap (two presses within 300ms). Air jumps work like normal.
-- Flat planks and walls take priority over diagonal ramps: walking down a ramp onto a flat plank lands you on the plank, and climbing a ramp into a flat plank or wall blocks you instead of pulling you through it.
+- Diagonal ramps are solid from below and the sides: their collision blocks are thicker (24px, was 16px) and block fighters jumping or walking into them from underneath, so they can't be climbed onto from below like a stage platform. Fighters on top still walk and land on the smooth ramp surface.
+- Flat planks and walls take priority over diagonal ramps: walking down a ramp onto a flat plank lands you on the plank, and climbing a ramp into a flat plank or wall blocks you instead of pulling you through it. The map's platforms count too: walking down a ramp into the main ground or a floating platform lands you on it, climbing into the solid main ground blocks you, and climbing up through a floating platform from below still passes through like normal.
+
+### Fixed
+- Diagonal ramps work in every match. After a match ended, ramps in the next one could let fighters fall through.
 
 ## 2026-11-28
 
