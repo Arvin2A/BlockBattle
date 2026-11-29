@@ -289,7 +289,7 @@ function handleShot(api, scene, attacker, victim, options = {}) {
             const side = shotDir.x || Math.sign(victim.x - attacker.x) || 1;
             api.applyKnockback(scene, victim, side * options.chipKnockbackX, victim.body.velocity.y);
         } else {
-            const scale = victim.KBmultiplier * damageScale;
+            const scale = victim.KBmultiplier * api.lethalKnockbackScale(victim) * damageScale;
             const knockback = (isExplosion ? EXPLOSION_KNOCKBACK.x : 0) * scale;
             const verticalKick = !isExplosion
                 ? 0

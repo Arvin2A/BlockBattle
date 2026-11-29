@@ -15,6 +15,7 @@ export const STRONG_KB_PERCENT = 60;
 export const HEAVY_KB_PERCENT = 100;
 export const VIOLENT_KB_PERCENT = 150;
 export const ULTRA_KB_PERCENT = 200;
+const LETHAL = { minKB: 3, scale: 3 };
 const ULTRA_FREEZE_BONUS = 300;
 const VIOLENT_FREEZE_BONUS = 150;
 const HEAVY_FREEZE_BONUS = 80;
@@ -263,6 +264,11 @@ export function updateLaunchArc(player) {
 function deathRayNeedsVx(vx, vy) {
     const lift = Math.max(0, -vy) / Math.max(Math.abs(vx), 1);
     return DEATH_RAY_MIN_VX * (1 + Math.max(0, lift - DEATH_RAY_FREE_LIFT) * DEATH_RAY_LIFT_PENALTY);
+}
+
+export function lethalKnockbackScale(target) {
+    if (!(target?.KBmultiplier >= LETHAL.minKB)) return 1;
+    return target.scene?.gameState?.map?.infinite ? 1 : LETHAL.scale;
 }
 
 export function applyKnockback(scene, target, vx, vy, { noDeathRay = false, ignoreResistance = false } = {}) {

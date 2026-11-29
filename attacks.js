@@ -23,6 +23,7 @@ import {
 } from './combat/effects.js';
 import {
     applyKnockback,
+    lethalKnockbackScale,
     stretchHitstun,
     deathRayAttackLocked,
     hitFreeze,
@@ -289,8 +290,8 @@ function isDownTilt(xMul, yMul) {
 
 function spikeLaunch(facing, speed, growth) {
     const angle = Phaser.Math.DegToRad(SPIKE.launchDegrees);
-    return ({ target, damageScale }) => {
-        const power = growth ? speed * target.KBmultiplier * damageScale : speed;
+    return ({ target, kb, damageScale }) => {
+        const power = growth ? speed * kb * damageScale : speed;
         const grounded = target.body.blocked.down || target.body.touching.down;
         const y = Math.sin(angle) * power;
         return { x: facing * Math.cos(angle) * power, y: grounded ? -y : y };
@@ -577,6 +578,7 @@ function startDashTrail(player, ms) {
 
 const sharedAttackHelpers = {
     startDashTrail,
+    lethalKnockbackScale,
     NET_IMMUNITY_MS,
     strike,
     blocksHit,

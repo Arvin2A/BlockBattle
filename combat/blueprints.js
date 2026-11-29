@@ -4,7 +4,7 @@
 
 import { getEnemies, isTeammate } from './targets.js';
 import { attackIsElligible } from './eligibility.js';
-import { applyKnockback, hitFreeze, markDownwardLaunch, shakeVictim } from './knockback.js';
+import { applyKnockback, hitFreeze, lethalKnockbackScale, markDownwardLaunch, shakeVictim } from './knockback.js';
 import { addSceneUpdateListener } from './effects.js';
 import { damagePlanksInAttack } from './planks.js';
 import { cutGrassInSwing } from './grass.js';
@@ -104,7 +104,7 @@ export function playHitSound(scene, attacker, sound) {
 const GROUNDED_DOWN_LAUNCH = { x: 500, y: 200, minDown: 0.7 };
 
 function resolveLaunch(attacker, target, knockback, direction, damageScale) {
-    const kb = target.KBmultiplier;
+    const kb = target.KBmultiplier * lethalKnockbackScale(target);
     const grounded = target.body.touching.down;
     const side = Math.random() < 0.5 ? -1 : 1;
     const custom = typeof knockback === 'function';

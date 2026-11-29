@@ -3,7 +3,7 @@
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
 import Phaser from 'phaser';
-import { applyKnockback, hitFreeze, isInvincible } from '../../combat/knockback.js';
+import { applyKnockback, hitFreeze, isInvincible, lethalKnockbackScale } from '../../combat/knockback.js';
 import { scheduleDecelerate } from '../../combat/blueprints.js';
 import { spawnDirtBurst, triggerScreenShake } from '../../combat/effects.js';
 import { isAlive } from '../../combat/targets.js';
@@ -153,7 +153,8 @@ function blast(scene, player, x, owner = null, damageScale = 1) {
     player.freezeUntil = now - 1;
     player.willDecelerate = false;
     const side = player.x === x ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(player.x - x);
-    applyKnockback(scene, player, LAUNCH.x * kb * side, LAUNCH.y * kb);
+    const launchKB = kb * lethalKnockbackScale(player);
+    applyKnockback(scene, player, LAUNCH.x * launchKB * side, LAUNCH.y * launchKB);
     scheduleDecelerate(scene, player, player.hitstunUntil - now);
     player.flash?.();
     hitFreeze(scene, 90);
