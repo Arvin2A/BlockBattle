@@ -48,7 +48,12 @@ export function applyVictimShakes(scene, fighters) {
     const frozen = scene.hitFreezeUntil > scene.time.now;
     for (const fighter of fighters) {
         if (!fighter) continue;
-        const jitter = scene.time.now < (fighter.jitterUntil ?? 0) ? fighter.jitterStrength ?? 0 : 0;
+        let jitter;
+        if (scene.time.now < (fighter.jitterUntil ?? 0)) {
+            jitter = fighter.jitterStrength ?? 0;
+        } else {
+            jitter = 0;
+        }
         if (!fighter.victimShake && !jitter) continue;
         if (!frozen) fighter.victimShake = 0;
         const strength = Math.max(fighter.victimShake ?? 0, jitter);
@@ -90,7 +95,12 @@ export function hitFreeze(scene, ms = 50) {
         freezeUntil(scene, now + ms + ULTRA_FREEZE_BONUS);
         return;
     }
-    const launch = scene.launchFreeze?.at === now ? scene.launchFreeze : { ms: 0, scale: 1 };
+    let launch;
+    if (scene.launchFreeze?.at === now) {
+        launch = scene.launchFreeze;
+    } else {
+        launch = { ms: 0, scale: 1 };
+    }
     freezeUntil(scene, now + (ms + launch.ms) * launch.scale);
 }
 
@@ -138,7 +148,12 @@ function launchDeathRay(scene, target, vx, vy) {
     scene.ultraHitAt = now;
     scene.hitFocus = target;
     const last = scene.lastHitFreeze;
-    const attackFreeze = last?.at === now ? last.ms : 0;
+    let attackFreeze;
+    if (last?.at === now) {
+        attackFreeze = last.ms;
+    } else {
+        attackFreeze = 0;
+    }
     freezeUntil(scene, now + attackFreeze + ULTRA_FREEZE_BONUS, true);
 
     const angle = Math.atan2(vy, vx);
@@ -169,7 +184,12 @@ function launchDeathRay(scene, target, vx, vy) {
         const grow = Math.min(1, elapsed / GROW_MS);
         const scaleX = 0.15 + 0.85 * (1 - Math.pow(1 - grow, 3));
         const pulse = 1 + Math.sin(elapsed / 25) * 0.08;
-        const shrink = fade > 0 ? 1 - fade * fade : 1;
+        let shrink;
+        if (fade > 0) {
+            shrink = 1 - fade * fade;
+        } else {
+            shrink = 1;
+        }
         layers.forEach((layer, index) => {
             layer.setScale(scaleX, pulse * shrink);
             layer.setAlpha(baseAlpha[index] * shrink);
@@ -182,7 +202,12 @@ function launchFreeze(scene, ms, scale, speed) {
     const now = scene.time.now;
     scene.launchFreeze = { at: now, ms, scale };
     const last = scene.lastHitFreeze;
-    const attackFreeze = last?.at === now ? last.ms : 0;
+    let attackFreeze;
+    if (last?.at === now) {
+        attackFreeze = last.ms;
+    } else {
+        attackFreeze = 0;
+    }
     freezeUntil(scene, now + (attackFreeze + ms) * scale);
 }
 
@@ -268,11 +293,19 @@ function deathRayNeedsVx(vx, vy) {
 
 export function lethalKnockbackScale(target) {
     if (!(target?.KBmultiplier >= LETHAL.minKB)) return 1;
-    return target.scene?.gameState?.map?.infinite ? 1 : LETHAL.scale;
+    if (target.scene?.gameState?.map?.infinite) {
+        return 1;
+    }
+    return LETHAL.scale;
 }
 
 export function applyKnockback(scene, target, vx, vy, { noDeathRay = false, ignoreResistance = false } = {}) {
-    const resistance = ignoreResistance ? 1 : getKnockbackResistance(target);
+    let resistance;
+    if (ignoreResistance) {
+        resistance = 1;
+    } else {
+        resistance = getKnockbackResistance(target);
+    }
     const resistantVx = vx / resistance;
     const resistantVy = vy / resistance;
     target.setVelocity(resistantVx, startLaunchArc(scene, target, resistantVx, resistantVy));

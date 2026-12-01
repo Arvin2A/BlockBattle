@@ -15,7 +15,13 @@ const PLANK_WOOD_COST = 15;
 function placeBotPlank(scene, bot, target, x, y, direction) {
     bot.lastDir = direction;
     bot.plankGhost.setPosition(x, y);
-    bot.plankGhost.setAngle(direction.y === 0 ? 90 : 0);
+    let angle;
+    if (direction.y === 0) {
+        angle = 90;
+    } else {
+        angle = 0;
+    }
+    bot.plankGhost.setAngle(angle);
     handleAttack(scene, bot, target);
 }
 
@@ -224,16 +230,30 @@ export function runBotAI(scene, bot, target, fiveframecount) {
 
     if (scene.time.now < (bot.specialReadyEvadeUntil || 0) ||
         scene.time.now < (bot.attackEvadeUntil || 0)) {
-        let evadeDirection = dx > 0 ? -1 : 1;
-        const roomToEvade = evadeDirection < 0
-            ? bot.x - groundLeft
-            : groundRight - bot.x;
+        let evadeDirection;
+        if (dx > 0) {
+            evadeDirection = -1;
+        } else {
+            evadeDirection = 1;
+        }
+        let roomToEvade;
+        if (evadeDirection < 0) {
+            roomToEvade = bot.x - groundLeft;
+        } else {
+            roomToEvade = groundRight - bot.x;
+        }
         if (roomToEvade < edgeBuffer + 80) evadeDirection *= -1;
 
         bot.lastDir = { x: evadeDirection, y: 0 };
+        let typeValue;
+        if (evadeDirection < 0) {
+            typeValue = Commands.LEFT;
+        } else {
+            typeValue = Commands.RIGHT;
+        }
         executeStateCommand(scene, scene.gameState.players, {
             playerID: bot.id,
-            type: evadeDirection < 0 ? Commands.LEFT : Commands.RIGHT
+            type: typeValue
         });
         return;
     }
@@ -245,19 +265,42 @@ export function runBotAI(scene, bot, target, fiveframecount) {
         const canShootVertically = verticalLane && (dy <= -35 || dy >= 15);
         const behind = Math.abs(dy) <= 40 && Math.abs(dx) >= 50 && Math.abs(dx) <= 700;
         const level = canShootHorizontally && Math.abs(dx) <= 1000;
-        const ready = bot.recoilJammed ? level : behind;
+        let ready;
+        if (bot.recoilJammed) {
+            ready = level;
+        } else {
+            ready = behind;
+        }
 
         if (ready && !bot.gunmanSpecialActive &&
             scene.time.now >= bot.nextSideSpecialTime) {
-            const toward = dx < 0 ? 'left' : 'right';
-            const away = dx < 0 ? 'right' : 'left';
-            handleDirSpecial(scene, bot, bot.recoilJammed ? toward : away, scene.time.now, target);
+            let toward;
+            if (dx < 0) {
+                toward = 'left';
+            } else {
+                toward = 'right';
+            }
+            let away;
+            if (dx < 0) {
+                away = 'right';
+            } else {
+                away = 'left';
+            }
+            let handleDirSpecialArg;
+            if (bot.recoilJammed) {
+                handleDirSpecialArg = toward;
+            } else {
+                handleDirSpecialArg = away;
+            }
+            handleDirSpecial(scene, bot, handleDirSpecialArg, scene.time.now, target);
         }
 
         if (canShootHorizontally || canShootVertically) {
-            bot.lastDir = canShootHorizontally
-                ? { x: Math.sign(dx), y: 0 }
-                : { x: 0, y: Math.sign(dy) };
+            if (canShootHorizontally) {
+                bot.lastDir = { x: Math.sign(dx), y: 0 };
+            } else {
+                bot.lastDir = { x: 0, y: Math.sign(dy) };
+            }
 
             if (scene.time.now >= bot.nextAttackTime && bot.canAttack) {
                 handleAttack(scene, bot, target);
@@ -270,10 +313,22 @@ export function runBotAI(scene, bot, target, fiveframecount) {
         }
 
         if (horizontalLane && Math.abs(dx) <= 50) {
-            bot.lastDir = { x: dx >= 0 ? 1 : -1, y: 0 };
+            let xValue;
+            if (dx >= 0) {
+                xValue = 1;
+            } else {
+                xValue = -1;
+            }
+            bot.lastDir = { x: xValue, y: 0 };
+            let typeValue2;
+            if (dx >= 0) {
+                typeValue2 = Commands.LEFT;
+            } else {
+                typeValue2 = Commands.RIGHT;
+            }
             executeStateCommand(scene, scene.gameState.players, {
                 playerID: bot.id,
-                type: dx >= 0 ? Commands.LEFT : Commands.RIGHT
+                type: typeValue2
             });
             return;
         }
@@ -348,8 +403,19 @@ export function runBotAI(scene, bot, target, fiveframecount) {
 
         if (targetDistance <= 145 && now >= bot.nextSideSpecialTime &&
             now >= (bot.chainsawCooldownUntil ?? 0) && !bot.isUsingSideSpecial) {
-            const direction = dx < 0 ? 'left' : 'right';
-            bot.lastDir = { x: dx < 0 ? -1 : 1, y: 0 };
+            let direction;
+            if (dx < 0) {
+                direction = 'left';
+            } else {
+                direction = 'right';
+            }
+            let xValue2;
+            if (dx < 0) {
+                xValue2 = -1;
+            } else {
+                xValue2 = 1;
+            }
+            bot.lastDir = { x: xValue2, y: 0 };
             handleDirSpecial(scene, bot, direction, now, target);
             handleDirSpecial(scene, bot, direction, now, target);
         }
@@ -470,7 +536,12 @@ export function runBotAI(scene, bot, target, fiveframecount) {
         });
     }
     
-    const specDirection = (bot.lastDir.x > 0 && bot.lastDir.x !== 0) ? "right" : "left";
+    let specDirection;
+    if (bot.lastDir.x > 0 && bot.lastDir.x !== 0) {
+        specDirection = "right";
+    } else {
+        specDirection = "left";
+    }
     //CHARACTER-SPECIFIC SPECIAL ATTACK INTERACTIONS:
     if (bot.name === "AXEMAN" && bot.variant !== 'CHAINSAW') {
         const attackRange = 150;

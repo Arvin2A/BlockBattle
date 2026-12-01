@@ -54,7 +54,7 @@ function tilt(api, scene, attacker, victim, xMul, yMul, kbTime) {
     });
 }
 
-function deactivateChainsaw(scene, attacker) {
+function deactivateChainsaw(scene, attacker, {keepProgress = false} = {}) {
     if (!attacker.chainsawActive) return false;
     setGrindFloat(scene, attacker, false);
     attacker.chainsawSFX.stop();
@@ -68,7 +68,7 @@ function deactivateChainsaw(scene, attacker) {
     scene.sound.play('deactivatechainsaw');
     attacker.chainsawActive = false;
     attacker.chainsawActiveTime = 0;
-    attacker.chainsawContactDuration = 0;
+    if (!keepProgress) attacker.chainsawContactDuration = 0;
     attacker.chainsawLastContactTime = 0;
     attacker.chainsawHasExploded = false;
     attacker.chainsawHitEvent?.remove(false);
@@ -95,7 +95,7 @@ function activateChainsaw(api, scene, attacker, victim, options = {}) {
     attacker.chainsawSFX.play();
     attacker.chainsawActive = true;
     attacker.chainsawActiveTime = scene.time.now;
-    attacker.chainsawContactDuration = 0;
+    if (!Number.isFinite(attacker.chainsawContactDuration)) attacker.chainsawContactDuration = 0;
     attacker.chainsawLastContactTime = 0;
     attacker.chainsawHasExploded = false;
     attacker.chainsawHitInterval = options.hitInterval ?? 50;
@@ -121,7 +121,10 @@ function isRampaging(scene, attacker) {
 function rampageModeFor(attacker, direction) {
     if (direction === 'up') return 'up';
     if (direction !== 'down') return 'side';
-    return attacker.body.blocked.down || attacker.body.touching.down ? 'downGround' : 'downAir';
+    if (attacker.body.blocked.down || attacker.body.touching.down) {
+        return 'downGround';
+    }
+    return 'downAir';
 }
 
 function tearIntoGround(api, scene, attacker) {
@@ -150,7 +153,11 @@ function startRampage(api, scene, attacker, victim, mode = 'side') {
     attacker.rampageCooldownUntil = attacker.rampageUntil;
     attacker.rampageMode = mode;
     attacker.rampageContact = 0;
-    attacker.chainsawHitInterval = mode === 'side' ? 25 : VERTICAL_RAMPAGE.hitInterval;
+    if (mode === 'side') {
+        attacker.chainsawHitInterval = 25;
+    } else {
+        attacker.chainsawHitInterval = VERTICAL_RAMPAGE.hitInterval;
+    }
     attacker.chainsawSFX.setRate(1.2);
     attacker.setTint(0xff3333);
     if (mode === 'downAir' || mode === 'downGround') attacker.lastDir = { x: 0, y: 1 };
@@ -176,9 +183,12 @@ function endRampage(api, scene, attacker, victim) {
 function verticalRampageLaunch(api, scene, attacker, victim) {
     const side = Math.sign(victim.x - attacker.x) || attacker.lastDir.x || 1;
     const angle = Math.atan2(victim.y - attacker.y, victim.x - attacker.x);
-    const launch = attacker.rampageMode === 'up'
-        ? { x: side * UP_RAMPAGE.maxX * Math.abs(Math.cos(angle)), y: -UP_RAMPAGE.y }
-        : { x: side * TEAR_DOWN.x, y: TEAR_DOWN.y };
+    let launch;
+    if (attacker.rampageMode === 'up') {
+        launch = { x: side * UP_RAMPAGE.maxX * Math.abs(Math.cos(angle)), y: -UP_RAMPAGE.y };
+    } else {
+        launch = { x: side * TEAR_DOWN.x, y: TEAR_DOWN.y };
+    }
     endRampage(api, scene, attacker, victim);
     attacker.chainsawContactDuration = 0;
     api.landHit(scene, attacker, victim, {
@@ -202,18 +212,42 @@ function explodeChainsaw(api, scene, attacker, victim, options = {}) {
     if (attacker.chainsawHasExploded || !victim.active || api.isInvincible(victim)) return;
 
     attacker.chainsawHasExploded = true;
-    attacker.chainsawCooldownUntil = scene.time.now + (attacker.noAbilityCooldown ? MIN_ABILITY_COOLDOWN_MS : CHAINSAW_COOLDOWN_MS);
+    let chainsawCooldownUntilPart;
+    if (attacker.noAbilityCooldown) {
+        chainsawCooldownUntilPart = MIN_ABILITY_COOLDOWN_MS;
+    } else {
+        chainsawCooldownUntilPart = CHAINSAW_COOLDOWN_MS;
+    }
+    attacker.chainsawCooldownUntil = scene.time.now + chainsawCooldownUntilPart;
     const rampaging = scene.time.now < (attacker.rampageExplosionUntil ?? 0);
     attacker.rampageExplosionUntil = 0;
+    let forcePart;
+    if (rampaging) {
+        forcePart = RAMPAGE_EXPLOSION_KNOCKBACK_SCALE;
+    } else {
+        forcePart = 1;
+    }
     const force = (options.explosionKnockback ?? 450) * CHAINSAW_EXPLOSION_KNOCKBACK_BOOST *
-        (rampaging ? RAMPAGE_EXPLOSION_KNOCKBACK_SCALE : 1);
+        forcePart;
+    let damagePart;
+    if (rampaging) {
+        damagePart = RAMPAGE_EXPLOSION_DAMAGE_SCALE;
+    } else {
+        damagePart = 1;
+    }
+    let explosionScaleValue;
+    if (rampaging) {
+        explosionScaleValue = 0.9;
+    } else {
+        explosionScaleValue = 0.7;
+    }
     grindExplosion(api, scene, attacker, victim, {
         special: rampaging,
-        damage: (options.explosionDamage ?? 0.25) * (rampaging ? RAMPAGE_EXPLOSION_DAMAGE_SCALE : 1),
+        damage: (options.explosionDamage ?? 0.25) * damagePart,
         force,
         hitstun: options.explosionHitstun ?? 400,
         hitFreeze: options.hitFreezeDuration ?? 60,
-        explosionScale: rampaging ? 0.9 : 0.7
+        explosionScale: explosionScaleValue
     });
     deactivateChainsaw(scene, attacker);
 }
@@ -333,16 +367,34 @@ function updateChainsaw(api, scene, attacker, victim, options = {}) {
     const rampaging = isRampaging(scene, attacker);
     const grinding = rampaging && GRINDING_RAMPAGES.has(attacker.rampageMode);
     const victimBlocking = Boolean(victim.blocking);
+    let upwardScaleValue;
+    if (rampaging && attacker.rampageMode === 'up') {
+        upwardScaleValue = 1;
+    } else {
+        upwardScaleValue = CHAINSAW_UPWARD_REACH;
+    }
+    let chipDamagePart;
+    if (grinding) {
+        chipDamagePart = VERTICAL_RAMPAGE.chipScale[attacker.rampageMode];
+    } else {
+        chipDamagePart = 1;
+    }
+    let grindTickArg;
+    if (grinding) {
+        grindTickArg = { sound: VERTICAL_RAMPAGE.tickSound, soundConfig: { rate: VERTICAL_RAMPAGE.tickRate } };
+    } else {
+        grindTickArg = {};
+    }
     const contact = grindTick(api, scene, attacker, victim, attacker.chainsawLastContactTime, {
         special: rampaging,
         range: options.range ?? api.STANDARD_HITS.jab.range,
         extraReach: attacker.sawExtension ?? 0,
-        upwardScale: rampaging && attacker.rampageMode === 'up' ? 1 : CHAINSAW_UPWARD_REACH,
-        chipDamage: (options.chipDamage ?? CHAINSAW_CHIP_DAMAGE) * (grinding ? VERTICAL_RAMPAGE.chipScale[attacker.rampageMode] : 1),
+        upwardScale: upwardScaleValue,
+        chipDamage: (options.chipDamage ?? CHAINSAW_CHIP_DAMAGE) * chipDamagePart,
         hitstun: options.hitstunDuration,
         freeze: options.freezeDuration,
         reboundOnBlock: rampaging,
-        ...(grinding ? { sound: VERTICAL_RAMPAGE.tickSound, soundConfig: { rate: VERTICAL_RAMPAGE.tickRate } } : {})
+        ...grindTickArg
     });
     if (contact === null) {
         attacker.chainsawLastContactTime = 0;
@@ -362,7 +414,12 @@ function updateChainsaw(api, scene, attacker, victim, options = {}) {
         }
         return;
     }
-    const contactRate = rampaging ? 2 : 1;
+    let contactRate;
+    if (rampaging) {
+        contactRate = 2;
+    } else {
+        contactRate = 1;
+    }
     attacker.chainsawContactDuration += contact * contactRate;
     attacker.chainsawLastContactTime = scene.time.now;
 
@@ -406,8 +463,22 @@ function updateRampageReach(scene, attacker) {
 function diagonalAim(scene, attacker) {
     if (attacker.isBot) return null;
     const input = scene.playerInputs?.[attacker.slot] ?? {};
-    const x = input.right && !input.left ? 1 : input.left && !input.right ? -1 : 0;
-    const y = input.down && !input.up ? 1 : input.up && !input.down ? -1 : 0;
+    let x;
+    if (input.right && !input.left) {
+        x = 1;
+    } else if (input.left && !input.right) {
+        x = -1;
+    } else {
+        x = 0;
+    }
+    let y;
+    if (input.down && !input.up) {
+        y = 1;
+    } else if (input.up && !input.down) {
+        y = -1;
+    } else {
+        y = 0;
+    }
     if (x && y) {
         attacker.heldDiagonal = { x, y, until: scene.time.now + PLANK.diagonalGraceMs };
         return attacker.heldDiagonal;
@@ -426,10 +497,16 @@ function aimedPlank(scene, attacker) {
         const anchorX = attacker.x;
         const anchorY = attacker.body.bottom + rampTopOffset();
         const offset = PLANK.rampAnchorAlong / Math.SQRT2;
+        let angleValue;
+        if (diagonal.x * diagonal.y > 0) {
+            angleValue = 45;
+        } else {
+            angleValue = -45;
+        }
         return {
             x: anchorX + diagonal.x * offset,
             y: anchorY + diagonal.y * offset,
-            angle: diagonal.x * diagonal.y > 0 ? 45 : -45
+            angle: angleValue
         };
     }
     const floorY = floorPlankY(attacker);
@@ -469,11 +546,19 @@ function nextAlong(plank, direction) {
 }
 
 function chainedPlank(scene, attacker) {
-    const ramp = attacker.onRamp && attacker.rampUnder?.active ? attacker.rampUnder : null;
+    let ramp;
+    if (attacker.onRamp && attacker.rampUnder?.active) {
+        ramp = attacker.rampUnder;
+    } else {
+        ramp = null;
+    }
     const current = ramp ?? floorPlankUnder(scene, attacker);
     if (!current) return null;
     const spot = nextAlong(current, buildDirection(scene, attacker));
-    return plankAt(scene, spot) ? { ...spot, blocked: true } : spot;
+    if (plankAt(scene, spot)) {
+        return { ...spot, blocked: true };
+    }
+    return spot;
 }
 
 function updateChainsawWood(scene, attacker, victim) {
@@ -485,7 +570,13 @@ function updateChainsawWood(scene, attacker, victim) {
     attacker.plankGhost.setAngle(aim.angle);
     attacker.plankGhost.setVisible(!attacker.chainsawMode && !attacker.plankBlocked);
     attacker.plankGhost.setTint(0x000080);
-    attacker.plankGhost.setAlpha(attacker.woodCount >= 15 ? 0.45 : 0.2);
+    let alpha;
+    if (attacker.woodCount >= 15) {
+        alpha = 0.45;
+    } else {
+        alpha = 0.2;
+    }
+    attacker.plankGhost.setAlpha(alpha);
 
     const standingOnVictim = attacker.body.touching.down &&
         victim?.body?.touching?.up &&
@@ -639,7 +730,12 @@ function standOnRamps(scene) {
         if (!fighter?.active || !fighter.body) continue;
         const { velocity } = fighter.body;
         const feet = fighter.body.bottom;
-        const above = fighter.onRamp ? Math.abs(velocity.x) * dt + RAMP.stickSlack : 1;
+        let above;
+        if (fighter.onRamp) {
+            above = Math.abs(velocity.x) * dt + RAMP.stickSlack;
+        } else {
+            above = 1;
+        }
         const below = Math.max(velocity.y, 0) * dt + Math.abs(velocity.x) * dt + RAMP.landSlack;
         const previous = fighter.rampPrevious;
         let surface = null;
@@ -648,8 +744,19 @@ function standOnRamps(scene) {
             for (const ramp of ramps) {
                 const top = rampSurfaceAt(ramp, fighter.x);
                 if (top === null || feet < top - above || feet > top + below) continue;
-                const previousTop = previous ? rampSurfaceAt(ramp, previous.x) ?? top : top;
-                const cameFromAbove = fighter.onRamp || (previous ? previous.feet : feet) <= previousTop + RAMP.stickSlack;
+                let previousTop;
+                if (previous) {
+                    previousTop = rampSurfaceAt(ramp, previous.x) ?? top;
+                } else {
+                    previousTop = top;
+                }
+                let cameFromAbovePart;
+                if (previous) {
+                    cameFromAbovePart = previous.feet;
+                } else {
+                    cameFromAbovePart = feet;
+                }
+                const cameFromAbove = fighter.onRamp || cameFromAbovePart <= previousTop + RAMP.stickSlack;
                 if (!cameFromAbove) continue;
                 if (surface === null || top < surface) {
                     surface = top;
@@ -660,7 +767,11 @@ function standOnRamps(scene) {
         if (surface !== null) surface = respectFlatPlanks(scene, fighter, surface, surfaceRamp, feet);
         fighter.rampPrevious = { x: fighter.x, feet: surface ?? fighter.body.bottom };
         fighter.onRamp = surface !== null;
-        fighter.rampUnder = fighter.onRamp ? surfaceRamp : null;
+        if (fighter.onRamp) {
+            fighter.rampUnder = surfaceRamp;
+        } else {
+            fighter.rampUnder = null;
+        }
         if (!fighter.onRamp) {
             if (fighter.rampSupport?.active) fighter.rampSupport.body.enable = false;
             continue;
@@ -710,7 +821,12 @@ function placePlank(
 
     const diagonal = Math.abs(angle) % 90 !== 0;
     const rotated = Math.abs(angle) === 90;
-    const plank = diagonal ? scene.add.image(x, y, 'plank') : scene.physics.add.image(x, y, 'plank');
+    let plank;
+    if (diagonal) {
+        plank = scene.add.image(x, y, 'plank');
+    } else {
+        plank = scene.physics.add.image(x, y, 'plank');
+    }
     scene.sound.play('placeplank');
     api.applySkin(plank, attacker.skin);
     plank.setOrigin(0.5);
@@ -729,8 +845,32 @@ function placePlank(
     } else {
         plank.body.allowGravity = false;
         plank.setImmovable(true);
-        plank.body.setSize(rotated ? PLANK.thickness : PLANK.length, rotated ? PLANK.length : PLANK.thickness);
-        plank.body.setOffset(rotated ? 95 : 0, rotated ? 0 : 95);
+        let size;
+        if (rotated) {
+            size = PLANK.thickness;
+        } else {
+            size = PLANK.length;
+        }
+        let sizeValue;
+        if (rotated) {
+            sizeValue = PLANK.length;
+        } else {
+            sizeValue = PLANK.thickness;
+        }
+        plank.body.setSize(size, sizeValue);
+        let offsetValue;
+        if (rotated) {
+            offsetValue = 95;
+        } else {
+            offsetValue = 0;
+        }
+        let offsetValue2;
+        if (rotated) {
+            offsetValue2 = 0;
+        } else {
+            offsetValue2 = 95;
+        }
+        plank.body.setOffset(offsetValue, offsetValue2);
         scene.planks.add(plank);
     }
 
@@ -789,7 +929,13 @@ function toggleChainsaw(api, scene, attacker, victim, options = {}) {
 
 function keepChainsawRunning(api, scene, attacker, victim) {
     if (attacker.variant !== 'CHAINSAW') return;
-    holdGrinderInPlace(scene, attacker, attacker.chainsawActive ? attacker.chainsawLastContactTime : 0);
+    let holdGrinderInPlaceArg;
+    if (attacker.chainsawActive) {
+        holdGrinderInPlaceArg = attacker.chainsawLastContactTime;
+    } else {
+        holdGrinderInPlaceArg = 0;
+    }
+    holdGrinderInPlace(scene, attacker, holdGrinderInPlaceArg);
     if (!attacker.chainsawMode || attacker.chainsawActive) return;
     if (scene.time.now < (attacker.chainsawCooldownUntil ?? 0) || !grinderCanResume(scene, attacker)) return;
     activateChainsaw(api, scene, attacker, victim);
@@ -850,12 +996,13 @@ function neutralPlaceAndHarvest(api, scene, attacker, victim) {
     if (attacker.body.blocked.down || attacker.body.touching.down) {
         attacker.lastDir = { x: 0, y: 1 };
         if (!attacker.chainsawMode) toggleChainsawMode(scene, attacker);
+        if (scene.time.now < (attacker.chainsawCooldownUntil ?? 0)) return;
         if (!attacker.chainsawActive) activateChainsaw(api, scene, attacker, victim);
         api.positionAttackSprite(attacker, 'activechainsaw');
         return;
     }
 
-    if (attacker.chainsawActive) deactivateChainsaw(scene, attacker);
+    if (attacker.chainsawActive) deactivateChainsaw(scene, attacker, { keepProgress: true });
 
     placePlank(api, scene, attacker, {
         x: attacker.x,
@@ -1035,7 +1182,19 @@ function stickInSurface(api, scene, axe, from, to) {
         if (!Phaser.Geom.Intersects.LineToRectangle(path, plank.body)) continue;
         api.damagePlank(scene, plank, AXE_THROW.plankDamage);
         if (!plank.active) continue;
-        embed(axe, { x: to.x < plank.x ? plank.body.left : plank.body.right, y: to.y }, { x: to.x < plank.x ? -1 : 1, y: 0 });
+        let xValue;
+        if (to.x < plank.x) {
+            xValue = plank.body.left;
+        } else {
+            xValue = plank.body.right;
+        }
+        let xValue2;
+        if (to.x < plank.x) {
+            xValue2 = -1;
+        } else {
+            xValue2 = 1;
+        }
+        embed(axe, { x: xValue, y: to.y }, { x: xValue2, y: 0 });
         axe.stuckOn = plank;
         return true;
     }
@@ -1045,8 +1204,23 @@ function stickInSurface(api, scene, axe, from, to) {
         if (overX && to.y > from.y && from.y <= body.top && to.y >= body.top) {
             embed(axe, { x: to.x, y: body.top }, { x: 0, y: -1 });
         } else if (body.height > 4 && Phaser.Geom.Intersects.LineToRectangle(path, body)) {
-            const side = from.x < body.left ? -1 : from.x > body.right ? 1 : 0;
-            if (side) embed(axe, { x: side < 0 ? body.left : body.right, y: to.y }, { x: side, y: 0 });
+            let side;
+            if (from.x < body.left) {
+                side = -1;
+            } else if (from.x > body.right) {
+                side = 1;
+            } else {
+                side = 0;
+            }
+            if (side) {
+                let xValue3;
+                if (side < 0) {
+                    xValue3 = body.left;
+                } else {
+                    xValue3 = body.right;
+                }
+                embed(axe, { x: xValue3, y: to.y }, { x: side, y: 0 });
+            }
             else embed(axe, { x: to.x, y: body.top }, { x: 0, y: -1 });
         } else {
             continue;
@@ -1103,7 +1277,13 @@ function updateAxeReturn(api, scene, player, axe, seconds) {
     const to = { x: from.x + dx / distance * step, y: from.y + dy / distance * step };
     sprite.setPosition(to.x, to.y);
     sprite.setFlipX(dx > 0);
-    sprite.rotation += (dx > 0 ? 1 : -1) * AXE_RECALL.spin * seconds;
+    let rotationPart;
+    if (dx > 0) {
+        rotationPart = 1;
+    } else {
+        rotationPart = -1;
+    }
+    sprite.rotation += rotationPart * AXE_RECALL.spin * seconds;
     const result = hitFoes(api, scene, player, axe, from, to, AXE_RECALL_HIT, { x: Math.sign(dx) || 1, y: 0 });
     if (result?.kind === 'deflected') reflectAxe(axe, player, result.foe, result.scale, axe.speed);
 }
@@ -1116,7 +1296,12 @@ function updateThrownAxe(api, scene, player) {
         catchAxe(scene, player);
         return;
     }
-    const delta = scene.hitFreezeUntil > scene.time.now ? 0 : scene.game.loop.delta;
+    let delta;
+    if (scene.hitFreezeUntil > scene.time.now) {
+        delta = 0;
+    } else {
+        delta = scene.game.loop.delta;
+    }
     const seconds = delta / 1000;
     axe.outFor += delta;
     if (axe.outFor >= AXE_THROW.autoRecallMs && axe.phase !== 'reflected') recallAxe(scene, player);
@@ -1158,12 +1343,24 @@ const CHOPPED_MS = 3000 / 1.5;
 function superSwing(api, scene, attacker, target, animKey) {
     // The axe only swings when it connects.
     const aim = attacker.powerSwingAim;
-    const bypass = { ignoreCanAttack: true, ...(aim ? { direction: aim, allowTargetBelow: true } : {}) };
+    let bypassPart;
+    if (aim) {
+        bypassPart = { direction: aim, allowTargetBelow: true };
+    } else {
+        bypassPart = {};
+    }
+    const bypass = { ignoreCanAttack: true, ...bypassPart };
     const hit = api.attackIsElligible(attacker, target, 150, bypass);
     if (!hit) return false;
     api.setAttackSprite(attacker, animKey);
     attacker.hasHitSideSpecial = true;
-    const landed = api.landHit(scene, attacker, target, { ...SUPER_SWING, special: true, ...(aim ? { direction: aim } : { power: SIDE_SPECIAL_POWER }) });
+    let landHitArg;
+    if (aim) {
+        landHitArg = { direction: aim };
+    } else {
+        landHitArg = { power: SIDE_SPECIAL_POWER };
+    }
+    const landed = api.landHit(scene, attacker, target, { ...SUPER_SWING, special: true, ...landHitArg });
     if (landed) target.choppedUntil = scene.time.now + CHOPPED_MS;
     api.clearQueuedStunTimers(scene, attacker, target);
     attacker.canAttack = false;
@@ -1181,7 +1378,12 @@ function tryDiagonalPowerSwing(api, scene, player, direction, currentTime) {
     if (player.hitstun || player.freeze || currentTime < player.nextSideSpecialTime) return;
     api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
     const dirX = player.lastDir.x || player.facingX || 1;
-    const dirY = direction === 'up' ? -1 : 1;
+    let dirY;
+    if (direction === 'up') {
+        dirY = -1;
+    } else {
+        dirY = 1;
+    }
     const aim = { x: dirX * Math.cos(DIAGONAL_POWER_SWING.angle), y: dirY * Math.sin(DIAGONAL_POWER_SWING.angle) };
     player.powerSwingAim = aim;
     player.isUsingSideSpecial = true;

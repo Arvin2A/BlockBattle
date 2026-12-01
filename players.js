@@ -16,6 +16,18 @@ export function initiatePlayers(scene, matchSettings) {
     const players = matchSettings.players.map((entry, index) => {
         const spawn = scene.gameState.map.getSpawn(index + 1);
         const fighter = scene.physics.add.sprite(spawn.x, spawn.y, getCharacterTexture(entry.character, entry.variant));
+        let xValue;
+        if (spawn.x <= MAP_CENTER_X) {
+            xValue = 1;
+        } else {
+            xValue = -1;
+        }
+        let facingXValue;
+        if (spawn.x <= MAP_CENTER_X) {
+            facingXValue = 1;
+        } else {
+            facingXValue = -1;
+        }
         Object.assign(fighter, {
             variant: entry.variant,
             id: index + 1,
@@ -23,14 +35,21 @@ export function initiatePlayers(scene, matchSettings) {
             team: entry.team,
             color: entry.color,
             character: entry.character,
-            lastDir: { x: spawn.x <= MAP_CENTER_X ? 1 : -1, y: 0 },
-            facingX: spawn.x <= MAP_CENTER_X ? 1 : -1,
+            lastDir: { x: xValue, y: 0 },
+            facingX: facingXValue,
             icon: getCharacterTexture(entry.character, entry.variant),
             lives: MATCH_LIVES,
             eliminated: false,
             isCpu: Boolean(entry.bot || scene.simulationMode || (scene.botMode && index === 1))
         });
-        fighter.skin = entry.skin ?? (!scene.online && !fighter.isCpu ? chosenSkin(entry.character) : null);
+        fighter.skin = entry.skin;
+        if (fighter.skin === null || fighter.skin === undefined) {
+            if (!scene.online && !fighter.isCpu) {
+                fighter.skin = chosenSkin(entry.character);
+            } else {
+                fighter.skin = null;
+            }
+        }
         fighter.icon = skinTextureKey(scene, fighter.icon, fighter.skin);
         applySkin(fighter, fighter.skin);
         return fighter;
@@ -319,11 +338,22 @@ export function initiatePlayers(scene, matchSettings) {
     
 
     players.forEach((player, index) => {
-        const x = players.length === 2 ? [400, 600][index] : (index + 1) * 1000 / (players.length + 1);
+        let x;
+        if (players.length === 2) {
+            x = [400, 600][index];
+        } else {
+            x = (index + 1) * 1000 / (players.length + 1);
+        }
+        let fillValue;
+        if (player.isCpu) {
+            fillValue = COLORS.cpu;
+        } else {
+            fillValue = PLAYER_COLORS[player.color].css;
+        }
         player.winText = scene.add.text(x, 300, '', {
             fontFamily: 'VCROSD',
             fontSize: '48px',
-            fill: player.isCpu ? COLORS.cpu : PLAYER_COLORS[player.color].css
+            fill: fillValue
         }).setOrigin(0.5).setStroke('#000000', 4).setVisible(false);
         scene.hud.add(player.winText);
         player.name = player.character.toUpperCase();
@@ -375,10 +405,16 @@ export function initiatePlayers(scene, matchSettings) {
                 'axeatk'
             );
         } else if (p.name === "FISHERMAN") {
+            let spriteArg;
+            if (p.variant === 'TRAPPER') {
+                spriteArg = 'harpoonatk';
+            } else {
+                spriteArg = 'rodatk';
+            }
             p.atk = scene.add.sprite(
                 p.x + (p.lastDir.x * 50),
                 p.y + (p.lastDir.y * 50),
-                p.variant === 'TRAPPER' ? 'harpoonatk' : 'rodatk'
+                spriteArg
             );
         } else if (p.name == "SCYTHEMAN") {
             p.atk = scene.add.sprite(
@@ -387,10 +423,16 @@ export function initiatePlayers(scene, matchSettings) {
                 'scytheatk'
             );
         } else if (p.name == "HAMMERMAN") {
+            let spriteArg2;
+            if (p.variant === 'SLEDGEHAMMER') {
+                spriteArg2 = 'sledgehammeratk';
+            } else {
+                spriteArg2 = 'hammeratk';
+            }
             p.atk = scene.add.sprite(
                 p.x + (p.lastDir.x * 50),
                 p.y + (p.lastDir.y * 50),
-                p.variant === 'SLEDGEHAMMER' ? 'sledgehammeratk' : 'hammeratk'
+                spriteArg2
             );
         } else if (p.name == "ROCKMAN") {
             p.atk = scene.add.sprite(
@@ -424,8 +466,20 @@ export function initiatePlayers(scene, matchSettings) {
     }
 
     for (const player of players) {
-        const label = scene.simulationMode ? `CPU ${player.id}` : player.isCpu ? 'CPU' : player.slot.toUpperCase();
-        const fill = player.isCpu && !scene.online ? COLORS.cpu : PLAYER_COLORS[player.color].css;
+        let label;
+        if (scene.simulationMode) {
+            label = `CPU ${player.id}`;
+        } else if (player.isCpu) {
+            label = 'CPU';
+        } else {
+            label = player.slot.toUpperCase();
+        }
+        let fill;
+        if (player.isCpu && !scene.online) {
+            fill = COLORS.cpu;
+        } else {
+            fill = PLAYER_COLORS[player.color].css;
+        }
         player.header = scene.add.text(player.x, player.y - 50, label, { fontFamily: FONTS.title, fontSize: '18px', fill });
         scene.objs.add(player.header);
         player.atk.setVisible(
@@ -437,22 +491,43 @@ export function initiatePlayers(scene, matchSettings) {
     for (const key in players) {
         const player = players[key];
         if (player.name === 'AXEMAN' && player.variant === 'CHAINSAW') {
-            const switchKey = player.id === 1 ? 'LEFT ALT' : 'RIGHT ALT';
+            let switchKey;
+            if (player.id === 1) {
+                switchKey = 'LEFT ALT';
+            } else {
+                switchKey = 'RIGHT ALT';
+            }
             const isLeftSide = player.id % 2 === 1;
-            const iconX = isLeftSide ? 34 : 966;
-            const labelX = isLeftSide ? 60 : 940;
+            let iconX;
+            if (isLeftSide) {
+                iconX = 34;
+            } else {
+                iconX = 966;
+            }
+            let labelX;
+            if (isLeftSide) {
+                labelX = 60;
+            } else {
+                labelX = 940;
+            }
             const hintY = 300 + Math.floor((player.id - 1) / 2) * 44;
             player.modeSwitchIcon = scene.add.sprite(
                 iconX,
                 hintY,
                 'inactivechainsaw'
             ).setFrame(0).setScale(0.7).setScrollFactor(0);
+            let origin;
+            if (isLeftSide) {
+                origin = 0;
+            } else {
+                origin = 1;
+            }
             player.modeSwitchText = scene.add.text(
                 labelX,
                 hintY,
                 `${switchKey} to switch`,
                 { fontFamily: 'GameFont', fontSize: '12px', fill: '#ffffff' }
-            ).setOrigin(isLeftSide ? 0 : 1, 0.5)
+            ).setOrigin(origin, 0.5)
                 .setStroke('#000000', 3)
                 .setScrollFactor(0);
             player.woodText = scene.add.text(

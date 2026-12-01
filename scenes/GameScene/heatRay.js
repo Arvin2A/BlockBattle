@@ -21,7 +21,10 @@ const SWAY_PERIOD_MS = 5000;
 
 function pickTarget(scene) {
     const living = scene.gameState.players.filter(isAlive);
-    return living.length ? Phaser.Utils.Array.GetRandom(living) : null;
+    if (living.length) {
+        return Phaser.Utils.Array.GetRandom(living);
+    }
+    return null;
 }
 
 function insertBelowFighters(scene, object) {
@@ -62,7 +65,12 @@ function inBeam(state, player) {
 function start(scene) {
     const target = pickTarget(scene);
     if (!target) return null;
-    const side = Math.random() < 0.5 ? -1 : 1;
+    let side;
+    if (Math.random() < 0.5) {
+        side = -1;
+    } else {
+        side = 1;
+    }
     const origin = {
         x: target.x + side * Phaser.Math.Between(ORIGIN_OFFSET.min, ORIGIN_OFFSET.max),
         y: ORIGIN_Y

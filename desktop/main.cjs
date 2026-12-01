@@ -29,7 +29,13 @@ protocol.registerSchemesAsPrivileged([{
 
 function serveGameFile(gameFiles, request) {
     const { pathname } = new URL(request.url);
-    const file = gameFiles.resolve(decodeURIComponent(pathname === '/' ? '/index.html' : pathname));
+    let decodeURIComponentArg;
+    if (pathname === '/') {
+        decodeURIComponentArg = '/index.html';
+    } else {
+        decodeURIComponentArg = pathname;
+    }
+    const file = gameFiles.resolve(decodeURIComponent(decodeURIComponentArg));
     if (!file) return new Response('Not found', { status: 404 });
     return net.fetch(pathToFileURL(file).toString());
 }
@@ -65,7 +71,12 @@ async function updateGame(window, gameFiles) {
             return;
         }
         await gameFiles.download(plan, (done, total) => {
-            const percent = total > 0 ? Math.floor((done / total) * 100) : 100;
+            let percent;
+            if (total > 0) {
+                percent = Math.floor((done / total) * 100);
+            } else {
+                percent = 100;
+            }
             setStatus(window, `DOWNLOADING UPDATE... ${percent}%`);
         });
     } catch (error) {

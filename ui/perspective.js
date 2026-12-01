@@ -9,10 +9,24 @@ const MODES = ['both', 'p1', 'p2'];
 
 function modeLabel(mode, players) {
     if (mode === 'both') return 'BOTH';
-    const player = mode === 'p1' ? players[0] : players[1];
+    let player;
+    if (mode === 'p1') {
+        player = players[0];
+    } else {
+        player = players[1];
+    }
     if (!player?.isBot) return mode.toUpperCase();
     const bothBots = players[0]?.isBot && players[1]?.isBot;
-    return bothBots ? `CPU ${mode === 'p1' ? 1 : 2}` : 'CPU';
+    if (bothBots) {
+        let textValue;
+        if (mode === 'p1') {
+            textValue = 1;
+        } else {
+            textValue = 2;
+        }
+        return `CPU ${textValue}`;
+    }
+    return 'CPU';
 }
 
 export function createPerspectiveSwitch(scene, startMode = 'p1') {
@@ -35,5 +49,8 @@ export function updatePerspective(scene, state) {
     const players = scene.gameState.players;
     state.button.text.setText(`VIEW: ${modeLabel(state.mode, players)}  [V]`);
     if (state.mode === 'both') return null;
-    return state.mode === 'p1' ? players[0] : players[1];
+    if (state.mode === 'p1') {
+        return players[0];
+    }
+    return players[1];
 }

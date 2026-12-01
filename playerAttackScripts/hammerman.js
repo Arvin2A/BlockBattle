@@ -6,7 +6,10 @@ import { SIDE_SPECIAL_POWER } from '../gameSettings.js';
 import { planksLastForever } from '../modifiers.js';
 
 function attackAnim(attacker) {
-    return attacker.variant === 'SLEDGEHAMMER' ? 'sledgehammeratk' : 'hammeratk';
+    if (attacker.variant === 'SLEDGEHAMMER') {
+        return 'sledgehammeratk';
+    }
+    return 'hammeratk';
 }
 
 function attack(api, scene, attacker, victim) {
@@ -63,29 +66,51 @@ function steelPlank(
 
     attacker.steelPlanks = attacker.steelPlanks.filter(p => p.active);
 
-    const maxPlanks = attacker.variant === 'SLEDGEHAMMER' ? 1 : 2;
+    let maxPlanks;
+    if (attacker.variant === 'SLEDGEHAMMER') {
+        maxPlanks = 1;
+    } else {
+        maxPlanks = 2;
+    }
 
     if (attacker.steelPlanks.length >= maxPlanks) return;
 
     const offset = 60; // Horizontal distance from attacker
-    const x = attacker.x + (attacker.lastDir.x >= 0 ? offset : -offset);
+    let xPart;
+    if (attacker.lastDir.x >= 0) {
+        xPart = offset;
+    } else {
+        xPart = -offset;
+    }
+    const x = attacker.x + xPart;
     const y = attacker.y - 75;
 
     const rotated = true;
 
-    const createAnimation = attacker.variant === 'SLEDGEHAMMER' ? 'sledgehammerquickslam1' : 'hammeratk';
+    let createAnimation;
+    if (attacker.variant === 'SLEDGEHAMMER') {
+        createAnimation = 'sledgehammerquickslam1';
+    } else {
+        createAnimation = 'hammeratk';
+    }
     api.setAttackSprite(attacker, createAnimation);
 
-    const plankTexture = attacker.variant === 'SLEDGEHAMMER'
-        ? 'strongsteel'
-        : 'lightsteel';
+    let plankTexture;
+    if (attacker.variant === 'SLEDGEHAMMER') {
+        plankTexture = 'strongsteel';
+    } else {
+        plankTexture = 'lightsteel';
+    }
 
     const plank = scene.physics.add.image(x, y, plankTexture);
     api.applySkin(plank, attacker.skin);
 
-    const plankSound = attacker.variant === 'SLEDGEHAMMER'
-        ? 'thicksteelplank'
-        : 'steelplank';
+    let plankSound;
+    if (attacker.variant === 'SLEDGEHAMMER') {
+        plankSound = 'thicksteelplank';
+    } else {
+        plankSound = 'steelplank';
+    }
 
     scene.sound.play(plankSound);
 
@@ -100,7 +125,11 @@ function steelPlank(
     plank.body.setSize(10, 200);
     plank.body.setOffset(95, 0);
 
-    plank.health = attacker.variant === 'SLEDGEHAMMER' ? 0.50 : 0.13;
+    if (attacker.variant === 'SLEDGEHAMMER') {
+        plank.health = 0.50;
+    } else {
+        plank.health = 0.13;
+    }
     plank.maxHealth = plank.health;
     plank.finalStand = attacker.variant === 'SLEDGEHAMMER';
 
@@ -122,7 +151,12 @@ function steelPlank(
         false
     );
 
-    const plankDeletionTime = attacker.variant === 'SLEDGEHAMMER' ? 20000 : 10000;
+    let plankDeletionTime;
+    if (attacker.variant === 'SLEDGEHAMMER') {
+        plankDeletionTime = 20000;
+    } else {
+        plankDeletionTime = 10000;
+    }
     if (!planksLastForever()) {
         plank.expireEvent = scene.time.delayedCall(plankDeletionTime, () => {
             destroyPlank(api, scene, plank);
@@ -221,8 +255,20 @@ function tryAttack3(api, scene, attacker, target, animKey, thirdAnimKey) {
     if (!attacker.canAttack || attacker.hitstun) return;
 
     if (api.aimsDown(attacker)) {
-        api.spikeAttack(scene, attacker, target, attacker.variant === 'SLEDGEHAMMER' ? 'sledgehammerquickslam1' : animKey,
-            attacker.variant === 'SLEDGEHAMMER' ? SLEDGEHAMMER_SPIKE : {});
+        let spikeAttackArg;
+        if (attacker.variant === 'SLEDGEHAMMER') {
+            spikeAttackArg = 'sledgehammerquickslam1';
+        } else {
+            spikeAttackArg = animKey;
+        }
+        let spikeAttackArg2;
+        if (attacker.variant === 'SLEDGEHAMMER') {
+            spikeAttackArg2 = SLEDGEHAMMER_SPIKE;
+        } else {
+            spikeAttackArg2 = {};
+        }
+        api.spikeAttack(scene, attacker, target, spikeAttackArg,
+            spikeAttackArg2);
     } else if (attacker.variant == 'MALLET') {
         hardSwing(api, scene, attacker, target, animKey);
     } else if (attacker.variant == 'SLEDGEHAMMER') {
@@ -254,7 +300,11 @@ function tryRepair(api, scene, player, target, direction, currentTime) {
         const repairStrike = () => {
             scene.sound.play("repair");
             const hasAttacked = api.pushAttack(scene, player, target, null, { special: true });
-            player.KBmultiplier -= hasAttacked ? REPAIR_SIPHON_HEAL : REPAIR_BASE_HEAL;
+            if (hasAttacked) {
+                player.KBmultiplier -= REPAIR_SIPHON_HEAL;
+            } else {
+                player.KBmultiplier -= REPAIR_BASE_HEAL;
+            }
             spawnRepairBox();
         };
         const unlockAim = api.lockAimDuringWindup(player);
@@ -277,14 +327,24 @@ function tryRepair(api, scene, player, target, direction, currentTime) {
 const QUICKSLAM_POWER = SIDE_SPECIAL_POWER;
 const QUICKSLAM_HITSTUN_SCALE = 1.3;
 function quickslamLaunchUp({ attacker, kb, damageScale, grounded, side }) {
-    const dirY = attacker.lastDir.y === 0 ? -1 : attacker.lastDir.y; //always launch upwards if on same level
+    let dirY;
+    if (attacker.lastDir.y === 0) {
+        dirY = -1;
+    } else {
+        dirY = attacker.lastDir.y;
+    } //always launch upwards if on same level
     if (grounded && dirY > 0.7) return { x: 50 * kb * side * QUICKSLAM_POWER, y: -1500 * kb * QUICKSLAM_POWER };
     return { x: 50 * kb * damageScale * attacker.lastDir.x * QUICKSLAM_POWER, y: -1000 * QUICKSLAM_POWER };
 }
 
 function quickslamSpikeDown({ attacker, kb, damageScale, grounded }) {
     const dirX = attacker.quickslamDirX;
-    const dirY = attacker.lastDir.y === 0 ? 1 : attacker.lastDir.y; //special case
+    let dirY;
+    if (attacker.lastDir.y === 0) {
+        dirY = 1;
+    } else {
+        dirY = attacker.lastDir.y;
+    } //special case
     if (grounded && dirY > 0.7) return { x: 200 * kb * dirX * QUICKSLAM_POWER, y: -1500 * kb * QUICKSLAM_POWER };
     return { x: 500 * kb * damageScale * dirX * QUICKSLAM_POWER, y: 1000 * QUICKSLAM_POWER };
 }
@@ -443,7 +503,12 @@ function quickslam2(api, scene, attacker, target, animKey = 'sledgehammerquicksl
     });
     //The second quickslam is the aerial version, instead of sending the target flying up, it sends them flying down.
     api.afterWindup(scene, attacker, 50, () => {
-        const aim = target?.active ? aimAt(attacker, target) : attacker.lastDir;
+        let aim;
+        if (target?.active) {
+            aim = aimAt(attacker, target);
+        } else {
+            aim = attacker.lastDir;
+        }
         const hit = api.strike(scene, attacker, target, {
             special: true,
             range: QUICKSLAM2_REACH.range,
@@ -492,7 +557,12 @@ function trySledgeDownSlam(api, scene, attacker, target, currentTime) {
         if (!attacker.active || attacker.hitstun) return;
         const inReach = foe => {
             const dy = foe.y - attacker.y;
-            const reachDy = dy > 0 ? Math.max(0, dy - SLEDGE_DOWN_SLAM.extraDownReach) : dy;
+            let reachDy;
+            if (dy > 0) {
+                reachDy = Math.max(0, dy - SLEDGE_DOWN_SLAM.extraDownReach);
+            } else {
+                reachDy = dy;
+            }
             return Math.hypot(foe.x - attacker.x, reachDy) <= SLEDGE_DOWN_SLAM.range;
         };
         let plankDamage = SLEDGE_DOWN_SLAM.damage;
@@ -624,7 +694,12 @@ function trySledgeWhirlwind(api, scene, player, victim, currentTime) {
     const whirlRange = WHIRLWIND.range + WHIRLWIND.extraDownReach;
     const inWhirlReach = foe => {
         const dy = foe.y - player.y;
-        const reachDy = dy > 0 ? Math.max(0, dy - WHIRLWIND.extraDownReach) : dy;
+        let reachDy;
+        if (dy > 0) {
+            reachDy = Math.max(0, dy - WHIRLWIND.extraDownReach);
+        } else {
+            reachDy = dy;
+        }
         return Math.hypot(foe.x - player.x, reachDy) <= WHIRLWIND.range;
     };
     const carrySpec = {
@@ -640,8 +715,9 @@ function trySledgeWhirlwind(api, scene, player, victim, currentTime) {
     const whirlHit = index => {
         if (!stillWhirling() || !player.active || player.hitstun) return;
         const last = index === WHIRLWIND.hits - 1;
-        const spec = last
-            ? {
+        let spec;
+        if (last) {
+            spec = {
                 ...WHIRLWIND.launch,
                 knockback: whirlwindLaunch(launchX),
                 decelerateAfter: target => WHIRLWIND.launch.hitstun * target.KBmultiplier,
@@ -649,8 +725,10 @@ function trySledgeWhirlwind(api, scene, player, victim, currentTime) {
                     release(target);
                     playHitSound();
                 }
-            }
-            : carrySpec;
+            };
+        } else {
+            spec = carrySpec;
+        }
         let plankDamage = spec.plankDamage;
         for (const foe of api.getEnemies(scene, player).filter(inWhirlReach)) {
             api.strike(scene, player, foe, {
@@ -765,7 +843,12 @@ function malletDashSwing(api, player, stop, dashState) {
     } else {
         api.setAttackSprite(player, MALLET_DASH.swing.anim);
         dashState.swingSequence = player.attackSequence;
-        const startFrame = stop > 0 ? MALLET_DASH.swing.segmentEnds[stop - 1] : 0;
+        let startFrame;
+        if (stop > 0) {
+            startFrame = MALLET_DASH.swing.segmentEnds[stop - 1];
+        } else {
+            startFrame = 0;
+        }
         if (startFrame) atk.play({ key: MALLET_DASH.swing.anim, startFrame });
     }
     atk.setFlipY(dashState.flipY);
@@ -800,7 +883,13 @@ function malletDashStop(api, scene, player, victim, aim, stop, dashState) {
     malletDashSwing(api, player, stop, dashState);
     player.atk.setAngle(player.atkAngleOverride);
     scene.sound.play('swosh', { volume: 0.6 });
-    const spec = { special: true, ...(last ? MALLET_DASH.finalHit : MALLET_DASH.hit), direction: aim };
+    let specPart;
+    if (last) {
+        specPart = MALLET_DASH.finalHit;
+    } else {
+        specPart = MALLET_DASH.hit;
+    }
+    const spec = { special: true, ...specPart, direction: aim };
     const carried = dashState.carried;
     if (carried) {
         carryMalletVictim(scene, player, carried, aim);
@@ -827,7 +916,12 @@ function tryMalletDash(api, scene, player, victim, direction, currentTime) {
     if (currentTime < player.nextSideSpecialTime) return;
     api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
     const dirX = player.lastDir.x || player.facingX || 1;
-    const dirY = direction === 'up' ? -1 : 1;
+    let dirY;
+    if (direction === 'up') {
+        dirY = -1;
+    } else {
+        dirY = 1;
+    }
     const aim = { x: dirX * Math.cos(MALLET_DASH.angle), y: dirY * Math.sin(MALLET_DASH.angle) };
     const sequence = (player.malletDashSequence ?? 0) + 1;
     const dashState = { carried: null, swingSequence: null, flipY: dirY > 0, endHolding: false };
@@ -903,7 +997,11 @@ function tryQuickslam(api, scene, attacker, target, direction, currentTime) {
     if (currentTime < attacker.nextSideSpecialTime) return;
 
     if (currentTime - attacker.lastTap[direction] < dtapDelay || attacker.isBot) {
-        attacker.quickslamDirX = direction === 'left' ? -1 : 1;
+        if (direction === 'left') {
+            attacker.quickslamDirX = -1;
+        } else {
+            attacker.quickslamDirX = 1;
+        }
         quickslamDash(api, scene, attacker, target);
         api.startSideSpecialCooldown(attacker, currentTime, slamCD);
     }

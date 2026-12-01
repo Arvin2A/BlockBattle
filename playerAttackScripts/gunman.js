@@ -17,7 +17,13 @@ const EXPLOSION_KNOCKBACK = { x: 600 * 0.75, y: 600 * 0.75 / 2, lift: 220 * 0.75
 function explosionLaunch(api, target, direction, damageScale) {
     const kb = target.KBmultiplier;
     const xScale = (1 + (kb - 1) * EXPLOSION_KNOCKBACK.xGrowth) * api.lethalKnockbackScale(target) * damageScale;
-    const rawY = (direction.y === 0 ? -EXPLOSION_KNOCKBACK.lift : direction.y * EXPLOSION_KNOCKBACK.y) * kb * damageScale;
+    let rawYPart;
+    if (direction.y === 0) {
+        rawYPart = -EXPLOSION_KNOCKBACK.lift;
+    } else {
+        rawYPart = direction.y * EXPLOSION_KNOCKBACK.y;
+    }
+    const rawY = rawYPart * kb * damageScale;
     return {
         x: direction.x * EXPLOSION_KNOCKBACK.x * xScale,
         y: Math.sign(rawY) * Math.min(EXPLOSION_KNOCKBACK.maxY, Math.abs(rawY))
@@ -33,13 +39,26 @@ function playShotAnimation(
     animation = 'gunmanatk',
     hideAfter = 180
 ) {
-    const verticalOffset = sprite === attacker.atk ? 0 : -5;
+    let verticalOffset;
+    if (sprite === attacker.atk) {
+        verticalOffset = 0;
+    } else {
+        verticalOffset = -5;
+    }
     sprite.setPosition(
         attacker.x + attacker.lastDir.x * 50,
         attacker.y + attacker.lastDir.y * 50 + verticalOffset
     );
     sprite.setFlipX(attacker.lastDir.x < 0);
-    sprite.setAngle(attacker.lastDir.y < 0 ? -90 : attacker.lastDir.y > 0 ? 90 : 0);
+    let angleValue;
+    if (attacker.lastDir.y < 0) {
+        angleValue = -90;
+    } else if (attacker.lastDir.y > 0) {
+        angleValue = 90;
+    } else {
+        angleValue = 0;
+    }
+    sprite.setAngle(angleValue);
 
     const play = () => {
         if (!attacker.active || !sprite.active) return;
@@ -116,13 +135,23 @@ function createBeam(api, scene, attacker, candidates, sprite = attacker.atk, sho
 
     const hit = contactDistance !== null &&
         (obstacleDistance === null || contactDistance < obstacleDistance);
+    let targetValue;
+    if (hit) {
+        targetValue = target;
+    } else {
+        targetValue = null;
+    }
+    let blockedPlankValue;
+    if (obstacleHit?.obstacle?.health !== undefined &&
+            (contactDistance === null || obstacleDistance <= contactDistance)) {
+        blockedPlankValue = obstacleHit.obstacle;
+    } else {
+        blockedPlankValue = null;
+    }
     return {
         hit,
-        target: hit ? target : null,
-        blockedPlank: obstacleHit?.obstacle?.health !== undefined &&
-            (contactDistance === null || obstacleDistance <= contactDistance)
-            ? obstacleHit.obstacle
-            : null
+        target: targetValue,
+        blockedPlank: blockedPlankValue
     };
 }
 
@@ -150,9 +179,10 @@ function getBeamObstacleDistance(scene, beam, blockingPlatforms) {
         }
     }
 
-    return nearestDistance === null
-        ? null
-        : { distance: nearestDistance, obstacle: nearestObstacle };
+    if (nearestDistance === null) {
+        return null;
+    }
+    return { distance: nearestDistance, obstacle: nearestObstacle };
 }
 
 function getRayRectangleDistance(originX, originY, directionX, directionY, rectangle) {
@@ -181,7 +211,10 @@ function getRayRectangleDistance(originX, originY, directionX, directionY, recta
         if (maximumDistance < minimumDistance) return null;
     }
 
-    return maximumDistance < 0 ? null : minimumDistance;
+    if (maximumDistance < 0) {
+        return null;
+    }
+    return minimumDistance;
 }
 
 function getBeamContactDistance(victim, beam) {
@@ -211,19 +244,47 @@ function reflectShot(api, scene, gunman, reflector, damage, isExplosion) {
     const muzzle = { x: reflector.x, y: reflector.y + 10 };
     if (!createBeam(api, scene, reflector, [gunman], muzzle, back).hit) return;
     const length = Math.hypot(back.x, back.y) || 1;
-    const direction = { x: Math.sign(back.x) || 1, y: Math.abs(back.y / length) > 0.7 ? Math.sign(back.y) : 0 };
+    let yValue2;
+    if (Math.abs(back.y / length) > 0.7) {
+        yValue2 = Math.sign(back.y);
+    } else {
+        yValue2 = 0;
+    }
+    const direction = { x: Math.sign(back.x) || 1, y: yValue2 };
     gunman.flash();
+    let hitstunValue;
+    if (isExplosion) {
+        hitstunValue = 300;
+    } else {
+        hitstunValue = 0;
+    }
+    let soundValue;
+    if (isExplosion) {
+        soundValue = 'explosion';
+    } else {
+        soundValue = null;
+    }
+    let knockbackValue;
+    if (isExplosion) {
+        knockbackValue = ({ target, damageScale }) => explosionLaunch(api, target, direction, damageScale);
+    } else {
+        knockbackValue = null;
+    }
+    let decelerateAfterValue;
+    if (isExplosion) {
+        decelerateAfterValue = 800;
+    } else {
+        decelerateAfterValue = null;
+    }
     api.landHit(scene, reflector, gunman, {
         direction,
         ranged: true,
         damage,
         plankDamage: 0,
-        hitstun: isExplosion ? 300 : 0,
-        sound: isExplosion ? 'explosion' : null,
-        knockback: isExplosion
-            ? ({ target, damageScale }) => explosionLaunch(api, target, direction, damageScale)
-            : null,
-        decelerateAfter: isExplosion ? 800 : null,
+        hitstun: hitstunValue,
+        sound: soundValue,
+        knockback: knockbackValue,
+        decelerateAfter: decelerateAfterValue,
         resetCombo: false,
         noDeathRay: true
     });
@@ -248,9 +309,23 @@ function handleShot(api, scene, attacker, victim, options = {}) {
     if ((!options.ignoreCooldown &&
         (scene.time.now < attacker.nextAttackTime || !attacker.canAttack)) || attacker.hitstun) return;
     if (!options.isSpecial && attacker.gunmanSpecialActive) return;
-    const shotDir = options.shotDir ?? (options.isSpecial
-        ? { x: victim?.active ? (victim.x >= attacker.x ? 1 : -1) : (attacker.lastDir.x || 1), y: 0 }
-        : attacker.lastDir);
+    let shotDirPart;
+    if (options.isSpecial) {
+        let xValue2;
+        if (victim?.active) {
+            if (victim.x >= attacker.x) {
+                xValue2 = 1;
+            } else {
+                xValue2 = -1;
+            }
+        } else {
+            xValue2 = attacker.lastDir.x || 1;
+        }
+        shotDirPart = { x: xValue2, y: 0 };
+    } else {
+        shotDirPart = attacker.lastDir;
+    }
+    const shotDir = options.shotDir ?? shotDirPart;
     const isExplosion = options.damageIncrement === undefined && attacker.combo >= 4;
     if (options.isSpecial) {
         playShotAnimation(
@@ -287,16 +362,44 @@ function handleShot(api, scene, attacker, victim, options = {}) {
     scene.sound.play('gunshot');
     if (isExplosion) scene.sound.play('reload');
 
-    const hitCount = victim ? beams.filter(beam => beam.target === victim).length : 0;
-    const shotDamage = options.damageIncrement ?? (isExplosion ? 0.10 : 0.02);
-    const shieldCost = options.isSpecial ? null : (isExplosion ? EXPLOSION_SHIELD_COST : SHOT_SHIELD_COST) * hitCount;
+    let hitCount;
+    if (victim) {
+        hitCount = beams.filter(beam => beam.target === victim).length;
+    } else {
+        hitCount = 0;
+    }
+    let shotDamagePart;
+    if (isExplosion) {
+        shotDamagePart = 0.10;
+    } else {
+        shotDamagePart = 0.02;
+    }
+    const shotDamage = options.damageIncrement ?? shotDamagePart;
+    let shieldCost;
+    if (options.isSpecial) {
+        shieldCost = null;
+    } else {
+        let shieldCostPart;
+        if (isExplosion) {
+            shieldCostPart = EXPLOSION_SHIELD_COST;
+        } else {
+            shieldCostPart = SHOT_SHIELD_COST;
+        }
+        shieldCost = shieldCostPart * hitCount;
+    }
     const deflected = hitCount > 0 && api.deflects(scene, victim, attacker, shotDamage * hitCount, { shieldCost });
     if (deflected) reflectShot(api, scene, attacker, victim, shotDamage * hitCount * deflected, isExplosion);
     if (hitCount > 0 && !deflected && !api.blocksHit(scene, victim, attacker, shotDamage * hitCount, { ranged: true, shieldCost, special: Boolean(options.isSpecial) })) {
         victim.flash();
         const damageScale = api.getAttackDamageScale(attacker);
         victim.KBmultiplier += shotDamage * damageScale * hitCount;
-        const hitstunDuration = options.hitstunDuration ?? (isExplosion ? 300 : -1);
+        let hitstunDurationPart;
+        if (isExplosion) {
+            hitstunDurationPart = 300;
+        } else {
+            hitstunDurationPart = -1;
+        }
+        const hitstunDuration = options.hitstunDuration ?? hitstunDurationPart;
         victim.hitstunUntil = scene.time.now + hitstunDuration * victim.KBmultiplier;
         if (options.freezeDuration !== undefined) {
             victim.freezeUntil = scene.time.now + options.freezeDuration;
@@ -308,14 +411,25 @@ function handleShot(api, scene, attacker, victim, options = {}) {
             const side = shotDir.x || Math.sign(victim.x - attacker.x) || 1;
             api.applyKnockback(scene, victim, side * options.chipKnockbackX, victim.body.velocity.y);
         } else {
-            const launch = isExplosion ? explosionLaunch(api, victim, shotDir, damageScale) : { x: 0, y: 0 };
+            let launch;
+            if (isExplosion) {
+                launch = explosionLaunch(api, victim, shotDir, damageScale);
+            } else {
+                launch = { x: 0, y: 0 };
+            }
             api.applyKnockback(scene, victim, launch.x, launch.y);
         }
         if (options.attackerFallSpeed !== undefined) {
             attacker.setVelocityY(Math.min(attacker.body.velocity.y, options.attackerFallSpeed));
         }
         if (isExplosion) scene.sound.play('explosion');
-        scene.time.delayedCall(isExplosion ? 800 : 0, () => {
+        let delayedCallArg;
+        if (isExplosion) {
+            delayedCallArg = 800;
+        } else {
+            delayedCallArg = 0;
+        }
+        scene.time.delayedCall(delayedCallArg, () => {
             if (victim.active) victim.willDecelerate = true;
         });
 
@@ -335,7 +449,12 @@ function handleShot(api, scene, attacker, victim, options = {}) {
     }
 
     if (!options.ignoreCooldown) {
-        const cooldown = isExplosion ? 2550 : 100;
+        let cooldown;
+        if (isExplosion) {
+            cooldown = 2550;
+        } else {
+            cooldown = 100;
+        }
         attacker.canAttack = false;
         attacker.nextAttackTime = scene.time.now + cooldown;
         scene.time.delayedCall(cooldown, () => {
@@ -378,12 +497,23 @@ const RECOIL = {
 function recoilAim(kind, direction) {
     if (kind === 'up') return { x: 0, y: 1 };
     if (kind === 'down') return { x: 0, y: -1 };
-    return { x: direction === 'left' ? 1 : -1, y: 0 };
+    let xValue;
+    if (direction === 'left') {
+        xValue = 1;
+    } else {
+        xValue = -1;
+    }
+    return { x: xValue, y: 0 };
 }
 
 function placeRecoilGun(gun, attacker, aim, facing, jitter) {
     const flip = aim.x < 0 || (aim.x === 0 && facing < 0);
-    const angle = flip ? -Math.atan2(aim.y, -aim.x) : Math.atan2(aim.y, aim.x);
+    let angle;
+    if (flip) {
+        angle = -Math.atan2(aim.y, -aim.x);
+    } else {
+        angle = Math.atan2(aim.y, aim.x);
+    }
     gun.setFlipX(flip)
         .setRotation(angle)
         .setPosition(
@@ -411,9 +541,28 @@ function startMini(api, scene, attacker, direction, currentTime, victim) {
     attacker.isAttacking = true;
     attacker.atk.setVisible(false);
     startSideSpecialCooldown(attacker, currentTime, attacker.dirSpecialCooldown);
-    const aimY = direction === 'up' ? -1 : direction === 'down' ? 1 : 0;
-    const facing = direction === 'left' ? -1 : direction === 'right' ? 1 : (attacker.lastDir.x || attacker.facingX || 1);
-    const aim = aimY ? { x: 0, y: aimY } : { x: facing, y: 0 };
+    let aimY;
+    if (direction === 'up') {
+        aimY = -1;
+    } else if (direction === 'down') {
+        aimY = 1;
+    } else {
+        aimY = 0;
+    }
+    let facing;
+    if (direction === 'left') {
+        facing = -1;
+    } else if (direction === 'right') {
+        facing = 1;
+    } else {
+        facing = attacker.lastDir.x || attacker.facingX || 1;
+    }
+    let aim;
+    if (aimY) {
+        aim = { x: 0, y: aimY };
+    } else {
+        aim = { x: facing, y: 0 };
+    }
 
     const specialSprite = scene.add.sprite(attacker.x, attacker.y + 20, 'gunmanspecial')
         .setVisible(false)
@@ -507,8 +656,18 @@ function swapToMini(api, scene, attacker, pistol, direction, victim) {
         attacker.gunmanSpecialActive = false;
         attacker.isAttacking = false;
         if (attacker.active && attacker.lastHitAt === hitAt) {
-            const towardVictim = victim?.active && victim.x < attacker.x ? 'left' : 'right';
-            const miniDirection = direction === 'up' || direction === 'down' ? direction : towardVictim;
+            let towardVictim;
+            if (victim?.active && victim.x < attacker.x) {
+                towardVictim = 'left';
+            } else {
+                towardVictim = 'right';
+            }
+            let miniDirection;
+            if (direction === 'up' || direction === 'down') {
+                miniDirection = direction;
+            } else {
+                miniDirection = towardVictim;
+            }
             startMini(api, scene, attacker, miniDirection, scene.time.now, victim);
         }
     };
@@ -531,31 +690,74 @@ function swapToMini(api, scene, attacker, pistol, direction, victim) {
 }
 
 function recoilMeter(scene, player) {
-    const duration = Number.isFinite(player.sideSpecialCooldownDuration) ? player.sideSpecialCooldownDuration : 0;
+    let duration;
+    if (Number.isFinite(player.sideSpecialCooldownDuration)) {
+        duration = player.sideSpecialCooldownDuration;
+    } else {
+        duration = 0;
+    }
     const remaining = Math.max(0, player.nextSideSpecialTime - scene.time.now);
-    const progress = !player.hasUsedSideSpecial || duration <= 0 ? 1 : Phaser.Math.Clamp(1 - remaining / duration, 0, 1);
+    let progress;
+    if (!player.hasUsedSideSpecial || duration <= 0) {
+        progress = 1;
+    } else {
+        progress = Phaser.Math.Clamp(1 - remaining / duration, 0, 1);
+    }
     const ready = progress >= 1;
-    const status = ready ? 'READY' : `RECHARGING ${Math.ceil(remaining / 1000)}s`;
+    let status;
+    if (ready) {
+        status = 'READY';
+    } else {
+        status = `RECHARGING ${Math.ceil(remaining / 1000)}s`;
+    }
     if (player.recoilJammed) {
+        let textColorValue;
+        if (ready) {
+            textColorValue = '#ffffff';
+        } else {
+            textColorValue = '#bbbbbb';
+        }
         return {
             progress,
             color: RECOIL_JAM.jammedColor,
             text: `${status}  MINI`,
-            textColor: ready ? '#ffffff' : '#bbbbbb'
+            textColor: textColorValue
         };
     }
     const left = recoilShotsLeft(player);
+    let textColorValue2;
+    if (left <= 2) {
+        textColorValue2 = '#ff6a6a';
+    } else if (ready) {
+        textColorValue2 = '#ffffff';
+    } else {
+        textColorValue2 = '#bbbbbb';
+    }
     return {
         progress,
         color: RECOIL_JAM.meterColor,
         text: `${status}  SHOTS ${left}`,
-        textColor: left <= 2 ? '#ff6a6a' : ready ? '#ffffff' : '#bbbbbb'
+        textColor: textColorValue2
     };
 }
 
 function startRecoilBlast(api, scene, attacker, direction, currentTime, victim) {
-    const kind = direction === 'up' || direction === 'down' ? direction : 'side';
-    const facing = kind === 'side' ? (direction === 'left' ? -1 : 1) : (attacker.lastDir.x || attacker.facingX || 1);
+    let kind;
+    if (direction === 'up' || direction === 'down') {
+        kind = direction;
+    } else {
+        kind = 'side';
+    }
+    let facing;
+    if (kind === 'side') {
+        if (direction === 'left') {
+            facing = -1;
+        } else {
+            facing = 1;
+        }
+    } else {
+        facing = attacker.lastDir.x || attacker.facingX || 1;
+    }
     const aim = recoilAim(kind, direction);
     startSideSpecialCooldown(attacker, currentTime, attacker.dirSpecialCooldown);
     attacker.gunmanSpecialActive = true;
@@ -572,7 +774,12 @@ function startRecoilBlast(api, scene, attacker, direction, currentTime, victim) 
     const startedAt = scene.time.now;
 
     const jamming = recoilShotsLeft(attacker) <= 0;
-    const alarm = jamming ? scene.sound.add('danger', { rate: RECOIL_JAM.alarmRate }) : null;
+    let alarm;
+    if (jamming) {
+        alarm = scene.sound.add('danger', { rate: RECOIL_JAM.alarmRate });
+    } else {
+        alarm = null;
+    }
     alarm?.play();
     const stopAlarm = () => {
         alarm?.stop();
@@ -754,7 +961,12 @@ function shotgun(api, scene, attacker) {
     if ((attacker.shotgunShells ?? SHOTGUN.shells) <= 0 && now < attacker.shotgunReloadAt) return;
     if ((attacker.shotgunShells ?? 0) <= 0) attacker.shotgunShells = SHOTGUN.shells;
 
-    const aim = attacker.lastDir.x || attacker.lastDir.y ? attacker.lastDir : { x: 1, y: 0 };
+    let aim;
+    if (attacker.lastDir.x || attacker.lastDir.y) {
+        aim = attacker.lastDir;
+    } else {
+        aim = { x: 1, y: 0 };
+    }
     playShotAnimation(scene, attacker, attacker.atk, 0, 'shotgunfire');
     scene.sound.play(SHOTGUN.sound);
     for (const enemy of api.getEnemies(scene, attacker)) {
@@ -770,15 +982,29 @@ function shotgun(api, scene, attacker) {
             special: true,
             ...SHOTGUN.hit,
             direction: aim,
-            knockback: ({ kb, damageScale }) => ({
-                x: aim.x * SHOTGUN.knockback * kb * damageScale,
-                y: aim.y === 0 ? api.capHorizontalLaunchY(-SHOTGUN.lift * kb) : aim.y * SHOTGUN.knockback * kb * damageScale
-            })
+            knockback: ({ kb, damageScale }) => {
+                let yValue;
+                if (aim.y === 0) {
+                    yValue = api.capHorizontalLaunchY(-SHOTGUN.lift * kb);
+                } else {
+                    yValue = aim.y * SHOTGUN.knockback * kb * damageScale;
+                }
+                return {
+                    x: aim.x * SHOTGUN.knockback * kb * damageScale,
+                    y: yValue
+                };
+            }
         });
+    }
+    let velocityValue;
+    if (aim.y > 0) {
+        velocityValue = Math.min(attacker.body.velocity.y, -aim.y * SHOTGUN.recoil);
+    } else {
+        velocityValue = attacker.body.velocity.y;
     }
     attacker.setVelocity(
         attacker.body.velocity.x - aim.x * SHOTGUN.recoil,
-        aim.y > 0 ? Math.min(attacker.body.velocity.y, -aim.y * SHOTGUN.recoil) : attacker.body.velocity.y
+        velocityValue
     );
     attacker.shotgunShells -= 1;
     attacker.nextShotgunTime = now + SHOTGUN.gapMs;

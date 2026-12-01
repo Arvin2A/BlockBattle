@@ -141,8 +141,19 @@ const DESERT_MAP = {
         },
         update(scene, state, now) {
             Object.values(scene.gameState.players).forEach(player => {
-                const resisting = scene.playerInputs[player.id === 1 ? 'p1' : 'p2'].right;
-                const pushStrength = resisting ? 3 : 8;
+                let resistingPart;
+                if (player.id === 1) {
+                    resistingPart = 'p1';
+                } else {
+                    resistingPart = 'p2';
+                }
+                const resisting = scene.playerInputs[resistingPart].right;
+                let pushStrength;
+                if (resisting) {
+                    pushStrength = 3;
+                } else {
+                    pushStrength = 8;
+                }
                 player.setVelocityX(player.body.velocity.x - pushStrength);
             });
 

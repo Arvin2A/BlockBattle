@@ -13,7 +13,10 @@ const PANEL = { width: 520, height: 280 };
 function shownCount() {
     try {
         const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
-        return saved?.version === WARNING_VERSION ? saved.shown ?? 0 : 0;
+        if (saved?.version === WARNING_VERSION) {
+            return saved.shown ?? 0;
+        }
+        return 0;
     } catch {
         return 0;
     }

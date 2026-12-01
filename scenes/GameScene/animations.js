@@ -3,7 +3,12 @@
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
 export function createGameAnimations(scene) {
-    const frames = (key, config) => scene.textures.exists(key) ? scene.anims.generateFrameNumbers(key, config) : [];
+    const frames = (key, config) => {
+        if (scene.textures.exists(key)) {
+            return scene.anims.generateFrameNumbers(key, config);
+        }
+        return [];
+    };
     const create = config => {
         if (scene.anims.exists(config.key) || !config.frames.length) return;
         scene.anims.create(config);

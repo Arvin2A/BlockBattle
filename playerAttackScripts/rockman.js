@@ -193,7 +193,12 @@ function tryPlungeDash(api, scene, player, target, direction, currentTime) {
     api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
 
     const dirX = facingOf(player);
-    const dirY = direction === 'up' ? -1 : 1;
+    let dirY;
+    if (direction === 'up') {
+        dirY = -1;
+    } else {
+        dirY = 1;
+    }
     const aim = { x: dirX * Math.cos(PLUNGE_DASH.angle), y: dirY * Math.sin(PLUNGE_DASH.angle) };
     const sequence = (player.attackSequence ?? 0) + 1;
     player.attackSequence = sequence;
@@ -281,7 +286,12 @@ function markPlunged(scene, target) {
 
 function updatePlungeMovement(api, scene, player) {
     if (!player.isPlunging || player.hitstun || player.freeze || !player.horizontalMovementActive) return;
-    const boost = player.plungeBladeOut ? PLUNGE_BLADE_SPEED_BOOST : 1;
+    let boost;
+    if (player.plungeBladeOut) {
+        boost = PLUNGE_BLADE_SPEED_BOOST;
+    } else {
+        boost = 1;
+    }
     player.movementSpeed = player.baseMovementSpeed * (1 + player.playerSpeedScaling) * boost *
         api.getHeatStat(player, 'speedScale') * api.getHeatStat(player, 'slideScale');
 }
@@ -306,7 +316,12 @@ function tryPlunge(api, scene, player, target, direction, currentTime) {
     player.isAttacking = true;
     player.attackSequence = (player.attackSequence ?? 0) + 1;
 
-    const dirX = direction === 'left' ? -1 : 1;
+    let dirX;
+    if (direction === 'left') {
+        dirX = -1;
+    } else {
+        dirX = 1;
+    }
     const arm = scene.physics.add.sprite(player.x + dirX * PLUNGE_ARM_OFFSET, player.y, 'slateplunge');
     arm.body.setAllowGravity(false);
     arm.setFrame(0);
@@ -405,16 +420,25 @@ export default {
         slateatk1: { x: 5, y: -10, up: { x: 28, y: 15 }, down: { x: -28, y: 15 } }
     },
     // Second hit of the combo punches with the other arm, like SWORDMAN's back swing.
-    handleAttack: unlessPlunging((api, scene, attacker, victim) =>
-        api.tryAttack(scene, attacker, victim,
-            attacker.combo === 1 ? 'slateatksecond' : 'slateatk', 'slateatkthird')),
+    handleAttack: unlessPlunging((api, scene, attacker, victim) => {
+        let tryAttackArg;
+        if (attacker.combo === 1) {
+            tryAttackArg = 'slateatksecond';
+        } else {
+            tryAttackArg = 'slateatk';
+        }
+        return api.tryAttack(scene, attacker, victim,
+                tryAttackArg, 'slateatkthird');
+    }),
     aerialVariants: ['SLATE'],
     upSpecialVariants: ['SLATE'],
     downSpecialVariants: ['SLATE'],
-    handleDirSpecial: (api, scene, attacker, direction, currentTime, victim) =>
-        direction === 'up' || direction === 'down'
-            ? tryPlungeDash(api, scene, attacker, victim, direction, currentTime)
-            : tryPlunge(api, scene, attacker, victim, direction, currentTime),
+    handleDirSpecial: (api, scene, attacker, direction, currentTime, victim) => {
+        if (direction === 'up' || direction === 'down') {
+            return tryPlungeDash(api, scene, attacker, victim, direction, currentTime);
+        }
+        return tryPlunge(api, scene, attacker, victim, direction, currentTime);
+    },
     update: (api, scene, player) => {
         updatePlungeMovement(api, scene, player);
         updateBrace(api, scene, player);

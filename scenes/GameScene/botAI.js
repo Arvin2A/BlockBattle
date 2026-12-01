@@ -80,7 +80,10 @@ const RECOIL_BOT = { laneHalf: 40, maxRange: 700 };
 
 function recoilBlastDirection(dx, dy) {
     if (Math.abs(dy) > RECOIL_BOT.laneHalf || Math.abs(dx) > RECOIL_BOT.maxRange || Math.abs(dx) < 50) return null;
-    return dx < 0 ? 'right' : 'left';
+    if (dx < 0) {
+        return 'right';
+    }
+    return 'left';
 }
 
 const MINI_LANE_HALF = 45;
@@ -296,7 +299,13 @@ function updateBotBlock(scene, bot, target, distance, difficulty, now) {
 
     const threat = (target.isAttacking || target.isUsingSideSpecial) && distance < BOT_BLOCK_RANGE &&
         !dodgesInsteadOfBlocking(target);
-    const blockChance = difficulty.blockChance * (blockStyle(bot, 'counter') ? COUNTER_BLOCK_CHANCE_SCALE : 1);
+    let blockChancePart;
+    if (blockStyle(bot, 'counter')) {
+        blockChancePart = COUNTER_BLOCK_CHANCE_SCALE;
+    } else {
+        blockChancePart = 1;
+    }
+    const blockChance = difficulty.blockChance * blockChancePart;
     if (threat && !bot.botThreatSeen) {
         bot.botThreatSeen = true;
         if (Math.random() < blockChance) bot.botBlockReactAt = now + difficulty.blockReactMs;
@@ -445,7 +454,13 @@ function walk(scene, bot, dirX, surfaces) {
         return false;
     }
     bot.lastDir = { x: dirX, y: 0 };
-    send(scene, bot, dirX < 0 ? Commands.LEFT : Commands.RIGHT);
+    let sendArg;
+    if (dirX < 0) {
+        sendArg = Commands.LEFT;
+    } else {
+        sendArg = Commands.RIGHT;
+    }
+    send(scene, bot, sendArg);
     return true;
 }
 
@@ -470,7 +485,13 @@ function useDirSpecial(scene, bot, target, dirX) {
     if (scene.time.now < bot.nextSideSpecialTime) return false;
     bot.lastDir = { x: dirX, y: 0 };
     bot.lastDirSpecial = scene.time.now;
-    handleDirSpecial(scene, bot, dirX < 0 ? 'left' : 'right', scene.time.now, target);
+    let handleDirSpecialArg;
+    if (dirX < 0) {
+        handleDirSpecialArg = 'left';
+    } else {
+        handleDirSpecialArg = 'right';
+    }
+    handleDirSpecial(scene, bot, handleDirSpecialArg, scene.time.now, target);
     return true;
 }
 
@@ -481,11 +502,22 @@ function recover(scene, bot, target, surfaces) {
     let goal = null;
     let goalScore = Infinity;
     for (const surface of surfaces) {
-        const gap = bot.x < surface.left
-            ? surface.left - bot.x
-            : bot.x > surface.right ? bot.x - surface.right : 0;
+        let gap;
+        if (bot.x < surface.left) {
+            gap = surface.left - bot.x;
+        } else if (bot.x > surface.right) {
+            gap = bot.x - surface.right;
+        } else {
+            gap = 0;
+        }
         const climb = Math.max(0, feet - surface.top);
-        const score = gap + climb * 1.5 - (surface.solid ? 40 : 0);
+        let scorePart;
+        if (surface.solid) {
+            scorePart = 40;
+        } else {
+            scorePart = 0;
+        }
+        const score = gap + climb * 1.5 - scorePart;
         if (score < goalScore) {
             goal = { ...surface, gap };
             goalScore = score;
@@ -496,13 +528,23 @@ function recover(scene, bot, target, surfaces) {
     // Under a solid stage: get out from under it before jumping.
     let aimX;
     if (goal.gap === 0 && goal.solid) {
-        aimX = bot.x - goal.left < goal.right - bot.x ? goal.left - 50 : goal.right + 50;
+        if (bot.x - goal.left < goal.right - bot.x) {
+            aimX = goal.left - 50;
+        } else {
+            aimX = goal.right + 50;
+        }
     } else {
         aimX = Math.min(Math.max(bot.x, goal.left + 40), goal.right - 40);
     }
     const dirX = Math.sign(aimX - bot.x) || 1;
     bot.lastDir = { x: dirX, y: 0 };
-    send(scene, bot, dirX < 0 ? Commands.LEFT : Commands.RIGHT);
+    let sendArg2;
+    if (dirX < 0) {
+        sendArg2 = Commands.LEFT;
+    } else {
+        sendArg2 = Commands.RIGHT;
+    }
+    send(scene, bot, sendArg2);
 
     const underSolid = goal.gap === 0 && goal.solid;
     // On a plank off the stage: jump off it first, keeping the double jump.
@@ -551,7 +593,12 @@ function carryGrabTowardEdge(scene, bot, target, surfaces, stageCenter, now) {
         bot.botGrab = grab;
         bot.botGrabAt = now;
     }
-    const outward = target.x < stageCenter ? -1 : 1;
+    let outward;
+    if (target.x < stageCenter) {
+        outward = -1;
+    } else {
+        outward = 1;
+    }
     const timeout = now - bot.botGrabAt > EDGE_FLING_MAX_MS;
     if (!timeout && walk(scene, bot, bot.activeGrab?.direction || outward, surfaces)) return;
     bot.lastDir = { x: outward, y: 0 };
@@ -563,7 +610,12 @@ function tryThrowHarpoon(scene, bot, target, dx, dy, side, targetOffStage, diffi
     if (bot.variant !== 'TRAPPER' || bot.isAttacking || now < (bot.nextHarpoonThrowTime ?? 0)) return;
     const adx = Math.abs(dx);
     if (adx < HARPOON_THROW.minDx || adx > HARPOON_THROW.maxDx || Math.abs(dy) > HARPOON_THROW.maxDy) return;
-    const reserve = targetOffStage ? 0 : HARPOON_THROW.reserve;
+    let reserve;
+    if (targetOffStage) {
+        reserve = 0;
+    } else {
+        reserve = HARPOON_THROW.reserve;
+    }
     if (harpoonsLeft(bot) <= reserve || hesitates(bot, difficulty, now)) return;
     bot.lastDir = { x: side, y: 0 };
     handleNeutralSpecial(scene, bot, target);
@@ -624,7 +676,12 @@ function edgeComboSetup(bot, target, surfaces, side) {
     if (Math.abs(dx) > reach.x || dy < -reach.up || dy > reach.down) return false;
     const surface = surfaceBelow(surfaces, target.x, target.body.bottom);
     if (!surface) return false;
-    const edgeX = side > 0 ? surface.right : surface.left;
+    let edgeX;
+    if (side > 0) {
+        edgeX = surface.right;
+    } else {
+        edgeX = surface.left;
+    }
     const toEdge = (edgeX - target.x) * side;
     if (toEdge < 0 || toEdge > EDGE_COMBO.edgeRange) return false;
     return !surfaceBelow(surfaces, edgeX + side * 40, surface.top);
@@ -660,7 +717,15 @@ function runEdgeCombo(scene, bot, surfaces, now) {
     const aim = predictTarget(target, SPIKE.windupMs);
     const dx = aim.x - bot.x;
     const dy = aim.y - bot.y;
-    if (Math.abs(dx) > 20) send(scene, bot, dx < 0 ? Commands.LEFT : Commands.RIGHT);
+    if (Math.abs(dx) > 20) {
+        let sendArg3;
+        if (dx < 0) {
+            sendArg3 = Commands.LEFT;
+        } else {
+            sendArg3 = Commands.RIGHT;
+        }
+        send(scene, bot, sendArg3);
+    }
     else send(scene, bot, Commands.NONE);
 
     const grounded = isGrounded(bot);
@@ -688,7 +753,12 @@ export function runBotAI(scene, bot, target, fiveframecount) {
     bot.horizontalMovementActive = false;
     const now = scene.time.now;
     const ground = scene.gameState.map.ground;
-    const stageCenter = scene.gameState.map.infinite ? target.x : ground.x;
+    let stageCenter;
+    if (scene.gameState.map.infinite) {
+        stageCenter = target.x;
+    } else {
+        stageCenter = ground.x;
+    }
     const surfaces = getSurfaces(scene);
     const grounded = isGrounded(bot);
     if (grounded) bot.hasDoubleJumped = false;
@@ -715,7 +785,13 @@ export function runBotAI(scene, bot, target, fiveframecount) {
             carryGrabTowardEdge(scene, bot, target, surfaces, stageCenter, now);
             return;
         }
-        bot.lastDir = { x: target.x < stageCenter ? -1 : 1, y: 0 };
+        let xValue;
+        if (target.x < stageCenter) {
+            xValue = -1;
+        } else {
+            xValue = 1;
+        }
+        bot.lastDir = { x: xValue, y: 0 };
         handleAttack(scene, bot, target);
         send(scene, bot, Commands.NONE);
         return;
@@ -853,8 +929,22 @@ export function runBotAI(scene, bot, target, fiveframecount) {
         const canShootHorizontally = horizontalLane && Math.abs(dx) > 50;
         const canShootVertically = verticalLane && (dy <= -35 || dy >= 15) &&
             !bot.gunmanSpecialActive;
-        const miniDirection = canShootHorizontally && Math.abs(dx) <= 1000 ? (dx < 0 ? 'left' : 'right') : null;
-        const recoilDirection = bot.recoilJammed ? miniDirection : recoilBlastDirection(dx, dy);
+        let miniDirection;
+        if (canShootHorizontally && Math.abs(dx) <= 1000) {
+            if (dx < 0) {
+                miniDirection = 'left';
+            } else {
+                miniDirection = 'right';
+            }
+        } else {
+            miniDirection = null;
+        }
+        let recoilDirection;
+        if (bot.recoilJammed) {
+            recoilDirection = miniDirection;
+        } else {
+            recoilDirection = recoilBlastDirection(dx, dy);
+        }
 
         if (targetHittable && recoilDirection &&
             !bot.gunmanSpecialActive && now >= bot.nextSideSpecialTime) {
@@ -862,9 +952,11 @@ export function runBotAI(scene, bot, target, fiveframecount) {
         }
 
         if (canShootHorizontally || canShootVertically) {
-            bot.lastDir = canShootHorizontally
-                ? { x: Math.sign(dx), y: 0 }
-                : { x: 0, y: Math.sign(dy) };
+            if (canShootHorizontally) {
+                bot.lastDir = { x: Math.sign(dx), y: 0 };
+            } else {
+                bot.lastDir = { x: 0, y: Math.sign(dy) };
+            }
 
             if (targetHittable && now >= bot.nextAttackTime && bot.canAttack &&
                 now >= (bot.botNextAttackAt ?? 0) && !hesitates(bot, difficulty, now)) {
@@ -933,7 +1025,12 @@ export function runBotAI(scene, bot, target, fiveframecount) {
         if (wantsWall && !bot.chainsawMode) {
             if (wallOff) bot.nextCooldownWallTime = now + 1800;
             const direction = { x: side, y: 0 };
-            const wallGap = wallOff ? Phaser.Math.Clamp(Math.abs(dx) / 2, 45, 100) : 200;
+            let wallGap;
+            if (wallOff) {
+                wallGap = Phaser.Math.Clamp(Math.abs(dx) / 2, 45, 100);
+            } else {
+                wallGap = 200;
+            }
             placeBotPlank(
                 scene,
                 bot,
@@ -969,14 +1066,25 @@ export function runBotAI(scene, bot, target, fiveframecount) {
         isGrounded(target) && !targetOffStage && tryStartEdgeCombo(scene, bot, target, surfaces, side, now)) {
         return;
     }
-    const hammerSwing = bot.name === 'HAMMERMAN' ? HAMMER_SWINGS[bot.variant] : null;
+    let hammerSwing;
+    if (bot.name === 'HAMMERMAN') {
+        hammerSwing = HAMMER_SWINGS[bot.variant];
+    } else {
+        hammerSwing = null;
+    }
     if (hammerSwing && targetHittable &&
         planHammerSwing(scene, bot, target, surfaces, hammerSwing, readyToAttack, difficulty, now)) {
         return;
     }
     if (!hammerSwing && usesBasicCombo && targetHittable && readyToAttack) {
         const isDagger = bot.name === 'SWORDMAN' && bot.variant === 'DAGGER';
-        const lightRange = (isDagger ? DAGGER_RANGE : LIGHT_RANGE) - RANGE_MARGIN;
+        let lightRangePart;
+        if (isDagger) {
+            lightRangePart = DAGGER_RANGE;
+        } else {
+            lightRangePart = LIGHT_RANGE;
+        }
+        const lightRange = lightRangePart - RANGE_MARGIN;
         const attackDir = chooseAttackDir(bot, target, lightRange, stageCenter);
         const midCombo = bot.combo > 0;
         if (attackDir && (midCombo || !hesitates(bot, difficulty, now))) {
@@ -1063,15 +1171,29 @@ export function runBotAI(scene, bot, target, fiveframecount) {
         const toLeft = bot.x - platform.body.left;
         const toRight = platform.body.right - bot.x;
         const leftOpen = surfaceBelow(surfaces, platform.body.left - LEDGE_MARGIN, bot.body.bottom + 1);
-        const exitDir = (toLeft < toRight && leftOpen) || !surfaceBelow(surfaces, platform.body.right + LEDGE_MARGIN, bot.body.bottom + 1)
-            ? -1
-            : 1;
+        let exitDir;
+        if ((toLeft < toRight && leftOpen) || !surfaceBelow(surfaces, platform.body.right + LEDGE_MARGIN, bot.body.bottom + 1)) {
+            exitDir = -1;
+        } else {
+            exitDir = 1;
+        }
         bot.lastDir = { x: exitDir, y: 0 };
-        send(scene, bot, exitDir < 0 ? Commands.LEFT : Commands.RIGHT);
+        let sendArg4;
+        if (exitDir < 0) {
+            sendArg4 = Commands.LEFT;
+        } else {
+            sendArg4 = Commands.RIGHT;
+        }
+        send(scene, bot, sendArg4);
         return;
     }
 
-    const flankOffset = hammerSwing ? hammerSwing.range - HAMMER_SPACING_MARGIN : FLANK_OFFSET;
+    let flankOffset;
+    if (hammerSwing) {
+        flankOffset = hammerSwing.range - HAMMER_SPACING_MARGIN;
+    } else {
+        flankOffset = FLANK_OFFSET;
+    }
     if (walkTo(scene, bot, flankX(bot, target, stageCenter, surfaces, flankOffset), surfaces)) {
         bot.lastDir = { x: side, y: 0 };
     }
@@ -1207,7 +1329,13 @@ function planSuperPry(scene, bot, target, surfaces, grounded, distance, targetOf
     if (overTop && bot.airTime >= getCharacterStat(bot, 'downslamAirTime', 1000) && !bot.downslamming) {
         send(scene, bot, Commands.DOWNSLAM);
     } else if (Math.abs(offBy) > PRY.steerSlop) {
-        send(scene, bot, offBy < 0 ? Commands.LEFT : Commands.RIGHT);
+        let sendArg5;
+        if (offBy < 0) {
+            sendArg5 = Commands.LEFT;
+        } else {
+            sendArg5 = Commands.RIGHT;
+        }
+        send(scene, bot, sendArg5);
     } else {
         send(scene, bot, Commands.NONE);
     }
@@ -1259,7 +1387,13 @@ function steerSlide(scene, bot, target, surfaces) {
     const vx = bot.body.velocity.x;
     const moving = Math.sign(vx);
     if (Math.abs(vx) > SLIDE_BRAKE_MIN_SPEED && !slideFloorAhead(bot, surfaces, moving)) {
-        send(scene, bot, moving > 0 ? Commands.LEFT : Commands.RIGHT);
+        let sendArg6;
+        if (moving > 0) {
+            sendArg6 = Commands.LEFT;
+        } else {
+            sendArg6 = Commands.RIGHT;
+        }
+        send(scene, bot, sendArg6);
         return;
     }
     const dx = target.x - bot.x;
@@ -1269,7 +1403,13 @@ function steerSlide(scene, bot, target, surfaces) {
         return;
     }
     bot.lastDir = { x: dirX, y: 0 };
-    send(scene, bot, dirX < 0 ? Commands.LEFT : Commands.RIGHT);
+    let sendArg7;
+    if (dirX < 0) {
+        sendArg7 = Commands.LEFT;
+    } else {
+        sendArg7 = Commands.RIGHT;
+    }
+    send(scene, bot, sendArg7);
 }
 
 function ensureSawRunning(scene, bot, target) {
@@ -1307,7 +1447,12 @@ function fightWithSaw(scene, bot, target, surfaces, grounded) {
 
     if (cutFacing) {
         // Cutting: stay on them as they get pushed around.
-        const holdX = cutFacing.y === 0 ? target.x - cutFacing.x * 60 : target.x;
+        let holdX;
+        if (cutFacing.y === 0) {
+            holdX = target.x - cutFacing.x * 60;
+        } else {
+            holdX = target.x;
+        }
         if (Math.abs(holdX - bot.x) > 10) walk(scene, bot, Math.sign(holdX - bot.x), surfaces);
         else send(scene, bot, Commands.NONE);
         bot.lastDir = cutFacing;
@@ -1316,7 +1461,12 @@ function fightWithSaw(scene, bot, target, surfaces, grounded) {
         // Rampage only pays off once the saw is already on them.
         if (bot.chainsawActive && bot.chainsawContactDuration > 150 &&
             now >= bot.nextSideSpecialTime && now >= (bot.rampageCooldownUntil ?? 0)) {
-            const direction = side < 0 ? 'left' : 'right';
+            let direction;
+            if (side < 0) {
+                direction = 'left';
+            } else {
+                direction = 'right';
+            }
             handleDirSpecial(scene, bot, direction, now, target);
             handleDirSpecial(scene, bot, direction, now, target);
         }
@@ -1327,7 +1477,12 @@ function fightWithSaw(scene, bot, target, surfaces, grounded) {
         Math.abs(dx) > RAMPAGE_REACH_RANGE.min && Math.abs(dx) < RAMPAGE_REACH_RANGE.max &&
         now >= bot.nextSideSpecialTime && now >= (bot.rampageCooldownUntil ?? 0)) {
         bot.lastDir = { x: side, y: 0 };
-        const direction = side < 0 ? 'left' : 'right';
+        let direction;
+        if (side < 0) {
+            direction = 'left';
+        } else {
+            direction = 'right';
+        }
         handleDirSpecial(scene, bot, direction, now, target);
         handleDirSpecial(scene, bot, direction, now, target);
         send(scene, bot, Commands.NONE);
@@ -1369,7 +1524,13 @@ function fightWithSaw(scene, bot, target, surfaces, grounded) {
 function placeBotPlank(scene, bot, target, x, y, direction) {
     bot.lastDir = direction;
     bot.plankGhost.setPosition(x, y);
-    bot.plankGhost.setAngle(direction.y === 0 ? 90 : 0);
+    let angle;
+    if (direction.y === 0) {
+        angle = 90;
+    } else {
+        angle = 0;
+    }
+    bot.plankGhost.setAngle(angle);
     handleAttack(scene, bot, target);
 }
 
@@ -1394,7 +1555,13 @@ function tryPlaceWall(scene, bot, target, surfaces, dx, dy, grounded, targetOffS
     if (bot.name !== 'HAMMERMAN' || !grounded || now < (bot.botNextWallAt ?? 0)) return false;
     const sledge = bot.variant === 'SLEDGEHAMMER';
     const activeWalls = (bot.steelPlanks ?? []).filter(plank => plank.active).length;
-    if (activeWalls >= (sledge ? 1 : 2) || isBlockedByWall(target, bot)) return false;
+    let choiceValue;
+    if (sledge) {
+        choiceValue = 1;
+    } else {
+        choiceValue = 2;
+    }
+    if (activeWalls >= choiceValue || isBlockedByWall(target, bot)) return false;
 
     const side = Math.sign(dx) || bot.lastDir.x || 1;
     const adx = Math.abs(dx);
@@ -1410,7 +1577,13 @@ function tryPlaceWall(scene, bot, target, surfaces, dx, dy, grounded, targetOffS
 
     bot.lastDir = { x: side, y: 0 };
     handleNeutralSpecial(scene, bot, target);
-    bot.botNextWallAt = now + (sledge ? 6000 : 2500) + Math.random() * 2000;
+    let botNextWallAtPart;
+    if (sledge) {
+        botNextWallAtPart = 6000;
+    } else {
+        botNextWallAtPart = 2500;
+    }
+    bot.botNextWallAt = now + botNextWallAtPart + Math.random() * 2000;
     send(scene, bot, Commands.NONE);
     return true;
 }
@@ -1431,7 +1604,12 @@ function handleWallInWay(scene, bot, target, surfaces, grounded, now) {
     const wall = findWallInWay(scene, bot, target);
     if (!wall) return false;
     const toWall = Math.sign(wall.body.center.x - bot.x) || 1;
-    const gap = toWall > 0 ? wall.body.left - bot.body.right : bot.body.left - wall.body.right;
+    let gap;
+    if (toWall > 0) {
+        gap = wall.body.left - bot.body.right;
+    } else {
+        gap = bot.body.left - wall.body.right;
+    }
 
     const ownWall = wall.owner === bot;
     const holdBehind = ownWall && Math.abs(target.x - bot.x) < OWN_WALL_HOLD_RANGE;
@@ -1467,9 +1645,15 @@ function predictTarget(target, ms) {
     const t = ms / 1000;
     const airborne = !isGrounded(target);
     const gravity = target.scene.physics.world.gravity.y;
+    let yPart;
+    if (airborne) {
+        yPart = target.body.velocity.y * t + 0.5 * gravity * t * t;
+    } else {
+        yPart = 0;
+    }
     return {
         x: target.x + target.body.velocity.x * t,
-        y: target.y + (airborne ? target.body.velocity.y * t + 0.5 * gravity * t * t : 0)
+        y: target.y + yPart
     };
 }
 
@@ -1528,7 +1712,12 @@ function pickMinigunEscape(bot, target, surfaces) {
         if (Math.abs(surface.top - target.body.bottom) < MINI_LEVEL_GAP) continue;
         if (surface.top < bot.body.bottom - MINI_MAX_CLIMB) continue;
         const x = Math.min(Math.max(bot.x, surface.left + 40), surface.right - 40);
-        const awayBonus = Math.sign(x - target.x) === Math.sign(bot.x - target.x) ? 0 : 150;
+        let awayBonus;
+        if (Math.sign(x - target.x) === Math.sign(bot.x - target.x)) {
+            awayBonus = 0;
+        } else {
+            awayBonus = 150;
+        }
         const score = Math.abs(x - bot.x) + Math.abs(surface.top - bot.body.bottom) * 0.5 + awayBonus;
         if (!best || score < best.score) best = { x, top: surface.top, score };
     }
@@ -1552,12 +1741,23 @@ function dodgeMinigun(scene, bot, target, surfaces, grounded, difficulty, now) {
 
     const escape = pickMinigunEscape(bot, target, surfaces);
     const away = Math.sign(bot.x - target.x) || 1;
-    const dirX = escape && Math.abs(escape.x - bot.x) > CHASE_DEADZONE ? Math.sign(escape.x - bot.x) : away;
+    let dirX;
+    if (escape && Math.abs(escape.x - bot.x) > CHASE_DEADZONE) {
+        dirX = Math.sign(escape.x - bot.x);
+    } else {
+        dirX = away;
+    }
     if (grounded) {
         walk(scene, bot, dirX, surfaces);
     } else {
         bot.lastDir = { x: dirX, y: 0 };
-        send(scene, bot, dirX < 0 ? Commands.LEFT : Commands.RIGHT);
+        let sendArg8;
+        if (dirX < 0) {
+            sendArg8 = Commands.LEFT;
+        } else {
+            sendArg8 = Commands.RIGHT;
+        }
+        send(scene, bot, sendArg8);
     }
 
     const needsHeight = inLane || dodgingSpecial || (escape && escape.top < bot.body.bottom - 10);

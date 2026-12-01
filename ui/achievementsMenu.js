@@ -70,7 +70,10 @@ function progressLabel(achievement) {
 
 function achievementsIn(category) {
     const all = [...ACHIEVEMENTS, ...UPCOMING_ACHIEVEMENTS];
-    return category === 'ALL' ? all : all.filter(achievement => achievement.category === category);
+    if (category === 'ALL') {
+        return all;
+    }
+    return all.filter(achievement => achievement.category === category);
 }
 
 function categoryCountLabel(category) {
@@ -106,8 +109,16 @@ export class AchievementsScene extends Phaser.Scene {
         this.profile = data.profile ?? null;
         this.tabs = null;
         this.panel = null;
-        this.category = !this.profile && ACHIEVEMENT_CATEGORIES.includes(data.category) ? data.category : 'ALL';
-        this.panelX = this.profile ? PROFILE_PANEL_X : PANEL.x;
+        if (!this.profile && ACHIEVEMENT_CATEGORIES.includes(data.category)) {
+            this.category = data.category;
+        } else {
+            this.category = 'ALL';
+        }
+        if (this.profile) {
+            this.panelX = PROFILE_PANEL_X;
+        } else {
+            this.panelX = PANEL.x;
+        }
     }
 
     preload() {
@@ -118,7 +129,13 @@ export class AchievementsScene extends Phaser.Scene {
         this.add.rectangle(500, 300, 1000, 600, 0x000000, 0.72).setInteractive();
         makePanel(this, this.panelX, PANEL.y, PANEL.width, PANEL.height);
 
-        const title = this.add.text(this.panelX, TOP + 36, this.profile ? `${this.profile.name}'s ACHIEVEMENTS` : 'ACHIEVEMENTS', textStyle('title')).setOrigin(0.5);
+        let textArg;
+        if (this.profile) {
+            textArg = `${this.profile.name}'s ACHIEVEMENTS`;
+        } else {
+            textArg = 'ACHIEVEMENTS';
+        }
+        const title = this.add.text(this.panelX, TOP + 36, textArg, textStyle('title')).setOrigin(0.5);
         for (let size = 30; title.width > PROFILE_TITLE_WIDTH && size > 16; size -= 2) title.setFontSize(size);
         this.countText = this.add.text(this.panelX, TOP + 72, '',
             textStyle('body', { fontSize: '18px', fill: COLORS.accent })).setOrigin(0.5);
@@ -162,8 +179,20 @@ export class AchievementsScene extends Phaser.Scene {
     styleTabs() {
         this.tabs?.forEach(({ category, box, text }) => {
             const selected = category === this.category;
-            box.setStrokeStyle(4, selected ? darken(HEX.accent) : HEX.border);
-            text.setColor(selected ? COLORS.accent : COLORS.text);
+            let strokeStyle;
+            if (selected) {
+                strokeStyle = darken(HEX.accent);
+            } else {
+                strokeStyle = HEX.border;
+            }
+            box.setStrokeStyle(4, strokeStyle);
+            let colorValue;
+            if (selected) {
+                colorValue = COLORS.accent;
+            } else {
+                colorValue = COLORS.text;
+            }
+            text.setColor(colorValue);
         });
     }
 
@@ -217,19 +246,59 @@ export class AchievementsScene extends Phaser.Scene {
             height: LIST.cardHeight,
             space: { left: 12, right: 12, top: 10, bottom: 10, item: 14 }
         });
-        card.addBackground(this.add.rectangle(0, 0, LIST.cardWidth, LIST.cardHeight, HEX.accent, done ? 0.12 : 0)
-            .setStrokeStyle(done ? 3 : 2, done ? darken(HEX.accent) : HEX.border));
+        let rectangleArg;
+        if (done) {
+            rectangleArg = 0.12;
+        } else {
+            rectangleArg = 0;
+        }
+        let strokeStyleValue;
+        if (done) {
+            strokeStyleValue = 3;
+        } else {
+            strokeStyleValue = 2;
+        }
+        let strokeStyleValue2;
+        if (done) {
+            strokeStyleValue2 = darken(HEX.accent);
+        } else {
+            strokeStyleValue2 = HEX.border;
+        }
+        card.addBackground(this.add.rectangle(0, 0, LIST.cardWidth, LIST.cardHeight, HEX.accent, rectangleArg)
+            .setStrokeStyle(strokeStyleValue, strokeStyleValue2));
 
-        const icon = fitIcon(this.add.image(0, 0, achievement.icon), ICON_SIZE).setAlpha(done ? 1 : locked ? LOCKED_ALPHA : 0.45);
+        let alphaValue;
+        if (done) {
+            alphaValue = 1;
+        } else if (locked) {
+            alphaValue = LOCKED_ALPHA;
+        } else {
+            alphaValue = 0.45;
+        }
+        const icon = fitIcon(this.add.image(0, 0, achievement.icon), ICON_SIZE).setAlpha(alphaValue);
         if (locked) icon.setTint(HEX.cpu);
         card.add(icon, { proportion: 0, align: 'center' });
 
         const details = this.rexUI.add.sizer({ orientation: 'y', space: { item: 4 } });
+        let fillValue;
+        if (done) {
+            fillValue = COLORS.accent;
+        } else if (locked) {
+            fillValue = COLORS.cpu;
+        } else {
+            fillValue = COLORS.text;
+        }
         details.add(this.add.text(0, 0, achievement.name, textStyle('body', {
-            fontSize: '22px', fill: done ? COLORS.accent : locked ? COLORS.cpu : COLORS.text
+            fontSize: '22px', fill: fillValue
         })), { align: 'left' });
+        let fillValue2;
+        if (locked) {
+            fillValue2 = COLORS.cpu;
+        } else {
+            fillValue2 = COLORS.muted;
+        }
         details.add(this.add.text(0, 0, achievement.description, textStyle('body', {
-            fontSize: '14px', fill: locked ? COLORS.cpu : COLORS.muted, wordWrap: { width: DESCRIPTION_WIDTH }, lineSpacing: 2
+            fontSize: '14px', fill: fillValue2, wordWrap: { width: DESCRIPTION_WIDTH }, lineSpacing: 2
         })), { align: 'left' });
         const targets = getAchievementTargets(achievement);
         if (targets.length) details.add(this.buildTargetStrip(targets, locked), { align: 'left' });
@@ -237,12 +306,28 @@ export class AchievementsScene extends Phaser.Scene {
 
         const reward = this.rexUI.add.sizer({ orientation: 'y', width: REWARD_WIDTH, space: { item: 3 } });
         reward.add(this.add.text(0, 0, 'REWARD', textStyle('body', { fontSize: '12px', fill: COLORS.muted })), { align: 'center' });
+        let fillValue3;
+        if (locked) {
+            fillValue3 = COLORS.cpu;
+        } else if (achievement.unlocks || achievement.goldReward) {
+            fillValue3 = COLORS.accent;
+        } else {
+            fillValue3 = COLORS.text;
+        }
         reward.add(this.add.text(0, 0, achievement.reward, textStyle('body', {
-            fontSize: '15px', fill: locked ? COLORS.cpu : achievement.unlocks || achievement.goldReward ? COLORS.accent : COLORS.text,
+            fontSize: '15px', fill: fillValue3,
             align: 'center', wordWrap: { width: REWARD_WIDTH }
         })), { align: 'center' });
+        let fillValue4;
+        if (done) {
+            fillValue4 = COLORS.accent;
+        } else if (locked) {
+            fillValue4 = COLORS.cpu;
+        } else {
+            fillValue4 = COLORS.muted;
+        }
         reward.add(this.add.text(0, 0, progressLabel(achievement), textStyle('body', {
-            fontSize: '13px', fill: done ? COLORS.accent : locked ? COLORS.cpu : COLORS.muted, align: 'center'
+            fontSize: '13px', fill: fillValue4, align: 'center'
         })), { align: 'center' });
         card.add(reward, { proportion: 0, align: 'center' });
         return card;
@@ -271,8 +356,20 @@ export class AchievementsScene extends Phaser.Scene {
     showTip(icon, target, pointer) {
         if (Math.abs(pointer.y - LIST.y) > LIST.height / 2 - 6) return;
         const { box, label, container } = this.tip;
-        label.setText(target.beaten ? target.label : `${target.label} - NOT YET`)
-            .setColor(target.beaten ? COLORS.text : COLORS.muted);
+        let textValue;
+        if (target.beaten) {
+            textValue = target.label;
+        } else {
+            textValue = `${target.label} - NOT YET`;
+        }
+        let colorValue2;
+        if (target.beaten) {
+            colorValue2 = COLORS.text;
+        } else {
+            colorValue2 = COLORS.muted;
+        }
+        label.setText(textValue)
+            .setColor(colorValue2);
         box.setSize(label.width + TIP.padX * 2, TIP.height);
         const half = box.width / 2;
         const x = Phaser.Math.Clamp(icon.x, this.panelX - PANEL.width / 2 + half, this.panelX + PANEL.width / 2 - half);
@@ -292,7 +389,19 @@ export class AchievementsScene extends Phaser.Scene {
         })).setOrigin(0.5);
         this.showStatus = (text, code = '') => {
             codeText.setText(code);
-            status.setText(text).setY(code ? SAVE_BUTTON.y + 14 : SAVE_BUTTON.y).setColor(code ? COLORS.muted : COLORS.accent);
+            let yValue;
+            if (code) {
+                yValue = SAVE_BUTTON.y + 14;
+            } else {
+                yValue = SAVE_BUTTON.y;
+            }
+            let colorValue3;
+            if (code) {
+                colorValue3 = COLORS.muted;
+            } else {
+                colorValue3 = COLORS.accent;
+            }
+            status.setText(text).setY(yValue).setColor(colorValue3);
         };
         makeButton(this, this.panelX - SAVE_BUTTON.offset, SAVE_BUTTON.y, SAVE_BUTTON.width, SAVE_BUTTON.height,
             'GET TRANSFER CODE', () => this.getTransferCode(), 16);
@@ -470,24 +579,54 @@ export class AchievementToastScene extends Phaser.Scene {
         const restX = 1000 - TOAST.margin - TOAST.width / 2;
         const y = 600 - TOAST.margin - TOAST.height / 2 - slot * (TOAST.height + TOAST.gap);
         const flash = this.add.rectangle(0, 0, TOAST.width, TOAST.height, HEX.accent, 0.9).setVisible(false);
+        let textArg2;
+        if (completed) {
+            textArg2 = 'ACHIEVEMENT UNLOCKED!';
+        } else {
+            textArg2 = 'ACHIEVEMENT PROGRESS';
+        }
+        let fillValue5;
+        if (completed) {
+            fillValue5 = COLORS.accent;
+        } else {
+            fillValue5 = COLORS.muted;
+        }
+        let strokeStyleValue3;
+        if (completed) {
+            strokeStyleValue3 = darken(HEX.accent);
+        } else {
+            strokeStyleValue3 = HEX.border;
+        }
         const parts = [
             flash,
-            makePanel(this, 0, 0, TOAST.width, TOAST.height).setStrokeStyle(3, completed ? darken(HEX.accent) : HEX.border),
+            makePanel(this, 0, 0, TOAST.width, TOAST.height).setStrokeStyle(3, strokeStyleValue3),
             fitIcon(this.add.image(left + 40, 0, achievement.icon), 52),
-            this.add.text(textX, -27, completed ? 'ACHIEVEMENT UNLOCKED!' : 'ACHIEVEMENT PROGRESS', textStyle('body', {
-                fontSize: '12px', fill: completed ? COLORS.accent : COLORS.muted
+            this.add.text(textX, -27, textArg2, textStyle('body', {
+                fontSize: '12px', fill: fillValue5
             })),
             this.add.text(textX, -12, achievement.name, textStyle('body', { fontSize: '18px' }))
         ];
         let bar = null;
         if (completed) {
-            parts.push(this.add.text(textX, 12, achievement.reward === 'NONE' ? 'COMPLETE' : achievement.reward, textStyle('body', {
+            let textArg3;
+            if (achievement.reward === 'NONE') {
+                textArg3 = 'COMPLETE';
+            } else {
+                textArg3 = achievement.reward;
+            }
+            parts.push(this.add.text(textX, 12, textArg3, textStyle('body', {
                 fontSize: '12px', fill: COLORS.muted, wordWrap: { width: TOAST.width - 90 }
             })));
         } else {
             const barX = textX;
             const barY = 20;
-            const label = this.add.text(barX + TOAST.barWidth + 8, barY, achievement.masteryOf ? masteryToastLabel(achievement) : `${after} / ${achievement.goal}`, textStyle('body', {
+            let textArg4;
+            if (achievement.masteryOf) {
+                textArg4 = masteryToastLabel(achievement);
+            } else {
+                textArg4 = `${after} / ${achievement.goal}`;
+            }
+            const label = this.add.text(barX + TOAST.barWidth + 8, barY, textArg4, textStyle('body', {
                 fontSize: '12px', fill: COLORS.text
             })).setOrigin(0, 0.5);
             const track = this.add.rectangle(barX, barY, TOAST.barWidth, TOAST.barHeight, 0x333333).setOrigin(0, 0.5);

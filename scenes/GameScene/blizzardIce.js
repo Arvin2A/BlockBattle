@@ -35,7 +35,13 @@ function shatter(scene, player, copy) {
 export function encaseInIce(scene, player) {
     if (!player?.active || player.eliminated) return;
     const now = scene.time.now;
-    const until = now + (modifierOptions.NO_MERCY.enabled ? ICE.noMercyHoldMs : ICE.holdMs);
+    let untilPart;
+    if (modifierOptions.NO_MERCY.enabled) {
+        untilPart = ICE.noMercyHoldMs;
+    } else {
+        untilPart = ICE.holdMs;
+    }
+    const until = now + untilPart;
     const visual = player.squash?.visual;
     const copy = scene.add.image(player.x, player.y + (visual?.offsetY ?? 0), player.texture.key, player.frame.name)
         .setScale(player.scaleX * (visual?.scaleX ?? 1), player.scaleY * (visual?.scaleY ?? 1))

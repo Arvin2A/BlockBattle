@@ -63,13 +63,27 @@ function faceSideways(player) {
 
 function setSheathed(player, sheathed, api = null) {
     player.sheathed = sheathed;
-    player.moveSpeedScale = sheathed ? SHEATHE.speedScale : 1;
-    player.blockDrainScale = sheathed ? SHEATHE.blockDrainScale : 1;
-    player.deflectDamageScale = sheathed ? SHEATHE.deflectDamageScale : 1;
+    if (sheathed) {
+        player.moveSpeedScale = SHEATHE.speedScale;
+    } else {
+        player.moveSpeedScale = 1;
+    }
+    if (sheathed) {
+        player.blockDrainScale = SHEATHE.blockDrainScale;
+    } else {
+        player.blockDrainScale = 1;
+    }
+    if (sheathed) {
+        player.deflectDamageScale = SHEATHE.deflectDamageScale;
+    } else {
+        player.deflectDamageScale = 1;
+    }
     player.sheathedPose = SHEATHE.pose;
-    player.onBlockedHit = sheathed && api
-        ? (scene, attacker) => parryDraw(api, scene, player, attacker)
-        : null;
+    if (sheathed && api) {
+        player.onBlockedHit = (scene, attacker) => parryDraw(api, scene, player, attacker);
+    } else {
+        player.onBlockedHit = null;
+    }
 }
 
 function parryDraw(api, scene, player, attacker) {
@@ -153,9 +167,12 @@ function quickDraw(api, scene, player, victim) {
 }
 
 function unlessSheathed(handler) {
-    return (api, scene, attacker, victim, ...rest) => attacker.sheathed
-        ? quickDraw(api, scene, attacker, victim)
-        : handler(api, scene, attacker, victim, ...rest);
+    return (api, scene, attacker, victim, ...rest) => {
+        if (attacker.sheathed) {
+            return quickDraw(api, scene, attacker, victim);
+        }
+        return handler(api, scene, attacker, victim, ...rest);
+    };
 }
 
 function updateSheathe(api, scene, player) {
@@ -168,12 +185,22 @@ export function NeutralPoke() {
 }
 
 function attack(api, scene, attacker, victim) {
-    const animKey = attacker.variant === 'DAGGER' ? 'daggeratk' : 'swordatk';
+    let animKey;
+    if (attacker.variant === 'DAGGER') {
+        animKey = 'daggeratk';
+    } else {
+        animKey = 'swordatk';
+    }
     if (animKey == 'daggeratk') {
         tryDaggerAttack(api, scene, attacker, victim, animKey, animKey);
     } else {
         // Second hit of the combo swings back with swordatksecond.
-        const comboAnimKey = attacker.combo === 1 ? 'swordatksecond' : animKey;
+        let comboAnimKey;
+        if (attacker.combo === 1) {
+            comboAnimKey = 'swordatksecond';
+        } else {
+            comboAnimKey = animKey;
+        }
         api.tryAttack(scene, attacker, victim, comboAnimKey, 'swordatkthird');
     }
 }
@@ -296,8 +323,32 @@ const PLUNGE = {
 
 function quickstepDirection(scene, player) {
     const input = scene.playerInputs?.[player.slot] ?? {};
-    const x = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-    const y = (input.down ? 1 : 0) - (input.up ? 1 : 0);
+    let xPart;
+    if (input.right) {
+        xPart = 1;
+    } else {
+        xPart = 0;
+    }
+    let xPart2;
+    if (input.left) {
+        xPart2 = 1;
+    } else {
+        xPart2 = 0;
+    }
+    const x = xPart - xPart2;
+    let yPart;
+    if (input.down) {
+        yPart = 1;
+    } else {
+        yPart = 0;
+    }
+    let yPart2;
+    if (input.up) {
+        yPart2 = 1;
+    } else {
+        yPart2 = 0;
+    }
+    const y = yPart - yPart2;
     if (!x && !y) return { x: player.lastDir.x || player.sheathFacing || 1, y: 0 };
     const length = Math.hypot(x, y);
     return { x: x / length, y: y / length };
@@ -432,7 +483,12 @@ function quickstep(api, scene, player) {
             finish();
             return;
         }
-        const delta = scene.hitFreezeUntil > scene.time.now ? 0 : scene.game.loop.delta;
+        let delta;
+        if (scene.hitFreezeUntil > scene.time.now) {
+            delta = 0;
+        } else {
+            delta = scene.game.loop.delta;
+        }
         elapsed += delta;
         if (phase === 'vanished') {
             player.setVelocity(0, 0);
@@ -450,7 +506,12 @@ function plungeStop(api, scene, player, victim, dir, stop) {
     player.setVelocity(0, 0);
     api.setAttackSprite(player, 'daggeratk');
     player.atk.setAngle(0);
-    const spec = last ? PLUNGE.finalHit : PLUNGE.hit;
+    let spec;
+    if (last) {
+        spec = PLUNGE.finalHit;
+    } else {
+        spec = PLUNGE.hit;
+    }
     api.strike(scene, player, victim, {
         special: true,
         ...spec,
@@ -478,7 +539,12 @@ function tryDaggerDash(api, scene, player, victim, direction, currentTime) {
     if (currentTime < player.nextSideSpecialTime) return;
     api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
     const dirX = player.lastDir.x || player.facingX || 1;
-    const dirY = direction === 'up' ? -1 : 1;
+    let dirY;
+    if (direction === 'up') {
+        dirY = -1;
+    } else {
+        dirY = 1;
+    }
     const aim = { x: dirX * Math.cos(DAGGER_DASH.angle), y: dirY * Math.sin(DAGGER_DASH.angle) };
     player.daggerDashing = true;
     player.isUsingSideSpecial = true;
@@ -543,7 +609,12 @@ function tryPlunge(api, scene, player, direction, victim, currentTime) {
     player.lastTap[direction] = currentTime;
     if (!doubleTap || currentTime < player.nextSideSpecialTime) return;
 
-    const dir = direction === 'left' ? -1 : 1;
+    let dir;
+    if (direction === 'left') {
+        dir = -1;
+    } else {
+        dir = 1;
+    }
     const sequence = (player.plungeSequence ?? 0) + 1;
     player.plungeSequence = sequence;
     player.lastDir = { x: dir, y: 0 };
@@ -619,7 +690,19 @@ const LUNGE_COMBO = {
 
 function heldSide(scene, player, fallback) {
     const input = scene.playerInputs?.[player.slot] ?? {};
-    const x = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    let xPart3;
+    if (input.right) {
+        xPart3 = 1;
+    } else {
+        xPart3 = 0;
+    }
+    let xPart4;
+    if (input.left) {
+        xPart4 = 1;
+    } else {
+        xPart4 = 0;
+    }
+    const x = xPart3 - xPart4;
     return { x: x || Math.sign(fallback.x) || player.facingX || 1, y: 0 };
 }
 
@@ -640,7 +723,12 @@ function tryLungeCombo(api, scene, player, direction, currentTime) {
     if (currentTime < player.nextSideSpecialTime) return;
     api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
     const dirX = player.lastDir.x || player.facingX || 1;
-    const dirY = direction === 'up' ? -1 : 1;
+    let dirY;
+    if (direction === 'up') {
+        dirY = -1;
+    } else {
+        dirY = 1;
+    }
     const combo = { aim: { x: dirX * Math.cos(LUNGE_COMBO.angle), y: dirY * Math.sin(LUNGE_COMBO.angle) }, dash: 0, landed: false, moving: true };
     player.lungeCombo = combo;
     player.isUsingSideSpecial = true;
@@ -686,7 +774,12 @@ function tryLungeCombo(api, scene, player, direction, currentTime) {
         const foe = api.getEnemies(scene, player).find(enemy =>
             api.attackIsElligible(player, enemy, LUNGE_COMBO.range, { ...bypass, silent: true }));
         if (!foe) return;
-        const spec = combo.dash === 0 ? LUNGE_COMBO.first : LUNGE_COMBO.second;
+        let spec;
+        if (combo.dash === 0) {
+            spec = LUNGE_COMBO.first;
+        } else {
+            spec = LUNGE_COMBO.second;
+        }
         combo.landed = api.strike(scene, player, foe, { special: true, ...spec, range: LUNGE_COMBO.range, bypass, direction: combo.aim, singleTarget: true });
         if (combo.landed) api.clearQueuedStunTimers(scene, player, foe);
         if (combo.landed && combo.dash === 0) {
@@ -767,7 +860,12 @@ function tryLunge(api, scene, player, direction, currentTime, animKey = 'swordat
         } else {
             player.atk.setAngle(0);
         }
-        const side = direction === 'left' ? -1 : 1;
+        let side;
+        if (direction === 'left') {
+            side = -1;
+        } else {
+            side = 1;
+        }
         player.setVelocityX(side * LUNGE.speed);
         player.clipThroughPlayers = true;
 
@@ -790,7 +888,12 @@ function tryLunge(api, scene, player, direction, currentTime, animKey = 'swordat
 }
 
 export default {
-    spikeAnimation: attacker => attacker.variant === 'DAGGER' ? 'daggeratk' : 'swordatk',
+    spikeAnimation: attacker => {
+        if (attacker.variant === 'DAGGER') {
+            return 'daggeratk';
+        }
+        return 'swordatk';
+    },
     variantDemoAnimations: {
         LONGSWORD: ['swordatk', 'swordatksecond', 'swordatkthird', 'swordatktilt', 'sheathe', 'sheatheatk'],
         DAGGER: ['daggeratk', 'swordatktilt']
@@ -839,7 +942,12 @@ export default {
     variantNeutralSpecials: { LONGSWORD: sheathe, DAGGER: quickstep },
     handleDirSpecialAttack: (api, scene, attacker, victim) => {
         // Dashing through a plank damages it once per dash, near the victim or not.
-        const dashPlankDamage = attacker.variant === 'DAGGER' ? 0.15 : 0.30;
+        let dashPlankDamage;
+        if (attacker.variant === 'DAGGER') {
+            dashPlankDamage = 0.15;
+        } else {
+            dashPlankDamage = 0.30;
+        }
         if (!attacker.hasDamagedPlanksThisDash) {
             attacker.hasDamagedPlanksThisDash =
                 api.damagePlanksInAttack(attacker, dashPlankDamage * api.getAttackDamageScale(attacker));

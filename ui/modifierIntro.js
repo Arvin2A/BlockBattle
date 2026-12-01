@@ -97,7 +97,13 @@ export function playModifierIntro(scene, cards, onDone) {
         for (const entry of nullified) removeCard(scene, entry);
     });
 
-    const endsAt = Math.max(allInAt, nullified.length ? nullifyAt + NULLIFY_HOLD_MS + NULLIFY_REMOVE_MS : 0) + HOLD_MS;
+    let maxArg;
+    if (nullified.length) {
+        maxArg = nullifyAt + NULLIFY_HOLD_MS + NULLIFY_REMOVE_MS;
+    } else {
+        maxArg = 0;
+    }
+    const endsAt = Math.max(allInAt, maxArg) + HOLD_MS;
     scene.time.delayedCall(endsAt, () => {
         const remaining = entries.filter(entry => !entry.removed).flatMap(entry => entry.parts);
         scene.tweens.add({

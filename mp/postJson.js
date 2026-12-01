@@ -16,7 +16,10 @@ export async function postJson(url, body) {
             signal: controller.signal
         });
         const data = await response.json().catch(() => ({}));
-        return response.ok ? data : { error: data.error ?? 'failed' };
+        if (response.ok) {
+            return data;
+        }
+        return { error: data.error ?? 'failed' };
     } catch {
         return { error: 'offline' };
     } finally {

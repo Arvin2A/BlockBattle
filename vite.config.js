@@ -23,19 +23,27 @@ function assetVersions() {
   return versions
 }
 
-export default defineConfig(({ mode }) => ({
-  define: {
-    __ASSET_VERSIONS__: JSON.stringify(assetVersions())
-  },
-  base: mode === 'desktop' || process.env.INFINITYFREE === 'true' ? '/' : '/BlockBattle/',
-  build: {
-    outDir: process.env.BUILD_DIR || 'dist',
-    emptyOutDir: true
-  },
-  server: {
-    // Lets "npm run dev" talk to a local server started with "npm run server".
-    proxy: {
-      '/mp': { target: 'ws://localhost:8080', ws: true }
+export default defineConfig(({ mode }) => {
+    let baseValue;
+    if (mode === 'desktop' || process.env.INFINITYFREE === 'true') {
+        baseValue = '/';
+    } else {
+        baseValue = '/BlockBattle/';
     }
-  }
-}))
+    return {
+      define: {
+        __ASSET_VERSIONS__: JSON.stringify(assetVersions())
+      },
+      base: baseValue,
+      build: {
+        outDir: process.env.BUILD_DIR || 'dist',
+        emptyOutDir: true
+      },
+      server: {
+        // Lets "npm run dev" talk to a local server started with "npm run server".
+        proxy: {
+          '/mp': { target: 'ws://localhost:8080', ws: true }
+        }
+      }
+    };
+})

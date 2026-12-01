@@ -41,10 +41,28 @@ const TOURNAMENT_NAME_SUFFIX = "'s Tournament Match";
 
 const isNameBlocked = loadNameFilter();
 
-const lobbyCount = lobby => lobby.members.length + (lobby.bot ? 1 : 0);
+const lobbyCount = lobby => {
+    let choiceValue;
+    if (lobby.bot) {
+        choiceValue = 1;
+    } else {
+        choiceValue = 0;
+    }
+    return lobby.members.length + choiceValue;
+};
 const lobbyIsFull = lobby => lobbyCount(lobby) >= MATCH_MODES[lobby.mode].players;
-const isLobbyHost = (lobby, client) => lobby.tournament ? lobby.host === client : lobby.members[0] === client;
-const roomClients = lobby => lobby.tournament ? [lobby.host, ...lobby.members, ...lobby.spectators] : lobby.members;
+const isLobbyHost = (lobby, client) => {
+    if (lobby.tournament) {
+        return lobby.host === client;
+    }
+    return lobby.members[0] === client;
+};
+const roomClients = lobby => {
+    if (lobby.tournament) {
+        return [lobby.host, ...lobby.members, ...lobby.spectators];
+    }
+    return lobby.members;
+};
 const tournamentIsFull = lobby => lobby.members.length >= TOURNAMENT.players && lobby.spectators.length >= TOURNAMENT.spectators;
 const bothBanned = lobby => lobby.members.length === TOURNAMENT.players && lobby.members.every(member => lobby.bans.has(member.id));
 const isBanned = (lobby, character, variant) => [...lobby.bans.values()].some(ban => ban.character === character && ban.variant === variant);
@@ -230,7 +248,12 @@ export class Lobby {
     dropSilentClients() {
         const now = Date.now();
         for (const client of this.clients.values()) {
-            const limit = client.away ? SILENT_AWAY_LIMIT_MS : SILENT_LIMIT_MS;
+            let limit;
+            if (client.away) {
+                limit = SILENT_AWAY_LIMIT_MS;
+            } else {
+                limit = SILENT_LIMIT_MS;
+            }
             if (client.dropped || !client.ws || now - client.lastSeen < limit) continue;
             client.dropped = true;
             this.log(`Dropping ${client.name ?? client.tag} (${client.address}): silent for ${Math.round((now - client.lastSeen) / 1000)}s`);
@@ -248,7 +271,10 @@ export class Lobby {
     }
 
     accountForToken(token) {
-        return typeof token === 'string' && token.length <= 100 ? this.accountName(token) : null;
+        if (typeof token === 'string' && token.length <= 100) {
+            return this.accountName(token);
+        }
+        return null;
     }
 
     setAccount(client, token) {
@@ -441,11 +467,17 @@ export class Lobby {
             return false;
         }
         client.name = name;
+        let mapValue;
+        if (MAP_CHOICES.includes(message.map)) {
+            mapValue = message.map;
+        } else {
+            mapValue = 'RANDOM';
+        }
         client.choice = {
             character,
             variant,
             skin: cleanSkin(message.skin),
-            map: MAP_CHOICES.includes(message.map) ? message.map : 'RANDOM'
+            map: mapValue
         };
         return true;
     }
@@ -530,7 +562,13 @@ export class Lobby {
         client.ready = false;
         client.state = 'lobby';
         client.lobby = lobby;
-        this.log(`${client.name} opened ${lobby.private ? 'private ' : ''}lobby "${name}" (${lobby.mode} on ${lobby.map})`);
+        let textValue;
+        if (lobby.private) {
+            textValue = 'private ';
+        } else {
+            textValue = '';
+        }
+        this.log(`${client.name} opened ${textValue}lobby "${name}" (${lobby.mode} on ${lobby.map})`);
         if (!lobby.private) {
             this.discord.lobbyOpened(
                 lobby,
@@ -560,7 +598,12 @@ export class Lobby {
         if (message.code === undefined) return this.lobbies.get(message.room);
         if (this.tooManyBadCodes(client)) return null;
         const code = cleanInviteCode(message.code);
-        const lobby = code ? [...this.lobbies.values()].find(each => each.inviteCode === code) : null;
+        let lobby;
+        if (code) {
+            lobby = [...this.lobbies.values()].find(each => each.inviteCode === code);
+        } else {
+            lobby = null;
+        }
         if (!lobby) client.badInviteCodes.push(Date.now());
         return lobby;
     }
@@ -574,9 +617,15 @@ export class Lobby {
             return;
         }
         if (!lobby || lobbyCount(lobby) >= MATCH_MODES[lobby.mode].players) {
+            let msgValue;
+            if (byCode) {
+                msgValue = 'That invite has expired, or the lobby is full.';
+            } else {
+                msgValue = 'That lobby is full or no longer open.';
+            }
             sendJson(client.ws, {
                 t: 'joinFailed',
-                msg: byCode ? 'That invite has expired, or the lobby is full.' : 'That lobby is full or no longer open.'
+                msg: msgValue
             });
             return;
         }
@@ -699,19 +748,35 @@ export class Lobby {
 
     describeLobby(lobby, viewer) {
         if (lobby.tournament) return this.describeTournament(lobby, viewer);
+        let buildRosterArg;
+        if (lobby.bot) {
+            buildRosterArg = [{ name: lobby.bot.name, character: lobby.bot.character, variant: lobby.bot.variant, bot: true, ready: true }];
+        } else {
+            buildRosterArg = [];
+        }
         const roster = buildRoster(lobby.mode, [
-            ...lobby.members.map(member => ({
-                name: member.name,
-                character: member.choice.character,
-                variant: member.choice.variant,
-                skin: member.choice.skin ?? null,
-                tag: member.tag,
-                account: member.account ?? null,
-                you: member === viewer,
-                ready: Boolean(member.ready),
-                status: member.detached ? 'reconnecting' : member.away ? 'afk' : 'active'
-            })),
-            ...(lobby.bot ? [{ name: lobby.bot.name, character: lobby.bot.character, variant: lobby.bot.variant, bot: true, ready: true }] : [])
+            ...lobby.members.map(member => {
+                let statusValue;
+                if (member.detached) {
+                    statusValue = 'reconnecting';
+                } else if (member.away) {
+                    statusValue = 'afk';
+                } else {
+                    statusValue = 'active';
+                }
+                return {
+                    name: member.name,
+                    character: member.choice.character,
+                    variant: member.choice.variant,
+                    skin: member.choice.skin ?? null,
+                    tag: member.tag,
+                    account: member.account ?? null,
+                    you: member === viewer,
+                    ready: Boolean(member.ready),
+                    status: statusValue
+                };
+            }),
+            ...buildRosterArg
         ]);
         return {
             id: lobby.id,
@@ -801,7 +866,13 @@ export class Lobby {
         const lobby = client.lobby;
         if (!lobby || !isLobbyHost(lobby, client) || !lobby.private) return;
         const fail = msg => sendJson(client.ws, { t: 'inviteFailed', tag: String(message.tag ?? ''), msg });
-        if (lobby.tournament ? tournamentIsFull(lobby) : lobbyCount(lobby) >= MATCH_MODES[lobby.mode].players) {
+        let choiceValue2;
+        if (lobby.tournament) {
+            choiceValue2 = tournamentIsFull(lobby);
+        } else {
+            choiceValue2 = lobbyCount(lobby) >= MATCH_MODES[lobby.mode].players;
+        }
+        if (choiceValue2) {
             fail('Your lobby is already full.');
             return;
         }
@@ -849,9 +920,15 @@ export class Lobby {
     // ---- matches ----
 
     createMatch({ mode, clients, bot = null, map, modifiers, quick, room = null }) {
+        let buildRosterArg2;
+        if (bot) {
+            buildRosterArg2 = [bot];
+        } else {
+            buildRosterArg2 = [];
+        }
         const roster = buildRoster(mode, [
             ...clients.map(client => ({ name: client.name, ...client.choice })),
-            ...(bot ? [bot] : [])
+            ...buildRosterArg2
         ]);
         const match = {
             id: randomId(),
@@ -1028,12 +1105,18 @@ export class Lobby {
         const held = Number(message.h);
         const pressed = Number(message.p);
         if (!Number.isInteger(held) || !Number.isInteger(pressed)) return;
+        let qValue;
+        if (Number.isSafeInteger(message.q)) {
+            qValue = message.q;
+        } else {
+            qValue = undefined;
+        }
         sendJson(match.authority, {
             t: 'in',
             s: client.slot,
             h: held & ALL_BUTTONS_MASK,
             p: pressed & ALL_BUTTONS_MASK,
-            q: Number.isSafeInteger(message.q) ? message.q : undefined
+            q: qValue
         });
     }
 
@@ -1079,7 +1162,13 @@ export class Lobby {
         if (teams.size <= 1) {
             const winners = staying.map(entry => entry.slot);
             if (match.state !== 'running' || !match.authority) {
-                this.endMatch(match, winners.length ? winners : null, reason);
+                let endMatchArg;
+                if (winners.length) {
+                    endMatchArg = winners;
+                } else {
+                    endMatchArg = null;
+                }
+                this.endMatch(match, endMatchArg, reason);
                 return;
             }
             if (reason === END_REASONS.FORFEIT && client.match === match) {
@@ -1088,12 +1177,26 @@ export class Lobby {
             clearTimeout(match.pendingEnd?.timer);
             match.pendingEnd = {
                 reason,
-                timer: setTimeout(() => this.endMatch(match, winners.length ? winners : null, reason), RESULT_WAIT_MS)
+                timer: setTimeout(() => {
+                    let endMatchArg2;
+                    if (winners.length) {
+                        endMatchArg2 = winners;
+                    } else {
+                        endMatchArg2 = null;
+                    }
+                    return this.endMatch(match, endMatchArg2, reason);
+                }, RESULT_WAIT_MS)
             };
         }
         sendJson(match.authority, { t: 'playerLeft', s: leavingSlot });
         if (client.match === match) this.returnFromMatch(client);
-        this.log(`Match ${match.id}: ${client.name} (${leavingSlot}) left${match.pendingEnd ? ', waiting for the final results' : ', the match goes on'}`);
+        let textValue2;
+        if (match.pendingEnd) {
+            textValue2 = ', waiting for the final results';
+        } else {
+            textValue2 = ', the match goes on';
+        }
+        this.log(`Match ${match.id}: ${client.name} (${leavingSlot}) left${textValue2}`);
         this.tryStart(match);
     }
 
@@ -1103,7 +1206,13 @@ export class Lobby {
         clearTimeout(match.bootTimer);
         clearTimeout(match.pendingEnd?.timer);
         const winnerNames = (winners ?? []).map(slot => match.roster.find(entry => entry.slot === slot)?.name).join(' + ');
-        this.log(`Match ${match.id} ended: ${reason}${winnerNames ? `, ${winnerNames} won` : ''}`);
+        let textValue3;
+        if (winnerNames) {
+            textValue3 = `, ${winnerNames} won`;
+        } else {
+            textValue3 = '';
+        }
+        this.log(`Match ${match.id} ended: ${reason}${textValue3}`);
 
         const stats = cleanMatchStats(rawStats, match.roster.map(entry => entry.slot));
         const room = match.room;
@@ -1115,17 +1224,48 @@ export class Lobby {
             }
             record = Object.fromEntries(Object.entries(match.players).map(([slot, client]) => [slot, room.record.get(client.id) ?? 0]));
         }
-        const summary = { winners, reason, ...(stats ? { stats } : {}), ...(record ? { record } : {}) };
+        let summaryPart;
+        if (stats) {
+            summaryPart = { stats };
+        } else {
+            summaryPart = {};
+        }
+        let summaryPart2;
+        if (record) {
+            summaryPart2 = { record };
+        } else {
+            summaryPart2 = {};
+        }
+        const summary = { winners, reason, ...summaryPart, ...summaryPart2 };
         for (const client of Object.values(match.players)) {
             if (client.match !== match) continue;
-            const result = results && typeof results === 'object' && !match.tournament ? cleanMatchResult(results[client.slot]) : null;
-            this.sendToPlayer(client, { t: 'matchEnd', ...summary, ...(result ? { result } : {}) });
-            client.watching = reason === END_REASONS.KO ? match : null;
+            let result;
+            if (results && typeof results === 'object' && !match.tournament) {
+                result = cleanMatchResult(results[client.slot]);
+            } else {
+                result = null;
+            }
+            let sendToPlayerArg;
+            if (result) {
+                sendToPlayerArg = { result };
+            } else {
+                sendToPlayerArg = {};
+            }
+            this.sendToPlayer(client, { t: 'matchEnd', ...summary, ...sendToPlayerArg });
+            if (reason === END_REASONS.KO) {
+                client.watching = match;
+            } else {
+                client.watching = null;
+            }
             this.returnFromMatch(client);
         }
         for (const viewer of this.matchViewers(match)) {
             this.sendToPlayer(viewer, { t: 'matchEnd', ...summary, spectator: true });
-            viewer.watching = reason === END_REASONS.KO ? match : null;
+            if (reason === END_REASONS.KO) {
+                viewer.watching = match;
+            } else {
+                viewer.watching = null;
+            }
             viewer.spectating = null;
         }
         if (room && room.match === match) {
@@ -1136,7 +1276,12 @@ export class Lobby {
         this.broadcastStatus();
 
         // Keep the arena up a moment after a KO so the final frames reach players.
-        const linger = reason === END_REASONS.KO ? END_LINGER_MS : 0;
+        let linger;
+        if (reason === END_REASONS.KO) {
+            linger = END_LINGER_MS;
+        } else {
+            linger = 0;
+        }
         setTimeout(() => {
             this.matches.delete(match.id);
             match.authority?.close();
@@ -1149,13 +1294,23 @@ export class Lobby {
         client.match = null;
         client.slot = null;
         client.ready = false;
-        client.state = client.lobby ? 'lobby' : 'idle';
+        if (client.lobby) {
+            client.state = 'lobby';
+        } else {
+            client.state = 'idle';
+        }
         this.sendRooms(client);
     }
 
     slotsUsed() {
         let used = 0;
-        for (const match of this.matches.values()) used += match.tournament ? TOURNAMENT.matchCost : 1;
+        for (const match of this.matches.values()) {
+            if (match.tournament) {
+                used += TOURNAMENT.matchCost;
+            } else {
+                used += 1;
+            }
+        }
         return used;
     }
 
@@ -1273,7 +1428,13 @@ export class Lobby {
         } else {
             lobby.spectators.push(client);
         }
-        this.log(`${client.name} joined tournament room "${lobby.name}" as a ${asPlayer ? 'player' : 'spectator'}`);
+        let textValue4;
+        if (asPlayer) {
+            textValue4 = 'player';
+        } else {
+            textValue4 = 'spectator';
+        }
+        this.log(`${client.name} joined tournament room "${lobby.name}" as a ${textValue4}`);
         this.lobbyChanged(lobby);
         if (!asPlayer && lobby.match && lobby.match.state !== 'ended') this.startSpectating(client, lobby.match);
     }
@@ -1327,7 +1488,10 @@ export class Lobby {
         if (!lobby?.tournament || lobby.host !== client || lobby.match) return null;
         const tag = String(message.tag ?? '');
         const target = [...lobby.members, ...lobby.spectators].find(each => each.tag === tag);
-        return target ? { lobby, target } : null;
+        if (target) {
+            return { lobby, target };
+        }
+        return null;
     }
 
     kickFromRoom(client, message) {
@@ -1363,7 +1527,11 @@ export class Lobby {
         const found = this.tournamentTarget(client, message);
         if (!found || !found.lobby.members.includes(found.target)) return;
         const { lobby, target } = found;
-        lobby.mapPicker = lobby.mapPicker === target ? null : target;
+        if (lobby.mapPicker === target) {
+            lobby.mapPicker = null;
+        } else {
+            lobby.mapPicker = target;
+        }
         this.lobbyChanged(lobby);
     }
 
@@ -1462,7 +1630,12 @@ export class Lobby {
     }
 
     watchRoomMatch(client) {
-        const match = client.lobby?.tournament ? client.lobby.match : null;
+        let match;
+        if (client.lobby?.tournament) {
+            match = client.lobby.match;
+        } else {
+            match = null;
+        }
         if (!match || client.match || client.spectating === match) return;
         this.startSpectating(client, match);
     }
@@ -1476,28 +1649,63 @@ export class Lobby {
     }
 
     matchViewers(match) {
-        return [...new Set([...match.viewers, ...(match.room ? [match.room.host, ...match.room.spectators] : [])])]
+        let SetArg;
+        if (match.room) {
+            SetArg = [match.room.host, ...match.room.spectators];
+        } else {
+            SetArg = [];
+        }
+        return [...new Set([...match.viewers, ...SetArg])]
             .filter(viewer => viewer.spectating === match);
     }
 
     describeTournament(lobby, viewer) {
         const revealBans = bothBanned(lobby) || viewer === lobby.host;
-        const status = client => client.detached ? 'reconnecting' : client.away ? 'afk' : 'active';
-        const roster = buildRoster('1v1', lobby.members.map(member => ({
-            name: member.name,
-            character: member.choice.character,
-            variant: member.choice.variant,
-            tag: member.tag,
-            account: member.account ?? null,
-            you: member === viewer,
-            ready: Boolean(member.ready),
-            status: status(member),
-            mapPicker: lobby.mapPicker === member,
-            wins: lobby.record.get(member.id) ?? 0,
-            banned: lobby.bans.has(member.id),
-            ban: revealBans || member === viewer ? lobby.bans.get(member.id) ?? null : null
-        })));
-        const role = viewer === lobby.host ? 'host' : lobby.members.includes(viewer) ? 'player' : 'spectator';
+        const status = client => {
+            if (client.detached) {
+                return 'reconnecting';
+            }
+            if (client.away) {
+                return 'afk';
+            }
+            return 'active';
+        };
+        const roster = buildRoster('1v1', lobby.members.map(member => {
+            let banValue;
+            if (revealBans || member === viewer) {
+                banValue = lobby.bans.get(member.id) ?? null;
+            } else {
+                banValue = null;
+            }
+            return {
+                name: member.name,
+                character: member.choice.character,
+                variant: member.choice.variant,
+                tag: member.tag,
+                account: member.account ?? null,
+                you: member === viewer,
+                ready: Boolean(member.ready),
+                status: status(member),
+                mapPicker: lobby.mapPicker === member,
+                wins: lobby.record.get(member.id) ?? 0,
+                banned: lobby.bans.has(member.id),
+                ban: banValue
+            };
+        }));
+        let role;
+        if (viewer === lobby.host) {
+            role = 'host';
+        } else if (lobby.members.includes(viewer)) {
+            role = 'player';
+        } else {
+            role = 'spectator';
+        }
+        let bansValue;
+        if (revealBans) {
+            bansValue = [...lobby.bans.values()];
+        } else {
+            bansValue = [];
+        }
         return {
             id: lobby.id,
             name: lobby.name,
@@ -1518,7 +1726,7 @@ export class Lobby {
             spectators: lobby.spectators.map(spectator => ({ name: spectator.name, tag: spectator.tag, account: spectator.account ?? null, you: spectator === viewer, status: status(spectator) })),
             maxSpectators: TOURNAMENT.spectators,
             bansDone: bothBanned(lobby),
-            bans: revealBans ? [...lobby.bans.values()] : [],
+            bans: bansValue,
             inMatch: Boolean(lobby.match),
             watching: Boolean(lobby.match && viewer.spectating === lobby.match)
         };

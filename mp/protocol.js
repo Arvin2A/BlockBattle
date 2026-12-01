@@ -22,7 +22,10 @@ export const MAP_CHOICES = [...Object.keys(MAPS), 'RANDOM'];
 export const SKINS = ['gold'];
 
 export function cleanSkin(skin) {
-    return SKINS.includes(skin) ? skin : null;
+    if (SKINS.includes(skin)) {
+        return skin;
+    }
+    return null;
 }
 
 export const MAX_NAME_LENGTH = 16;
@@ -31,7 +34,10 @@ export const MAX_LOBBY_NAME_LENGTH = 24;
 export const DEVICE_ID_STORAGE_KEY = 'blockBattleDeviceId';
 
 export function cleanDeviceId(id) {
-    return typeof id === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(id) ? id : null;
+    if (typeof id === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(id)) {
+        return id;
+    }
+    return null;
 }
 
 // Names are plain English letters, digits, spaces and _-.!?' only, so lookalike
@@ -61,7 +67,10 @@ export const ACCOUNT = { nameMin: 3, nameMax: 16, passwordMin: 6, passwordMax: 6
 
 export function cleanAccountName(name) {
     const text = String(name ?? '').trim();
-    return new RegExp(`^[A-Za-z0-9_]{${ACCOUNT.nameMin},${ACCOUNT.nameMax}}$`).test(text) ? text : null;
+    if (new RegExp(`^[A-Za-z0-9_]{${ACCOUNT.nameMin},${ACCOUNT.nameMax}}$`).test(text)) {
+        return text;
+    }
+    return null;
 }
 
 export function isAccountPasswordValid(password) {
@@ -70,7 +79,10 @@ export function isAccountPasswordValid(password) {
 
 export function cleanTransferCode(code) {
     const letters = String(code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    return /^[A-Z0-9]{6}$/.test(letters) ? `${letters.slice(0, 3)}-${letters.slice(3)}` : null;
+    if (/^[A-Z0-9]{6}$/.test(letters)) {
+        return `${letters.slice(0, 3)}-${letters.slice(3)}`;
+    }
+    return null;
 }
 
 export const INVITE_CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -78,7 +90,10 @@ export const INVITE_CODE_LENGTH = 6;
 
 export function cleanInviteCode(code) {
     const letters = String(code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    return letters.length === INVITE_CODE_LENGTH && [...letters].every(letter => INVITE_CODE_LETTERS.includes(letter)) ? letters : null;
+    if (letters.length === INVITE_CODE_LENGTH && [...letters].every(letter => INVITE_CODE_LETTERS.includes(letter))) {
+        return letters;
+    }
+    return null;
 }
 
 const RESULT_COUNTS = ['timesKOd', 'grassCut', 'counters', 'blocks'];
@@ -90,11 +105,19 @@ export function cleanMatchResult(raw) {
     const result = { character: raw.character.slice(0, 32), variant: raw.variant.slice(0, 32) };
     for (const key of RESULT_COUNTS) {
         const value = Number(raw[key]);
-        result[key] = Number.isFinite(value) ? Math.max(0, Math.min(10000, Math.floor(value))) : 0;
+        if (Number.isFinite(value)) {
+            result[key] = Math.max(0, Math.min(10000, Math.floor(value)));
+        } else {
+            result[key] = 0;
+        }
     }
     for (const key of RESULT_FLAGS) result[key] = raw[key] === true;
     const kb = Number(raw.finalKB);
-    result.finalKB = Number.isFinite(kb) ? kb : 99;
+    if (Number.isFinite(kb)) {
+        result.finalKB = kb;
+    } else {
+        result.finalKB = 99;
+    }
     return result;
 }
 
@@ -108,14 +131,28 @@ export function cleanMatchStats(raw, slots) {
         if (!entry || typeof entry !== 'object') continue;
         stats[slot] = Object.fromEntries(Object.entries(STAT_LIMITS).map(([key, limit]) => {
             const value = Number(entry[key]);
-            return [key, Number.isFinite(value) ? Math.max(0, Math.min(limit, value)) : 0];
+            let choice;
+            if (Number.isFinite(value)) {
+                choice = Math.max(0, Math.min(limit, value));
+            } else {
+                choice = 0;
+            }
+            return [key, choice];
         }));
     }
-    return Object.keys(stats).length ? stats : null;
+    if (Object.keys(stats).length) {
+        return stats;
+    }
+    return null;
 }
 
 // ws://host/mp on the same server that served the page.
 export function getServerSocketUrl(location = globalThis.location) {
-    const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    let protocol;
+    if (location.protocol === 'https:') {
+        protocol = 'wss:';
+    } else {
+        protocol = 'ws:';
+    }
     return `${protocol}//${location.host}${MP_PATH}`;
 }

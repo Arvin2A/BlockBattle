@@ -86,9 +86,27 @@ function isGrounded(player) {
 }
 
 function airDodgeDirection(player, input) {
-    const held = (input?.right ? 1 : 0) - (input?.left ? 1 : 0);
+    let heldPart;
+    if (input?.right) {
+        heldPart = 1;
+    } else {
+        heldPart = 0;
+    }
+    let heldPart2;
+    if (input?.left) {
+        heldPart2 = 1;
+    } else {
+        heldPart2 = 0;
+    }
+    const held = heldPart - heldPart2;
     const vx = player.body.velocity.x;
-    const x = held || (Math.abs(vx) > 10 ? Math.sign(vx) : 0);
+    let xPart;
+    if (Math.abs(vx) > 10) {
+        xPart = Math.sign(vx);
+    } else {
+        xPart = 0;
+    }
+    const x = held || xPart;
     return { x, y: -1 };
 }
 
@@ -165,7 +183,12 @@ function holdShieldBreak(scene, player, dtMs) {
         if (player.breakStunLeft > 0) player.hitstunUntil = now + BREAK_HOLD.stepMs;
         if (isGrounded(player)) player.setVelocityX(player.body.velocity.x * BREAK_HOLD.groundFriction);
     }
-    const resumesAt = hitStunned ? player.hitstunUntil : now;
+    let resumesAt;
+    if (hitStunned) {
+        resumesAt = player.hitstunUntil;
+    } else {
+        resumesAt = now;
+    }
     player.shieldBrokenUntil = resumesAt + player.breakStunLeft;
     player.shieldRegrowAt = player.shieldBrokenUntil;
 }
@@ -230,9 +253,15 @@ function drawShield(scene, player) {
     const scale = BLOCK.minScale + (1 - BLOCK.minScale) * Math.max(0, player.shield);
     const size = (player.width + BLOCK.pad) * scale;
     const hit = scene.time.now < (player.shieldHitUntil ?? 0);
+    let fillStyle;
+    if (hit) {
+        fillStyle = BLOCK.hitFillAlpha;
+    } else {
+        fillStyle = BLOCK.fillAlpha;
+    }
     fx.setPosition(player.x, player.y)
         .setSize(size, size)
-        .setFillStyle(colors.fill, hit ? BLOCK.hitFillAlpha : BLOCK.fillAlpha)
+        .setFillStyle(colors.fill, fillStyle)
         .setVisible(true);
 }
 
@@ -294,14 +323,25 @@ export function blocksHit(scene, target, attacker, damage = 0, { minCost = BLOCK
     if (!target?.blocking) return false;
     const now = scene.time.now;
     const baseCost = shieldCost ?? Phaser.Math.Clamp(damage * BLOCK.hitCostScale, minCost, BLOCK.maxHitCost);
-    const cost = special && baseCost < 1 ? baseCost * BLOCK.specialCostScale : baseCost;
+    let cost;
+    if (special && baseCost < 1) {
+        cost = baseCost * BLOCK.specialCostScale;
+    } else {
+        cost = baseCost;
+    }
     target.shield -= cost * blockStyle(target, 'costScale');
     target.shieldHitUntil = now + 80;
     if (target.stats) target.stats.blocks += 1;
     const stunMs = blockStunMs(target, now);
     const realCounter = !ranged && blockStyle(target, 'counter');
     const counters = realCounter || (!ranged && rebound);
-    target.freezeUntil = Math.max(target.freezeUntil ?? 0, now + (counters ? BLOCK.counterSelfFreezeMs : stunMs));
+    let maxArg;
+    if (counters) {
+        maxArg = BLOCK.counterSelfFreezeMs;
+    } else {
+        maxArg = stunMs;
+    }
+    target.freezeUntil = Math.max(target.freezeUntil ?? 0, now + maxArg);
     const away = Math.sign(target.x - attacker.x) || (attacker.lastDir?.x ?? 1);
     target.setVelocityX(away * BLOCK.pushback);
     if (now - (target.lastBlockSoundAt ?? -Infinity) >= BLOCK.soundGapMs) {

@@ -73,9 +73,21 @@ const mapLabel = map => MAPS[map]?.name ?? map;
 const isNameBlocked = createNameFilter(inappropriateWords);
 const randomPlayerName = () => `Player${Math.floor(Math.random() * 900 + 100)}`;
 const sameName = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
-const personName = person => !person.account ? person.name
-    : sameName(person.name, person.account) ? person.account : `${person.name} (${person.account})`;
-const personTag = person => person.account || !person.tag ? '' : `#${person.tag}`;
+const personName = person => {
+    if (!person.account) {
+        return person.name;
+    }
+    if (sameName(person.name, person.account)) {
+        return person.account;
+    }
+    return `${person.name} (${person.account})`;
+};
+const personTag = person => {
+    if (person.account || !person.tag) {
+        return '';
+    }
+    return `#${person.tag}`;
+};
 const personLabel = person => [personName(person), personTag(person)].filter(Boolean).join(' ');
 
 function loadSettings() {
@@ -104,7 +116,11 @@ function openNameBox(current, onDone, getError = () => null, { title = 'CHANGE Y
     label.textContent = title;
     label.style.cssText = 'font-size:22px;text-align:center;';
     const input = document.createElement('input');
-    input.type = secret ? 'password' : 'text';
+    if (secret) {
+        input.type = 'password';
+    } else {
+        input.type = 'text';
+    }
     input.value = current;
     input.maxLength = maxLength;
     input.autocomplete = 'off';
@@ -327,9 +343,21 @@ export class OnlineLobbyScene extends Phaser.Scene {
         }
         if (isNameBlocked(this.selection.name)) this.selection.name = randomPlayerName();
         const savedLobby = saved.lobby ?? {};
+        let nameValue;
+        if (savedLobby.name) {
+            nameValue = cleanName(savedLobby.name, MAX_LOBBY_NAME_LENGTH);
+        } else {
+            nameValue = null;
+        }
+        let modeValue;
+        if (MODE_TOGGLE_ORDER.includes(savedLobby.mode)) {
+            modeValue = savedLobby.mode;
+        } else {
+            modeValue = '1v1';
+        }
         this.lobbySettings = {
-            name: savedLobby.name ? cleanName(savedLobby.name, MAX_LOBBY_NAME_LENGTH) : null,
-            mode: MODE_TOGGLE_ORDER.includes(savedLobby.mode) ? savedLobby.mode : '1v1',
+            name: nameValue,
+            mode: modeValue,
             mapIndex: Math.max(0, MAP_CHOICES.indexOf(savedLobby.map)),
             modifiers: defaultModifierSettings(savedLobby.modifiers),
             private: Boolean(savedLobby.private)
@@ -487,7 +515,15 @@ export class OnlineLobbyScene extends Phaser.Scene {
             card.addBackground(this.add.rectangle(0, 0, MODIFIER_LIST.cardWidth, 10, tier.hex, 0.15).setStrokeStyle(2, darken(tier.hex)));
             let setting = '';
             if (modifier.clicker && entry.value !== undefined) setting = `   ${formatModifierValue({ ...modifier, value: entry.value })}`;
-            if (modifier.collisionToggle) setting = `   ${entry.collisions ? 'COLLIDE ON' : 'COLLIDE OFF'}`;
+            if (modifier.collisionToggle) {
+                let textValue;
+                if (entry.collisions) {
+                    textValue = 'COLLIDE ON';
+                } else {
+                    textValue = 'COLLIDE OFF';
+                }
+                setting = `   ${textValue}`;
+            }
             card.add(text(this, 0, 0, `${modifier.name}${setting}`, { fontFamily: 'VCROSD', fontSize: '20px', fill: tier.css }), { align: 'left' });
             card.add(text(this, 0, 0, modifier.description ?? '', {
                 fontFamily: 'VCROSD',
@@ -686,7 +722,13 @@ export class OnlineLobbyScene extends Phaser.Scene {
                 onClick();
             });
         }
-        const title = text(this, ROW_LEFT + 15, y - (height > 44 ? 10 : 0), label, { fontFamily: 'VCROSD', fontSize: '20px' }).setOrigin(0, 0.5);
+        let textArg;
+        if (height > 44) {
+            textArg = 10;
+        } else {
+            textArg = 0;
+        }
+        const title = text(this, ROW_LEFT + 15, y - textArg, label, { fontFamily: 'VCROSD', fontSize: '20px' }).setOrigin(0, 0.5);
         this.addToScreen(screen, box, title);
         return box;
     }
@@ -965,8 +1007,25 @@ export class OnlineLobbyScene extends Phaser.Scene {
             showButton(row.kick, controls);
             showButton(row.play, controls && lobby.members.length < 2);
             if (!viewer) return;
-            const status = viewer.status !== 'active' ? `   ${MEMBER_STATUS[viewer.status]?.label ?? ''}` : '';
-            row.name.setText(`${personName(viewer)}${viewer.you ? ' (YOU)' : ''}`).setColor(viewer.you ? COLORS.accent : COLORS.text);
+            let status;
+            if (viewer.status !== 'active') {
+                status = `   ${MEMBER_STATUS[viewer.status]?.label ?? ''}`;
+            } else {
+                status = '';
+            }
+            let textValue2;
+            if (viewer.you) {
+                textValue2 = ' (YOU)';
+            } else {
+                textValue2 = '';
+            }
+            let colorValue;
+            if (viewer.you) {
+                colorValue = COLORS.accent;
+            } else {
+                colorValue = COLORS.text;
+            }
+            row.name.setText(`${personName(viewer)}${textValue2}`).setColor(colorValue);
             this.linkProfile(row, viewer);
             row.tag.setText(`${personTag(viewer)}${status}`.trim().toUpperCase());
         });
@@ -975,7 +1034,12 @@ export class OnlineLobbyScene extends Phaser.Scene {
 
     roomPhase(lobby) {
         const [first, second] = lobby.members;
-        const versus = first && second ? `${first.name} VS ${second.name}` : '';
+        let versus;
+        if (first && second) {
+            versus = `${first.name} VS ${second.name}`;
+        } else {
+            versus = '';
+        }
         if (lobby.inMatch) return `MATCH IN PROGRESS: ${versus}`.toUpperCase();
         if (lobby.members.length < 2) return `WAITING FOR PLAYERS (${lobby.members.length}/2)`;
         if (!lobby.bansDone) {
@@ -1000,7 +1064,10 @@ export class OnlineLobbyScene extends Phaser.Scene {
     }
 
     get stageIndex() {
-        return this.stageFor === 'room' ? this.roomStageIndex : this.lobbySettings.mapIndex;
+        if (this.stageFor === 'room') {
+            return this.roomStageIndex;
+        }
+        return this.lobbySettings.mapIndex;
     }
 
     closeStage() {
@@ -1011,7 +1078,13 @@ export class OnlineLobbyScene extends Phaser.Scene {
         this.stageFor = null;
         const map = MAP_CHOICES[this.roomStageIndex];
         if (this.canPickRoomStage() && map !== this.lobby.map) net.send({ t: 'pickMap', map });
-        this.showScreen(this.lobby?.tournament ? 'tournament' : 'home');
+        let showScreenArg;
+        if (this.lobby?.tournament) {
+            showScreenArg = 'tournament';
+        } else {
+            showScreenArg = 'home';
+        }
+        this.showScreen(showScreenArg);
     }
 
     takeRoomSelection() {
@@ -1064,18 +1137,38 @@ export class OnlineLobbyScene extends Phaser.Scene {
         if (!this.selection || !this.variantText?.active) return;
         const { character, variant } = this.getChoice();
         const banned = this.isBannedChoice(character.key, variant.name);
-        this.variantText.setText(banned ? `${variant.name} - BANNED` : variant.name)
-            .setColor(banned ? COLORS.error : variant.color ?? '#ffffff');
+        let textValue3;
+        if (banned) {
+            textValue3 = `${variant.name} - BANNED`;
+        } else {
+            textValue3 = variant.name;
+        }
+        let colorValue2;
+        if (banned) {
+            colorValue2 = COLORS.error;
+        } else {
+            colorValue2 = variant.color ?? '#ffffff';
+        }
+        this.variantText.setText(textValue3)
+            .setColor(colorValue2);
     }
 
     sendBan() {
         const lobby = this.lobby;
         if (lobby?.role !== 'player' || lobby.bansDone || lobby.inMatch || this.modalOpen) return;
         const current = lobby.members.find(member => member.you)?.ban;
-        const characterIndex = current ? CHARACTER_ROSTER.findIndex(each => each.key === current.character) : -1;
-        const banChoice = characterIndex >= 0
-            ? { characterIndex, variantIndex: Math.max(0, CHARACTER_ROSTER[characterIndex].variants.findIndex(each => each.name === current.variant)) }
-            : { characterIndex: this.selection.characterIndex, variantIndex: this.selection.variantIndex };
+        let characterIndex;
+        if (current) {
+            characterIndex = CHARACTER_ROSTER.findIndex(each => each.key === current.character);
+        } else {
+            characterIndex = -1;
+        }
+        let banChoice;
+        if (characterIndex >= 0) {
+            banChoice = { characterIndex, variantIndex: Math.max(0, CHARACTER_ROSTER[characterIndex].variants.findIndex(each => each.name === current.variant)) };
+        } else {
+            banChoice = { characterIndex: this.selection.characterIndex, variantIndex: this.selection.variantIndex };
+        }
         const picker = () => this.fighterPicker;
         const moveBan = (characterStep, variantStep) => {
             const count = CHARACTER_ROSTER.length;
@@ -1145,8 +1238,21 @@ export class OnlineLobbyScene extends Phaser.Scene {
         const isHost = lobby.role === 'host';
         const isPlayer = lobby.role === 'player';
         const between = !lobby.inMatch;
-        this.roomTitle.setText(lobby.name).setFontSize(lobby.name.length > 26 ? 16 : lobby.name.length > 16 ? 18 : 24);
-        const hostAway = lobby.hostStatus !== 'active' ? ` (${MEMBER_STATUS[lobby.hostStatus]?.label ?? ''})` : '';
+        let fontSizeValue;
+        if (lobby.name.length > 26) {
+            fontSizeValue = 16;
+        } else if (lobby.name.length > 16) {
+            fontSizeValue = 18;
+        } else {
+            fontSizeValue = 24;
+        }
+        this.roomTitle.setText(lobby.name).setFontSize(fontSizeValue);
+        let hostAway;
+        if (lobby.hostStatus !== 'active') {
+            hostAway = ` (${MEMBER_STATUS[lobby.hostStatus]?.label ?? ''})`;
+        } else {
+            hostAway = '';
+        }
         this.roomInfo.setText(`TOURNAMENT MATCH   1V1   PRIVATE   NO MODIFIERS   HOST ${personLabel({ name: lobby.hostName, tag: lobby.hostTag, account: lobby.hostAccount })}${hostAway}`.toUpperCase());
         showButton(this.roomCopyLink, visible && isHost);
         const colors = MATCH_MODES['1v1'].colors;
@@ -1156,26 +1262,93 @@ export class OnlineLobbyScene extends Phaser.Scene {
             const controls = visible && isHost && between && Boolean(member);
             [row.map, row.swap, row.kick].forEach(button => showButton(button, controls));
             const color = PLAYER_COLORS[colors[index]];
-            row.swatch.setFillStyle(color.hex, member ? 1 : 0.3);
-            row.box.setStrokeStyle(3, member?.ready ? HEX.accent : member?.you ? HEX.highlight : HEX.border);
+            let fillStyle;
+            if (member) {
+                fillStyle = 1;
+            } else {
+                fillStyle = 0.3;
+            }
+            row.swatch.setFillStyle(color.hex, fillStyle);
+            let strokeStyle;
+            if (member?.ready) {
+                strokeStyle = HEX.accent;
+            } else if (member?.you) {
+                strokeStyle = HEX.highlight;
+            } else {
+                strokeStyle = HEX.border;
+            }
+            row.box.setStrokeStyle(3, strokeStyle);
             [row.readyShade, row.readyText].forEach(part => part.setVisible(visible && Boolean(member?.ready)));
-            row.tag.setX(controls ? ROW_RIGHT - ROOM_CONTROLS.tagOffset : ROW_RIGHT - 15);
+            let xValue;
+            if (controls) {
+                xValue = ROW_RIGHT - ROOM_CONTROLS.tagOffset;
+            } else {
+                xValue = ROW_RIGHT - 15;
+            }
+            row.tag.setX(xValue);
             if (!member) {
                 row.name.setText('OPEN PLAYER SLOT').setColor('#777777');
                 row.status.setVisible(false);
-                row.fighter.setText(isHost ? 'SEND THE INVITE LINK TO A PLAYER' : '');
+                let textValue4;
+                if (isHost) {
+                    textValue4 = 'SEND THE INVITE LINK TO A PLAYER';
+                } else {
+                    textValue4 = '';
+                }
+                row.fighter.setText(textValue4);
                 row.tag.setText('');
                 return;
             }
             row.name.setText(personName(member)).setColor(color.css);
             this.linkProfile(row, member);
-            const status = member.status !== 'active' ? MEMBER_STATUS[member.status] : null;
+            let status;
+            if (member.status !== 'active') {
+                status = MEMBER_STATUS[member.status];
+            } else {
+                status = null;
+            }
             row.status.setVisible(visible && Boolean(status));
             if (status) row.status.setText(status.label).setColor(status.color).setX(row.name.x + row.name.width + MEMBER_STATUS_GAP);
             row.fighter.setText([personTag(member), this.roomFighterName(member)].filter(Boolean).join('   '));
-            row.map.text.setColor(member.mapPicker ? COLORS.accent : COLORS.text);
-            const labels = [`${member.wins ?? 0} WIN${member.wins === 1 ? '' : 'S'}`, member.mapPicker ? 'PICKS STAGE' : '', member.ready ? 'READY' : 'NOT READY', member.you ? 'YOU' : ''];
-            row.tag.setText(labels.filter(Boolean).join(' / ')).setColor(member.ready ? COLORS.accent : COLORS.error);
+            let colorValue3;
+            if (member.mapPicker) {
+                colorValue3 = COLORS.accent;
+            } else {
+                colorValue3 = COLORS.text;
+            }
+            row.map.text.setColor(colorValue3);
+            let textValue5;
+            if (member.wins === 1) {
+                textValue5 = '';
+            } else {
+                textValue5 = 'S';
+            }
+            let labelsPart;
+            if (member.mapPicker) {
+                labelsPart = 'PICKS STAGE';
+            } else {
+                labelsPart = '';
+            }
+            let labelsPart2;
+            if (member.ready) {
+                labelsPart2 = 'READY';
+            } else {
+                labelsPart2 = 'NOT READY';
+            }
+            let labelsPart3;
+            if (member.you) {
+                labelsPart3 = 'YOU';
+            } else {
+                labelsPart3 = '';
+            }
+            const labels = [`${member.wins ?? 0} WIN${textValue5}`, labelsPart, labelsPart2, labelsPart3];
+            let colorValue4;
+            if (member.ready) {
+                colorValue4 = COLORS.accent;
+            } else {
+                colorValue4 = COLORS.error;
+            }
+            row.tag.setText(labels.filter(Boolean).join(' / ')).setColor(colorValue4);
         });
 
         const me = lobby.members.find(member => member.you);
@@ -1187,15 +1360,29 @@ export class OnlineLobbyScene extends Phaser.Scene {
             bans = 'EACH PLAYER BANS ONE FIGHTER';
         } else {
             bans = lobby.members.map(member => {
-                const who = member.you ? 'YOU' : member.name;
+                let who;
+                if (member.you) {
+                    who = 'YOU';
+                } else {
+                    who = member.name;
+                }
                 if (member.ban) return `${who} BANNED ${this.roomFighterName(member.ban)}`;
-                return member.banned ? `${who} HAS BANNED A FIGHTER` : `${who}: CHOOSING A BAN...`;
+                if (member.banned) {
+                    return `${who} HAS BANNED A FIGHTER`;
+                }
+                return `${who}: CHOOSING A BAN...`;
             }).join('\n');
         }
         const bansText = bans.toUpperCase();
         const bansChanged = this.roomBans.text !== bansText;
         const anyBan = lobby.members.some(member => member.banned);
-        this.roomBans.setText(bansText).setColor(anyBan ? COLORS.error : COLORS.text);
+        let colorValue5;
+        if (anyBan) {
+            colorValue5 = COLORS.error;
+        } else {
+            colorValue5 = COLORS.text;
+        }
+        this.roomBans.setText(bansText).setColor(colorValue5);
         if (bansChanged && anyBan && this.roomBans.visible) {
             this.tweens.killTweensOf(this.roomBans);
             this.roomBans.setScale(1.25);
@@ -1203,33 +1390,120 @@ export class OnlineLobbyScene extends Phaser.Scene {
         }
 
         const picker = lobby.members.find(member => member.mapPicker);
-        const pickNote = picker ? `${picker.you ? 'YOU PICK' : `${picker.name} PICKS`}` : 'HOST CHOOSES WHO PICKS';
+        let pickNote;
+        if (picker) {
+            let textValue6;
+            if (picker.you) {
+                textValue6 = 'YOU PICK';
+            } else {
+                textValue6 = `${picker.name} PICKS`;
+            }
+            pickNote = `${textValue6}`;
+        } else {
+            pickNote = 'HOST CHOOSES WHO PICKS';
+        }
         this.roomStage.setText(`STAGE: ${mapLabel(lobby.map)}   (${pickNote})`.toUpperCase());
         showButton(this.roomStageButton, visible && between && Boolean(picker?.you));
         this.roomViewersButton.text.setText(`SEE VIEWERS (${lobby.spectators.length}/${lobby.maxSpectators})`);
         showButton(this.roomViewersButton, visible);
 
         const ready = this.isReady;
-        this.roomButtons.ready.text.setText(ready ? 'UNREADY' : 'READY').setColor(ready ? COLORS.accent : COLORS.text);
-        this.roomButtons.ban.text.setText(me?.banned ? 'CHANGE BAN' : 'BAN').setFontSize(me?.banned ? 18 : 22);
+        let textValue7;
+        if (ready) {
+            textValue7 = 'UNREADY';
+        } else {
+            textValue7 = 'READY';
+        }
+        let colorValue6;
+        if (ready) {
+            colorValue6 = COLORS.accent;
+        } else {
+            colorValue6 = COLORS.text;
+        }
+        this.roomButtons.ready.text.setText(textValue7).setColor(colorValue6);
+        let textValue8;
+        if (me?.banned) {
+            textValue8 = 'CHANGE BAN';
+        } else {
+            textValue8 = 'BAN';
+        }
+        let fontSizeValue2;
+        if (me?.banned) {
+            fontSizeValue2 = 18;
+        } else {
+            fontSizeValue2 = 22;
+        }
+        this.roomButtons.ban.text.setText(textValue8).setFontSize(fontSizeValue2);
         const canWatch = lobby.inMatch && !lobby.watching;
         let layout;
-        if (isHost) layout = between ? { start: -175, resetBans: 0, leave: 175 } : canWatch ? { watch: -95, leave: 95 } : { leave: 0 };
-        else if (isPlayer) layout = !between ? { leave: 0 } : lobby.bansDone ? { ready: -95, leave: 95 } : { ban: -95, leave: 95 };
-        else layout = canWatch ? { watch: -95, leave: 95 } : { leave: 0 };
-        this.roomButtons.leave.text.setText(isHost ? 'CLOSE ROOM' : 'LEAVE').setFontSize(isHost ? 18 : 22);
+        if (isHost) {
+            if (between) {
+                layout = { start: -175, resetBans: 0, leave: 175 };
+            } else if (canWatch) {
+                layout = { watch: -95, leave: 95 };
+            } else {
+                layout = { leave: 0 };
+            }
+        }
+        else if (isPlayer) {
+            if (!between) {
+                layout = { leave: 0 };
+            } else if (lobby.bansDone) {
+                layout = { ready: -95, leave: 95 };
+            } else {
+                layout = { ban: -95, leave: 95 };
+            }
+        }
+        else {
+            if (canWatch) {
+                layout = { watch: -95, leave: 95 };
+            } else {
+                layout = { leave: 0 };
+            }
+        }
+        let textValue9;
+        if (isHost) {
+            textValue9 = 'CLOSE ROOM';
+        } else {
+            textValue9 = 'LEAVE';
+        }
+        let fontSizeValue3;
+        if (isHost) {
+            fontSizeValue3 = 18;
+        } else {
+            fontSizeValue3 = 22;
+        }
+        this.roomButtons.leave.text.setText(textValue9).setFontSize(fontSizeValue3);
         this.placeRoomButtons(layout);
 
         let status;
-        if (lobby.inMatch) status = canWatch ? `${this.roomPhase(lobby)}. PRESS WATCH TO SPECTATE` : this.roomPhase(lobby);
+        if (lobby.inMatch) {
+            if (canWatch) {
+                status = `${this.roomPhase(lobby)}. PRESS WATCH TO SPECTATE`;
+            } else {
+                status = this.roomPhase(lobby);
+            }
+        }
         else if (isHost) {
             if (lobby.members.length < 2) status = `WAITING FOR PLAYERS (${lobby.members.length}/2)`;
             else if (!lobby.bansDone) status = 'WAITING FOR BOTH PLAYERS TO BAN A FIGHTER';
             else if (!lobby.members.every(member => member.ready)) status = 'WAITING FOR BOTH PLAYERS TO READY UP';
             else status = 'BOTH PLAYERS ARE READY. PRESS START';
         } else if (isPlayer) {
-            if (lobby.members.length < 2) status = me?.banned ? 'WAITING FOR AN OPPONENT' : 'WAITING FOR AN OPPONENT. YOU CAN BAN WHILE YOU WAIT';
-            else if (!lobby.bansDone) status = me?.banned ? 'WAITING FOR YOUR OPPONENT TO BAN' : 'PRESS BAN TO PICK A FIGHTER TO BAN';
+            if (lobby.members.length < 2) {
+                if (me?.banned) {
+                    status = 'WAITING FOR AN OPPONENT';
+                } else {
+                    status = 'WAITING FOR AN OPPONENT. YOU CAN BAN WHILE YOU WAIT';
+                }
+            }
+            else if (!lobby.bansDone) {
+                if (me?.banned) {
+                    status = 'WAITING FOR YOUR OPPONENT TO BAN';
+                } else {
+                    status = 'PRESS BAN TO PICK A FIGHTER TO BAN';
+                }
+            }
             else if (!ready) status = 'BANS ARE IN. PICK YOUR FIGHTER, THEN PRESS READY';
             else if (!lobby.members.every(member => member.ready)) status = 'YOU ARE READY. WAITING FOR YOUR OPPONENT TO READY UP';
             else status = 'YOU ARE READY. WAITING FOR THE HOST TO START';
@@ -1293,7 +1567,12 @@ export class OnlineLobbyScene extends Phaser.Scene {
         const players = this.waitingPlayers;
         const pages = Math.max(1, Math.ceil(players.length / PLAYERS_PER_PAGE));
         this.playerPage = Math.min(this.playerPage, pages - 1);
-        const pageText = pages > 1 ? `   ${this.playerPage + 1}/${pages}` : '';
+        let pageText;
+        if (pages > 1) {
+            pageText = `   ${this.playerPage + 1}/${pages}`;
+        } else {
+            pageText = '';
+        }
         this.inviteTitle.setText(`WAITING PLAYERS (${players.length})${pageText}`).setFontSize(20);
         this.playerArrows.forEach(arrow => arrow.setVisible(visible && pages > 1));
         this.emptyPlayersText.setVisible(visible && players.length === 0);
@@ -1307,14 +1586,44 @@ export class OnlineLobbyScene extends Phaser.Scene {
             const usable = state === 'INVITE' || state === 'AGAIN';
             row.name.setText(personName(player));
             this.linkProfile(row, player);
-            row.tag.setText([personTag(player), player.away ? 'AFK' : ''].filter(Boolean).join('   '));
-            row.button.text.setText(state).setColor(state === 'SENT' ? COLORS.accent : COLORS.text);
-            row.button.box.setAlpha(usable ? 1 : 0.5);
-            row.button.text.setAlpha(usable ? 1 : 0.6);
+            let setTextArg;
+            if (player.away) {
+                setTextArg = 'AFK';
+            } else {
+                setTextArg = '';
+            }
+            row.tag.setText([personTag(player), setTextArg].filter(Boolean).join('   '));
+            let colorValue7;
+            if (state === 'SENT') {
+                colorValue7 = COLORS.accent;
+            } else {
+                colorValue7 = COLORS.text;
+            }
+            row.button.text.setText(state).setColor(colorValue7);
+            let alphaValue;
+            if (usable) {
+                alphaValue = 1;
+            } else {
+                alphaValue = 0.5;
+            }
+            row.button.box.setAlpha(alphaValue);
+            let alphaValue2;
+            if (usable) {
+                alphaValue2 = 1;
+            } else {
+                alphaValue2 = 0.6;
+            }
+            row.button.text.setAlpha(alphaValue2);
         });
         if (visible && this.lobby) {
             const open = MATCH_MODES[this.lobby.mode].players - this.lobby.members.length;
-            this.queueText.setText(`${open} OPEN SLOT${open === 1 ? '' : 'S'} LEFT`);
+            let textValue10;
+            if (open === 1) {
+                textValue10 = '';
+            } else {
+                textValue10 = 'S';
+            }
+            this.queueText.setText(`${open} OPEN SLOT${textValue10} LEFT`);
         }
     }
 
@@ -1341,7 +1650,18 @@ export class OnlineLobbyScene extends Phaser.Scene {
         add(text(this, 500, 215, 'LOBBY INVITE', { fontFamily: 'VCROSD', fontSize: '28px' }).setOrigin(0.5));
         add(text(this, 500, 262, `${personLabel({ name: invite.host, tag: invite.hostTag, account: invite.hostAccount })} invited you to`, { fontSize: '13px', fill: COLORS.muted }).setOrigin(0.5));
         add(text(this, 500, 290, String(invite.name), { fontFamily: 'VCROSD', fontSize: '22px', fill: COLORS.accent }).setOrigin(0.5));
-        const mods = invite.modifiers ? `   ${invite.modifiers} MODIFIER${invite.modifiers === 1 ? '' : 'S'}` : '';
+        let mods;
+        if (invite.modifiers) {
+            let textValue11;
+            if (invite.modifiers === 1) {
+                textValue11 = '';
+            } else {
+                textValue11 = 'S';
+            }
+            mods = `   ${invite.modifiers} MODIFIER${textValue11}`;
+        } else {
+            mods = '';
+        }
         add(text(this, 500, 318, `${String(invite.mode).toUpperCase()}   ${mapLabel(invite.map)}${mods}`.toUpperCase(), { fontSize: '11px', fill: COLORS.muted }).setOrigin(0.5));
         const accept = makeButton(this, 410, 370, 160, 40, 'ACCEPT', () => this.acceptInvite(), 20);
         const decline = makeButton(this, 590, 370, 160, 40, 'DECLINE', () => this.closeInvitePopup(), 20);
@@ -1388,8 +1708,18 @@ export class OnlineLobbyScene extends Phaser.Scene {
         }));
         bind(['LEFT', 'A'], () => this.changeCharacter(-1));
         bind(['RIGHT', 'D'], () => this.changeCharacter(1));
-        bind(['UP', 'W'], () => this.screen === 'stage' ? this.pickStage(this.stageIndex - 1) : this.changeVariant(-1));
-        bind(['DOWN', 'S'], () => this.screen === 'stage' ? this.pickStage(this.stageIndex + 1) : this.changeVariant(1));
+        bind(['UP', 'W'], () => {
+            if (this.screen === 'stage') {
+                return this.pickStage(this.stageIndex - 1);
+            }
+            return this.changeVariant(-1);
+        });
+        bind(['DOWN', 'S'], () => {
+            if (this.screen === 'stage') {
+                return this.pickStage(this.stageIndex + 1);
+            }
+            return this.changeVariant(1);
+        });
         bind(['N'], () => this.editName());
         bind(['I'], () => this.openInfo());
         bind(['C'], () => this.openPicker());
@@ -1445,7 +1775,11 @@ export class OnlineLobbyScene extends Phaser.Scene {
             this.refreshQueue();
         });
         listen('rooms', message => {
-            this.rooms = Array.isArray(message.rooms) ? message.rooms : [];
+            if (Array.isArray(message.rooms)) {
+                this.rooms = message.rooms;
+            } else {
+                this.rooms = [];
+            }
             this.refreshRooms();
             this.refreshBrowseCount();
         });
@@ -1475,7 +1809,11 @@ export class OnlineLobbyScene extends Phaser.Scene {
             else this.refreshLobby();
         });
         listen('players', message => {
-            this.waitingPlayers = Array.isArray(message.players) ? message.players : [];
+            if (Array.isArray(message.players)) {
+                this.waitingPlayers = message.players;
+            } else {
+                this.waitingPlayers = [];
+            }
             this.refreshInvite();
         });
         listen('inviteFailed', message => {
@@ -1616,12 +1954,50 @@ export class OnlineLobbyScene extends Phaser.Scene {
     refreshLockTint() {
         if (!this.fighterPanel?.active) return;
         const locked = this.locked;
-        this.fighterPanel.setFillStyle(locked ? HEX.lockedPanel : HEX.panel, 0.92)
-            .setStrokeStyle(3, locked ? HEX.error : HEX.border);
-        this.nameButton.box.setStrokeStyle(4, locked ? HEX.error : HEX.border);
-        this.nameButton.text.setColor(locked ? COLORS.error : COLORS.text);
-        this.fighterIcon.setTint(locked ? HEX.lockedTint : 0xffffff);
-        [this.selectButton.box, this.selectButton.text].forEach(part => part.setAlpha(locked ? 0.4 : 1));
+        let fillStyleValue;
+        if (locked) {
+            fillStyleValue = HEX.lockedPanel;
+        } else {
+            fillStyleValue = HEX.panel;
+        }
+        let strokeStyleValue;
+        if (locked) {
+            strokeStyleValue = HEX.error;
+        } else {
+            strokeStyleValue = HEX.border;
+        }
+        this.fighterPanel.setFillStyle(fillStyleValue, 0.92)
+            .setStrokeStyle(3, strokeStyleValue);
+        let strokeStyleValue2;
+        if (locked) {
+            strokeStyleValue2 = HEX.error;
+        } else {
+            strokeStyleValue2 = HEX.border;
+        }
+        this.nameButton.box.setStrokeStyle(4, strokeStyleValue2);
+        let colorValue8;
+        if (locked) {
+            colorValue8 = COLORS.error;
+        } else {
+            colorValue8 = COLORS.text;
+        }
+        this.nameButton.text.setColor(colorValue8);
+        let tint;
+        if (locked) {
+            tint = HEX.lockedTint;
+        } else {
+            tint = 0xffffff;
+        }
+        this.fighterIcon.setTint(tint);
+        [this.selectButton.box, this.selectButton.text].forEach(part => {
+            let alphaValue3;
+            if (locked) {
+                alphaValue3 = 0.4;
+            } else {
+                alphaValue3 = 1;
+            }
+            return part.setAlpha(alphaValue3);
+        });
         this.refreshGold();
     }
 
@@ -1638,10 +2014,37 @@ export class OnlineLobbyScene extends Phaser.Scene {
         const { character } = this.getChoice();
         const unlocked = isGoldSkinUnlocked(character.key);
         const enabled = unlocked && isGoldSkinEnabled(character.key);
-        const label = !unlocked ? 'GOLD: NONE' : enabled ? 'GOLD: ON' : 'GOLD: OFF';
-        this.goldButton.text.setText(label).setColor(enabled ? COLORS.accent : COLORS.muted);
-        this.goldButton.box.setStrokeStyle(4, enabled ? HEX.accent : HEX.border);
-        [this.goldButton.box, this.goldButton.text].forEach(part => part.setAlpha(this.locked || !unlocked ? 0.4 : 1));
+        let label;
+        if (!unlocked) {
+            label = 'GOLD: NONE';
+        } else if (enabled) {
+            label = 'GOLD: ON';
+        } else {
+            label = 'GOLD: OFF';
+        }
+        let colorValue9;
+        if (enabled) {
+            colorValue9 = COLORS.accent;
+        } else {
+            colorValue9 = COLORS.muted;
+        }
+        this.goldButton.text.setText(label).setColor(colorValue9);
+        let strokeStyleValue3;
+        if (enabled) {
+            strokeStyleValue3 = HEX.accent;
+        } else {
+            strokeStyleValue3 = HEX.border;
+        }
+        this.goldButton.box.setStrokeStyle(4, strokeStyleValue3);
+        [this.goldButton.box, this.goldButton.text].forEach(part => {
+            let alphaValue4;
+            if (this.locked || !unlocked) {
+                alphaValue4 = 0.4;
+            } else {
+                alphaValue4 = 1;
+            }
+            return part.setAlpha(alphaValue4);
+        });
     }
 
     changeCharacter(direction) {
@@ -1685,9 +2088,12 @@ export class OnlineLobbyScene extends Phaser.Scene {
             if (entered === null) return;
             this.selection.name = cleanName(entered);
             this.refreshSelection();
-        }, entered => isNameBlocked(cleanName(entered)) || isNameBlocked(entered)
-            ? 'That name is not allowed. Pick a different one.'
-            : null);
+        }, entered => {
+            if (isNameBlocked(cleanName(entered)) || isNameBlocked(entered)) {
+                return 'That name is not allowed. Pick a different one.';
+            }
+            return null;
+        });
     }
 
     editLobbyName() {
@@ -1700,9 +2106,12 @@ export class OnlineLobbyScene extends Phaser.Scene {
             if (entered === null) return;
             this.lobbySettings.name = cleanName(entered, MAX_LOBBY_NAME_LENGTH);
             this.refreshCreate();
-        }, entered => isNameBlocked(cleanName(entered, MAX_LOBBY_NAME_LENGTH)) || isNameBlocked(entered)
-            ? 'That lobby name is not allowed. Pick a different one.'
-            : null, { title: 'LOBBY NAME', maxLength: MAX_LOBBY_NAME_LENGTH });
+        }, entered => {
+            if (isNameBlocked(cleanName(entered, MAX_LOBBY_NAME_LENGTH)) || isNameBlocked(entered)) {
+                return 'That lobby name is not allowed. Pick a different one.';
+            }
+            return null;
+        }, { title: 'LOBBY NAME', maxLength: MAX_LOBBY_NAME_LENGTH });
     }
 
     getLobbyName() {
@@ -1754,7 +2163,11 @@ export class OnlineLobbyScene extends Phaser.Scene {
         } else if (modifier.clicker) {
             const { step, steps } = modifier.clicker;
             const next = Math.round((entry.value + step) * 10) / 10;
-            entry.value = next > step * steps + 0.001 ? step : next;
+            if (next > step * steps + 0.001) {
+                entry.value = step;
+            } else {
+                entry.value = next;
+            }
         }
         this.refreshModifiers();
     }
@@ -1782,12 +2195,34 @@ export class OnlineLobbyScene extends Phaser.Scene {
         this.lobbyNameButton.text.setText(`LOBBY NAME: ${this.getLobbyName()}`);
         this.modeLabel.setText(settings.mode.toUpperCase());
         const active = this.getModifierSelection();
-        this.modifierSummary.setText(active.length === 0
-            ? 'ACTIVE: NONE'
-            : `ACTIVE: ${active.length} ON`);
+        let textValue12;
+        if (active.length === 0) {
+            textValue12 = 'ACTIVE: NONE';
+        } else {
+            textValue12 = `ACTIVE: ${active.length} ON`;
+        }
+        this.modifierSummary.setText(textValue12);
         this.stageLabel.setText(mapLabel(MAP_CHOICES[settings.mapIndex]));
-        this.privateToggle.label.setText(settings.private ? 'ON' : 'OFF').setColor(settings.private ? COLORS.accent : COLORS.text);
-        this.privateToggle.box.setStrokeStyle(2, settings.private ? HEX.accent : HEX.border);
+        let textValue13;
+        if (settings.private) {
+            textValue13 = 'ON';
+        } else {
+            textValue13 = 'OFF';
+        }
+        let colorValue10;
+        if (settings.private) {
+            colorValue10 = COLORS.accent;
+        } else {
+            colorValue10 = COLORS.text;
+        }
+        this.privateToggle.label.setText(textValue13).setColor(colorValue10);
+        let strokeStyleValue4;
+        if (settings.private) {
+            strokeStyleValue4 = HEX.accent;
+        } else {
+            strokeStyleValue4 = HEX.border;
+        }
+        this.privateToggle.box.setStrokeStyle(2, strokeStyleValue4);
         this.saveAll();
     }
 
@@ -1799,9 +2234,27 @@ export class OnlineLobbyScene extends Phaser.Scene {
             const shown = Math.abs(offset) <= 1;
             const selected = offset === 0;
             const y = 318 + offset * 92;
-            const scale = selected ? 1 : 0.5;
-            const alpha = selected ? 1 : shown ? 0.5 : 0;
-            card.setStrokeStyle(3, selected ? 0xffffff : 0x686868);
+            let scale;
+            if (selected) {
+                scale = 1;
+            } else {
+                scale = 0.5;
+            }
+            let alpha;
+            if (selected) {
+                alpha = 1;
+            } else if (shown) {
+                alpha = 0.5;
+            } else {
+                alpha = 0;
+            }
+            let strokeStyleValue5;
+            if (selected) {
+                strokeStyleValue5 = 0xffffff;
+            } else {
+                strokeStyleValue5 = 0x686868;
+            }
+            card.setStrokeStyle(3, strokeStyleValue5);
             card.input.enabled = shown && this.screen === 'stage';
             const visible = this.screen === 'stage' && shown;
             const targets = [
@@ -1831,18 +2284,64 @@ export class OnlineLobbyScene extends Phaser.Scene {
         this.modifierRows.forEach((row, index) => {
             const key = shown[index] ?? null;
             row.key = key;
-            const modifier = key ? modifierOptions[key] : null;
-            const entry = key ? this.lobbySettings.modifiers[key] : null;
+            let modifier;
+            if (key) {
+                modifier = modifierOptions[key];
+            } else {
+                modifier = null;
+            }
+            let entry;
+            if (key) {
+                entry = this.lobbySettings.modifiers[key];
+            } else {
+                entry = null;
+            }
             const hasValue = Boolean(modifier?.clicker || modifier?.collisionToggle);
             [row.box, row.name].forEach(object => object.setVisible(visible && Boolean(key)));
             [row.valueBox, row.value].forEach(object => object.setVisible(visible && hasValue));
             if (!key) return;
             const tier = CHAOS_TIERS[modifier.tier];
-            row.box.setFillStyle(entry.enabled ? tier.hex : HEX.panel, entry.enabled ? 0.25 : 1)
-                .setStrokeStyle(entry.enabled ? 3 : 2, darken(tier.hex, entry.enabled ? 0.45 : 0.65));
-            row.name.setText(modifier.name).setColor(tier.css).setAlpha(entry.enabled ? 1 : 0.6);
+            let fillStyleValue2;
+            if (entry.enabled) {
+                fillStyleValue2 = tier.hex;
+            } else {
+                fillStyleValue2 = HEX.panel;
+            }
+            let fillStyleValue3;
+            if (entry.enabled) {
+                fillStyleValue3 = 0.25;
+            } else {
+                fillStyleValue3 = 1;
+            }
+            let strokeStyleValue6;
+            if (entry.enabled) {
+                strokeStyleValue6 = 3;
+            } else {
+                strokeStyleValue6 = 2;
+            }
+            let darkenArg;
+            if (entry.enabled) {
+                darkenArg = 0.45;
+            } else {
+                darkenArg = 0.65;
+            }
+            row.box.setFillStyle(fillStyleValue2, fillStyleValue3)
+                .setStrokeStyle(strokeStyleValue6, darken(tier.hex, darkenArg));
+            let alphaValue5;
+            if (entry.enabled) {
+                alphaValue5 = 1;
+            } else {
+                alphaValue5 = 0.6;
+            }
+            row.name.setText(modifier.name).setColor(tier.css).setAlpha(alphaValue5);
             if (modifier.collisionToggle) {
-                row.value.setText(entry.collisions ? 'COLLIDE ON' : 'COLLIDE OFF').setFontSize(13);
+                let textValue14;
+                if (entry.collisions) {
+                    textValue14 = 'COLLIDE ON';
+                } else {
+                    textValue14 = 'COLLIDE OFF';
+                }
+                row.value.setText(textValue14).setFontSize(13);
             } else if (modifier.clicker) {
                 row.value.setText(formatModifierValue({ ...modifier, value: entry.value })).setFontSize(15);
             }
@@ -1861,7 +2360,12 @@ export class OnlineLobbyScene extends Phaser.Scene {
         const visible = this.screen === 'browse';
         const pages = Math.max(1, Math.ceil(this.rooms.length / ROOMS_PER_PAGE));
         this.roomPage = Math.min(this.roomPage, pages - 1);
-        const pageText = pages > 1 ? `   ${this.roomPage + 1}/${pages}` : '';
+        let pageText;
+        if (pages > 1) {
+            pageText = `   ${this.roomPage + 1}/${pages}`;
+        } else {
+            pageText = '';
+        }
         this.roomsHeader.setText(`OPEN LOBBIES (${this.rooms.length})${pageText}`);
         this.pageArrows.forEach(arrow => arrow.setVisible(visible && pages > 1));
         this.emptyRoomsText.setVisible(visible && this.rooms.length === 0);
@@ -1875,19 +2379,58 @@ export class OnlineLobbyScene extends Phaser.Scene {
             row.badge.setVisible(visible && Boolean(room?.tournament));
             if (!room) return;
             const hostLabel = personLabel({ name: room.host, tag: room.hostTag, account: room.hostAccount });
-            row.name.setText(`${index + 1}. ${room.name}`).setColor(room.tournament ? COLORS.accent : COLORS.text);
+            let colorValue11;
             if (room.tournament) {
-                const fighters = room.fighters?.length === 2 ? `${room.fighters[0]} VS ${room.fighters[1]}` : `WAITING FOR PLAYERS (${room.fighters?.length ?? 0}/2)`;
-                const phase = room.inMatch ? 'LIVE NOW' : 'BETWEEN MATCHES';
+                colorValue11 = COLORS.accent;
+            } else {
+                colorValue11 = COLORS.text;
+            }
+            row.name.setText(`${index + 1}. ${room.name}`).setColor(colorValue11);
+            if (room.tournament) {
+                let fighters;
+                if (room.fighters?.length === 2) {
+                    fighters = `${room.fighters[0]} VS ${room.fighters[1]}`;
+                } else {
+                    fighters = `WAITING FOR PLAYERS (${room.fighters?.length ?? 0}/2)`;
+                }
+                let phase;
+                if (room.inMatch) {
+                    phase = 'LIVE NOW';
+                } else {
+                    phase = 'BETWEEN MATCHES';
+                }
                 row.box.setFillStyle(TOURNAMENT_ROW.fill).setStrokeStyle(3, TOURNAMENT_ROW.stroke);
                 row.details.setText(`${fighters}   ${phase}   ${mapLabel(room.map)}   HOST ${hostLabel}`.toUpperCase()).setColor(COLORS.accent);
                 row.count.setText(`${room.spectators}/${room.maxSpectators}`).setColor(COLORS.accent);
                 const full = room.spectators >= room.maxSpectators;
-                row.join.text.setText('WATCH').setFontSize(14).setColor(full ? COLORS.muted : COLORS.accent);
-                row.join.box.setAlpha(full ? 0.5 : 1);
+                let colorValue12;
+                if (full) {
+                    colorValue12 = COLORS.muted;
+                } else {
+                    colorValue12 = COLORS.accent;
+                }
+                row.join.text.setText('WATCH').setFontSize(14).setColor(colorValue12);
+                let alphaValue6;
+                if (full) {
+                    alphaValue6 = 0.5;
+                } else {
+                    alphaValue6 = 1;
+                }
+                row.join.box.setAlpha(alphaValue6);
                 return;
             }
-            const mods = room.modifiers ? `   ${room.modifiers} MODIFIER${room.modifiers === 1 ? '' : 'S'}` : '';
+            let mods;
+            if (room.modifiers) {
+                let textValue15;
+                if (room.modifiers === 1) {
+                    textValue15 = '';
+                } else {
+                    textValue15 = 'S';
+                }
+                mods = `   ${room.modifiers} MODIFIER${textValue15}`;
+            } else {
+                mods = '';
+            }
             row.box.setFillStyle(HEX.panel).setStrokeStyle(2, HEX.border);
             row.details.setText(`${room.mode.toUpperCase()}   ${mapLabel(room.map)}   HOST ${hostLabel}${mods}`.toUpperCase()).setColor('#aaaaaa');
             row.count.setText(`${room.players}/${room.max}`).setColor(COLORS.text);
@@ -1900,11 +2443,39 @@ export class OnlineLobbyScene extends Phaser.Scene {
         const lobby = this.lobby;
         if (!lobby || !this.memberRows) return;
         const visible = this.screen === 'lobby';
-        this.lobbyTitle.setText(lobby.name).setFontSize(lobby.name.length > 16 ? 18 : 24);
-        const mods = lobby.modifiers.length ? `   ${lobby.modifiers.length} MODIFIER${lobby.modifiers.length === 1 ? '' : 'S'}` : '   NO MODIFIERS';
-        this.lobbyInfo.setText(`${lobby.private ? 'PRIVATE   ' : ''}${lobby.mode.toUpperCase()}   ${mapLabel(lobby.map)}${mods}`.toUpperCase());
+        let fontSizeValue4;
+        if (lobby.name.length > 16) {
+            fontSizeValue4 = 18;
+        } else {
+            fontSizeValue4 = 24;
+        }
+        this.lobbyTitle.setText(lobby.name).setFontSize(fontSizeValue4);
+        let mods;
+        if (lobby.modifiers.length) {
+            let textValue16;
+            if (lobby.modifiers.length === 1) {
+                textValue16 = '';
+            } else {
+                textValue16 = 'S';
+            }
+            mods = `   ${lobby.modifiers.length} MODIFIER${textValue16}`;
+        } else {
+            mods = '   NO MODIFIERS';
+        }
+        let textValue17;
+        if (lobby.private) {
+            textValue17 = 'PRIVATE   ';
+        } else {
+            textValue17 = '';
+        }
+        this.lobbyInfo.setText(`${textValue17}${lobby.mode.toUpperCase()}   ${mapLabel(lobby.map)}${mods}`.toUpperCase());
         const hasModifiers = lobby.modifiers.length > 0;
-        const buttonSpace = hasModifiers ? LOBBY_INFO.gap + LOBBY_INFO.buttonWidth : 0;
+        let buttonSpace;
+        if (hasModifiers) {
+            buttonSpace = LOBBY_INFO.gap + LOBBY_INFO.buttonWidth;
+        } else {
+            buttonSpace = 0;
+        }
         const infoLeft = PANEL.x - (this.lobbyInfo.width + buttonSpace) / 2;
         this.lobbyInfo.setX(infoLeft);
         const buttonX = infoLeft + this.lobbyInfo.width + LOBBY_INFO.gap + LOBBY_INFO.buttonWidth / 2;
@@ -1919,7 +2490,12 @@ export class OnlineLobbyScene extends Phaser.Scene {
             const member = lobby.members[index];
             const used = index < mode.players;
             [row.box, row.swatch, row.name, row.fighter, row.tag].forEach(part => part.setVisible(visible && used));
-            const status = member && !member.bot ? MEMBER_STATUS[member.status] ?? MEMBER_STATUS.active : null;
+            let status;
+            if (member && !member.bot) {
+                status = MEMBER_STATUS[member.status] ?? MEMBER_STATUS.active;
+            } else {
+                status = null;
+            }
             row.status.setVisible(visible && used && Boolean(status));
             const canInvite = visible && used && !member && lobby.private && lobby.host;
             [row.invite.box, row.invite.text].forEach(part => part.setVisible(canInvite));
@@ -1931,11 +2507,35 @@ export class OnlineLobbyScene extends Phaser.Scene {
             [row.readyShade, row.readyText].forEach(part => part.setVisible(showReady));
             if (!used) return;
             const color = PLAYER_COLORS[mode.colors[index]];
-            row.swatch.setFillStyle(color.hex, member ? 1 : 0.3);
-            row.box.setStrokeStyle(2, member?.you ? HEX.accent : HEX.border);
+            let fillStyleValue4;
+            if (member) {
+                fillStyleValue4 = 1;
+            } else {
+                fillStyleValue4 = 0.3;
+            }
+            row.swatch.setFillStyle(color.hex, fillStyleValue4);
+            let strokeStyleValue7;
+            if (member?.you) {
+                strokeStyleValue7 = HEX.accent;
+            } else {
+                strokeStyleValue7 = HEX.border;
+            }
+            row.box.setStrokeStyle(2, strokeStyleValue7);
             if (!member) {
-                row.name.setText(lobby.private ? 'INVITE ONLY' : 'OPEN SLOT').setColor('#777777');
-                row.fighter.setText(mode.teams ? `TEAM ${color.label}` : color.label);
+                let textValue18;
+                if (lobby.private) {
+                    textValue18 = 'INVITE ONLY';
+                } else {
+                    textValue18 = 'OPEN SLOT';
+                }
+                row.name.setText(textValue18).setColor('#777777');
+                let textValue19;
+                if (mode.teams) {
+                    textValue19 = `TEAM ${color.label}`;
+                } else {
+                    textValue19 = color.label;
+                }
+                row.fighter.setText(textValue19);
                 row.tag.setText('');
                 return;
             }
@@ -1943,33 +2543,136 @@ export class OnlineLobbyScene extends Phaser.Scene {
             row.name.setText(personName(member)).setColor(color.css);
             this.linkProfile(row, member);
             if (status) row.status.setText(status.label).setColor(status.color).setX(row.name.x + row.name.width + MEMBER_STATUS_GAP);
-            const tag = personTag(member) ? `${personTag(member)}   ` : '';
-            row.fighter.setText(`${tag}${character?.name ?? member.character} - ${member.variant}${mode.teams ? `   TEAM ${color.label}` : ''}`.toUpperCase());
-            const labels = [index === 0 ? 'HOST' : '', member.ready ? 'READY' : 'NOT READY', member.you ? 'YOU' : ''];
-            row.tag.setText(member.bot ? (lobby.host ? '' : 'CPU') : labels.filter(Boolean).join(' / '))
-                .setColor(member.ready ? COLORS.accent : COLORS.error);
+            let tag;
+            if (personTag(member)) {
+                tag = `${personTag(member)}   `;
+            } else {
+                tag = '';
+            }
+            let textValue20;
+            if (mode.teams) {
+                textValue20 = `   TEAM ${color.label}`;
+            } else {
+                textValue20 = '';
+            }
+            row.fighter.setText(`${tag}${character?.name ?? member.character} - ${member.variant}${textValue20}`.toUpperCase());
+            let labelsPart4;
+            if (index === 0) {
+                labelsPart4 = 'HOST';
+            } else {
+                labelsPart4 = '';
+            }
+            let labelsPart5;
+            if (member.ready) {
+                labelsPart5 = 'READY';
+            } else {
+                labelsPart5 = 'NOT READY';
+            }
+            let labelsPart6;
+            if (member.you) {
+                labelsPart6 = 'YOU';
+            } else {
+                labelsPart6 = '';
+            }
+            const labels = [labelsPart4, labelsPart5, labelsPart6];
+            let textValue21;
+            if (member.bot) {
+                if (lobby.host) {
+                    textValue21 = '';
+                } else {
+                    textValue21 = 'CPU';
+                }
+            } else {
+                textValue21 = labels.filter(Boolean).join(' / ');
+            }
+            let colorValue13;
+            if (member.ready) {
+                colorValue13 = COLORS.accent;
+            } else {
+                colorValue13 = COLORS.error;
+            }
+            row.tag.setText(textValue21)
+                .setColor(colorValue13);
         });
         const full = lobby.members.length >= mode.players;
         const canStart = full && this.everyoneReady;
         const rejected = Boolean(this.startErrorTimer);
-        this.startButton.box.setVisible(visible && lobby.host).setAlpha(canStart || rejected ? 1 : 0.5)
-            .setStrokeStyle(4, rejected ? HEX.error : HEX.border);
-        this.startButton.text.setVisible(visible && lobby.host).setAlpha(canStart || rejected ? 1 : 0.4)
-            .setColor(rejected ? COLORS.error : COLORS.text);
+        let alphaValue7;
+        if (canStart || rejected) {
+            alphaValue7 = 1;
+        } else {
+            alphaValue7 = 0.5;
+        }
+        let strokeStyleValue8;
+        if (rejected) {
+            strokeStyleValue8 = HEX.error;
+        } else {
+            strokeStyleValue8 = HEX.border;
+        }
+        this.startButton.box.setVisible(visible && lobby.host).setAlpha(alphaValue7)
+            .setStrokeStyle(4, strokeStyleValue8);
+        let alphaValue8;
+        if (canStart || rejected) {
+            alphaValue8 = 1;
+        } else {
+            alphaValue8 = 0.4;
+        }
+        let colorValue14;
+        if (rejected) {
+            colorValue14 = COLORS.error;
+        } else {
+            colorValue14 = COLORS.text;
+        }
+        this.startButton.text.setVisible(visible && lobby.host).setAlpha(alphaValue8)
+            .setColor(colorValue14);
         const ready = this.isReady;
-        this.readyButton.box.setVisible(visible).setStrokeStyle(4, ready ? HEX.accent : HEX.border);
-        this.readyButton.text.setVisible(visible).setText(ready ? 'UNREADY' : 'READY')
-            .setColor(ready ? COLORS.accent : COLORS.text);
-        const layout = lobby.host ? HOST_BUTTON_X : GUEST_BUTTON_X;
+        let strokeStyleValue9;
+        if (ready) {
+            strokeStyleValue9 = HEX.accent;
+        } else {
+            strokeStyleValue9 = HEX.border;
+        }
+        this.readyButton.box.setVisible(visible).setStrokeStyle(4, strokeStyleValue9);
+        let textValue22;
+        if (ready) {
+            textValue22 = 'UNREADY';
+        } else {
+            textValue22 = 'READY';
+        }
+        let colorValue15;
+        if (ready) {
+            colorValue15 = COLORS.accent;
+        } else {
+            colorValue15 = COLORS.text;
+        }
+        this.readyButton.text.setVisible(visible).setText(textValue22)
+            .setColor(colorValue15);
+        let layout;
+        if (lobby.host) {
+            layout = HOST_BUTTON_X;
+        } else {
+            layout = GUEST_BUTTON_X;
+        }
         this.placeLobbyButton(this.readyButton, layout.ready);
         this.placeLobbyButton(this.leaveButton, layout.leave);
         if (lobby.host) this.placeLobbyButton(this.startButton, layout.start);
-        const waiting = lobby.private && lobby.host ? 'INVITE PLAYERS TO FILL THE SLOTS' : 'WAITING FOR PLAYERS';
+        let waiting;
+        if (lobby.private && lobby.host) {
+            waiting = 'INVITE PLAYERS TO FILL THE SLOTS';
+        } else {
+            waiting = 'WAITING FOR PLAYERS';
+        }
         let status;
         if (!ready) status = 'PICK YOUR FIGHTER, THEN PRESS READY';
         else if (!lobby.host) status = 'YOU ARE READY. WAITING FOR THE HOST';
         else if (!full) status = `${waiting} (${lobby.members.length}/${mode.players})`;
-        else status = this.everyoneReady ? 'EVERYONE IS READY. PRESS START!' : 'WAITING FOR EVERYONE TO READY UP';
+        else {
+            if (this.everyoneReady) {
+                status = 'EVERYONE IS READY. PRESS START!';
+            } else {
+                status = 'WAITING FOR EVERYONE TO READY UP';
+            }
+        }
         if (rejected) this.queueText.setText(this.startError).setColor(COLORS.error);
         else this.queueText.setText(status).setColor(COLORS.accent);
     }
@@ -2085,27 +2788,72 @@ export class OnlineLobbyScene extends Phaser.Scene {
     refreshBrowseCount() {
         if (!this.browseButton?.text.active) return;
         const open = this.rooms.filter(room => !room.tournament).length;
-        this.browseButton.text.setText(open > 0 ? `BROWSE LOBBIES (${open} OPEN)` : 'BROWSE LOBBIES');
+        let textValue23;
+        if (open > 0) {
+            textValue23 = `BROWSE LOBBIES (${open} OPEN)`;
+        } else {
+            textValue23 = 'BROWSE LOBBIES';
+        }
+        this.browseButton.text.setText(textValue23);
         const tournaments = this.rooms.filter(room => room.tournament);
         const [only] = tournaments;
         let notice = '';
         if (tournaments.length === 1) {
-            const versus = only.fighters?.length === 2 ? `${only.fighters[0]} VS ${only.fighters[1]}` : only.name;
-            notice = `${only.inMatch ? 'TOURNAMENT MATCH LIVE' : 'TOURNAMENT MATCH ON'}: ${versus}. WATCH IT IN BROWSE LOBBIES`;
+            let versus;
+            if (only.fighters?.length === 2) {
+                versus = `${only.fighters[0]} VS ${only.fighters[1]}`;
+            } else {
+                versus = only.name;
+            }
+            let textValue24;
+            if (only.inMatch) {
+                textValue24 = 'TOURNAMENT MATCH LIVE';
+            } else {
+                textValue24 = 'TOURNAMENT MATCH ON';
+            }
+            notice = `${textValue24}: ${versus}. WATCH IT IN BROWSE LOBBIES`;
         } else if (tournaments.length > 1) {
             const live = tournaments.filter(room => room.inMatch).length;
-            notice = `${tournaments.length} TOURNAMENT MATCHES ON${live ? ` (${live} LIVE)` : ''}. WATCH THEM IN BROWSE LOBBIES`;
+            let textValue25;
+            if (live) {
+                textValue25 = ` (${live} LIVE)`;
+            } else {
+                textValue25 = '';
+            }
+            notice = `${tournaments.length} TOURNAMENT MATCHES ON${textValue25}. WATCH THEM IN BROWSE LOBBIES`;
         }
         this.tournamentNotice.setText(notice.toUpperCase()).setVisible(this.screen === 'home' && Boolean(notice));
     }
 
     refreshQuickCount() {
         if (!this.quickButton?.text.active) return;
-        const others = Math.max(0, this.quickWaiting - (this.queueState === 'queued' ? 1 : 0));
-        this.quickButton.text.setText(this.quickWaiting > 0 ? `QUICK 1V1 (${this.quickWaiting} WAITING)` : 'QUICK 1V1');
-        this.quickCountText.setText(others > 0
-            ? `${others} OTHER PLAYER${others === 1 ? ' IS' : 'S ARE'} WAITING IN QUICK 1V1`
-            : 'NO ONE ELSE IS WAITING IN QUICK 1V1 YET');
+        let maxArg;
+        if (this.queueState === 'queued') {
+            maxArg = 1;
+        } else {
+            maxArg = 0;
+        }
+        const others = Math.max(0, this.quickWaiting - maxArg);
+        let textValue26;
+        if (this.quickWaiting > 0) {
+            textValue26 = `QUICK 1V1 (${this.quickWaiting} WAITING)`;
+        } else {
+            textValue26 = 'QUICK 1V1';
+        }
+        this.quickButton.text.setText(textValue26);
+        let textValue27;
+        if (others > 0) {
+            let textValue28;
+            if (others === 1) {
+                textValue28 = ' IS';
+            } else {
+                textValue28 = 'S ARE';
+            }
+            textValue27 = `${others} OTHER PLAYER${textValue28} WAITING IN QUICK 1V1`;
+        } else {
+            textValue27 = 'NO ONE ELSE IS WAITING IN QUICK 1V1 YET';
+        }
+        this.quickCountText.setText(textValue27);
     }
 
     refreshQueue(time = this.time.now) {
@@ -2221,7 +2969,13 @@ export class OnlineLobbyScene extends Phaser.Scene {
     }
 
     sendJoinRoom(room) {
-        this.sendChoice('joinLobby', room.tournament ? { room: room.id, watch: true } : { room: room.id });
+        let sendChoiceArg;
+        if (room.tournament) {
+            sendChoiceArg = { room: room.id, watch: true };
+        } else {
+            sendChoiceArg = { room: room.id };
+        }
+        this.sendChoice('joinLobby', sendChoiceArg);
         this.queueState = 'joining';
         this.queueText.setText('JOINING...');
     }
@@ -2251,7 +3005,13 @@ export class OnlineLobbyScene extends Phaser.Scene {
         this.queueState = 'idle';
         this.lobby = null;
         this.invitesSent.clear();
-        this.showScreen(wasTournament ? 'home' : 'browse');
+        let showScreenArg2;
+        if (wasTournament) {
+            showScreenArg2 = 'home';
+        } else {
+            showScreenArg2 = 'browse';
+        }
+        this.showScreen(showScreenArg2);
         if (wasTournament) this.fixLockedSelection();
     }
 
@@ -2261,9 +3021,15 @@ export class OnlineLobbyScene extends Phaser.Scene {
         if (this.screen === 'quick') this.refreshQueue();
         const others = match.roster.filter(entry => entry.slot !== match.slot);
         if (match.spectator) this.queueText.setText(`SPECTATING ${match.roster.map(entry => entry.name).join(' VS ')}`);
-        else this.queueText.setText(others.length === 1
-            ? `VS ${others[0].name}  (${others[0].character.toUpperCase()})`
-            : `${match.mode.toUpperCase()} STARTING!`);
+        else {
+            let textValue29;
+            if (others.length === 1) {
+                textValue29 = `VS ${others[0].name}  (${others[0].character.toUpperCase()})`;
+            } else {
+                textValue29 = `${match.mode.toUpperCase()} STARTING!`;
+            }
+            this.queueText.setText(textValue29);
+        }
         this.sound.play('hover2');
         this.time.delayedCall(600, () => {
             const { character, variant } = this.getChoice();

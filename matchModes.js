@@ -26,12 +26,20 @@ export function isValidMode(mode) {
 
 export function buildRoster(modeKey, entries) {
     const mode = MATCH_MODES[modeKey];
-    return entries.map((entry, index) => ({
-        ...entry,
-        slot: SLOTS[index],
-        color: mode.colors[index],
-        team: mode.teams ? mode.teams[index] : index
-    }));
+    return entries.map((entry, index) => {
+        let teamValue;
+        if (mode.teams) {
+            teamValue = mode.teams[index];
+        } else {
+            teamValue = index;
+        }
+        return {
+            ...entry,
+            slot: SLOTS[index],
+            color: mode.colors[index],
+            team: teamValue
+        };
+    });
 }
 
 export function isTeamMode(modeKey) {

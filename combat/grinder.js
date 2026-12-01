@@ -43,8 +43,16 @@ export function setGrindFloat(scene, attacker, floating, {
 } = {}) {
     if (!attacker.body) return;
     const worldGravity = scene.physics.world.gravity.y;
-    attacker.body.gravity.y = floating ? -worldGravity * (1 - gravityScale) : 0;
-    attacker.grindFloatAt = floating ? scene.time.now : 0;
+    if (floating) {
+        attacker.body.gravity.y = -worldGravity * (1 - gravityScale);
+    } else {
+        attacker.body.gravity.y = 0;
+    }
+    if (floating) {
+        attacker.grindFloatAt = scene.time.now;
+    } else {
+        attacker.grindFloatAt = 0;
+    }
     if (floating && attacker.body.velocity.y > maxFallSpeed) {
         attacker.setVelocityY(maxFallSpeed);
     }
@@ -54,7 +62,10 @@ function grindReach(attacker, victim, range, upwardScale = UPWARD_RANGE_SCALE) {
     const dx = victim.x - attacker.x;
     const dy = victim.y - attacker.y;
     const upward = attacker.lastDir.y < 0 || (dy < 0 && Math.abs(dy) > Math.abs(dx));
-    return upward ? range * upwardScale : range;
+    if (upward) {
+        return range * upwardScale;
+    }
+    return range;
 }
 
 export function grindTick(api, scene, attacker, victim, lastContactAt, {
@@ -85,7 +96,10 @@ export function grindTick(api, scene, attacker, victim, lastContactAt, {
     const now = scene.time.now;
     if (blocksHit(scene, victim, attacker, chipDamage, { minCost: blockCost, rebound: reboundOnBlock, special })) {
         if (!blockedBuildsContact) return 0;
-        return lastContactAt > 0 ? now - lastContactAt : 0;
+        if (lastContactAt > 0) {
+            return now - lastContactAt;
+        }
+        return 0;
     }
     victim.KBmultiplier += chipDamage * api.getAttackDamageScale(attacker);
     victim.hitstunUntil = now + hitstun;
@@ -98,7 +112,10 @@ export function grindTick(api, scene, attacker, victim, lastContactAt, {
             victim.willDecelerate = true;
         }
     });
-    return lastContactAt > 0 ? now - lastContactAt : 0;
+    if (lastContactAt > 0) {
+        return now - lastContactAt;
+    }
+    return 0;
 }
 
 export function grindExplosion(api, scene, attacker, victim, {

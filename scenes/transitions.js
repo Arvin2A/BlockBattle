@@ -23,14 +23,25 @@ export function slideInFromSides(scene, groups, duration = 550, stagger = 90) {
     const width = scene.scale.width;
     let length = 0;
     groups.forEach((entry, index) => {
-        const group = Array.isArray(entry) ? entry : entry.objects;
+        let group;
+        if (Array.isArray(entry)) {
+            group = entry;
+        } else {
+            group = entry.objects;
+        }
         const ease = entry.ease ?? 'Back.easeOut';
         const groupDuration = entry.duration ?? duration;
         length = Math.max(length, index * stagger + groupDuration);
         const fromLeft = group[0].getBounds().centerX < width / 2;
         for (const obj of group) {
             const targetX = obj.x;
-            obj.x = targetX + (fromLeft ? -width : width);
+            let xPart;
+            if (fromLeft) {
+                xPart = -width;
+            } else {
+                xPart = width;
+            }
+            obj.x = targetX + xPart;
             scene.tweens.add({ targets: obj, x: targetX, delay: index * stagger, duration: groupDuration, ease });
         }
     });

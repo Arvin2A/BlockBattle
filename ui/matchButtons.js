@@ -20,7 +20,10 @@ export function getButtonTint(scene) {
 export function buttonTexture(scene, key) {
     const tint = getButtonTint(scene);
     const grey = GREY_TEXTURES[key];
-    return tint !== null && grey && scene.textures.exists(grey) ? grey : key;
+    if (tint !== null && grey && scene.textures.exists(grey)) {
+        return grey;
+    }
+    return key;
 }
 
 export function skinButton(scene, image) {

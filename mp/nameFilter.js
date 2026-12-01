@@ -89,21 +89,38 @@ const LOOSE_LETTERS = { g: '[gq]' };
 function runPattern(text, wild, loose = false) {
     return text.replace(/(.)\1*/g, run => {
         const count = `{${run.length},}`;
-        if (!'aeiou'.includes(run[0])) return loose ? `(?:${LOOSE_LETTERS[run[0]] ?? run[0]}h*)${count}` : run[0] + count;
-        return (wild ? `[${run[0]}${WILD}]` : run[0]) + count + 'h*';
+        if (!'aeiou'.includes(run[0])) {
+            if (loose) {
+                return `(?:${LOOSE_LETTERS[run[0]] ?? run[0]}h*)${count}`;
+            }
+            return run[0] + count;
+        }
+        let choice;
+        if (wild) {
+            choice = `[${run[0]}${WILD}]`;
+        } else {
+            choice = run[0];
+        }
+        return choice + count + 'h*';
     });
 }
 
 function parseEntry(text) {
-    return text.split(/(\{[^}]*\})/).filter(Boolean).map(piece => piece.startsWith('{')
-        ? piece.slice(1, -1).split('|').map(alt => squash(normalize(alt, '$&')))
-        : [squash(normalize(piece, '$&'))]);
+    return text.split(/(\{[^}]*\})/).filter(Boolean).map(piece => {
+        if (piece.startsWith('{')) {
+            return piece.slice(1, -1).split('|').map(alt => squash(normalize(alt, '$&')));
+        }
+        return [squash(normalize(piece, '$&'))];
+    });
 }
 
 function entryPattern(pieces, wild, loose = false) {
-    return pieces.map(alts => alts.length === 1
-        ? runPattern(alts[0], wild, loose)
-        : `(?:${alts.map(alt => runPattern(alt, wild, loose)).join('|')})`).join('');
+    return pieces.map(alts => {
+        if (alts.length === 1) {
+            return runPattern(alts[0], wild, loose);
+        }
+        return `(?:${alts.map(alt => runPattern(alt, wild, loose)).join('|')})`;
+    }).join('');
 }
 
 const PHRASE_FILLERS = [
@@ -114,17 +131,33 @@ const PHRASE_GAP = `(?: ?(?:${PHRASE_FILLERS.join('|')}))* ?`;
 
 function phrasePattern(line, iOrL) {
     const anchored = /\s\$$/.test(line);
-    const body = anchored ? line.replace(/\s\$$/, '') : line;
+    let body;
+    if (anchored) {
+        body = line.replace(/\s\$$/, '');
+    } else {
+        body = line;
+    }
     const pieces = body.match(/\{[^}]*\}|[^\s{}]+/g) ?? [];
     const parts = pieces.map(piece => {
-        const alts = piece.startsWith('{') ? piece.slice(1, -1).split('|') : [piece];
+        let alts;
+        if (piece.startsWith('{')) {
+            alts = piece.slice(1, -1).split('|');
+        } else {
+            alts = [piece];
+        }
         const options = alts.map(alt => alt.trim().split(/\s+/).filter(Boolean)
             .map(word => runPattern(normalize(word, iOrL).replace(/[^a-z]/g, ''), false))
             .join(' ?'));
         return `(?:${options.join('|')})`;
     });
     if (!parts.length) return null;
-    return new RegExp(`(?:^| )${parts.join(PHRASE_GAP)}s*${anchored ? '$' : '(?: |$)'}`);
+    let textValue;
+    if (anchored) {
+        textValue = '$';
+    } else {
+        textValue = '(?: |$)';
+    }
+    return new RegExp(`(?:^| )${parts.join(PHRASE_GAP)}s*${textValue}`);
 }
 
 function phraseText(name, iOrL) {
@@ -134,7 +167,12 @@ function phraseText(name, iOrL) {
 
 function firstLetters(line) {
     const body = line.replace(/^[\^*=\-&]+/, '');
-    const alts = body.startsWith('{') ? body.slice(1, body.indexOf('}')).split('|') : [body];
+    let alts;
+    if (body.startsWith('{')) {
+        alts = body.slice(1, body.indexOf('}')).split('|');
+    } else {
+        alts = [body];
+    }
     return alts.map(alt => alt.trim()[0]?.toLowerCase()).filter(letter => /[a-z]/.test(letter ?? ''));
 }
 
@@ -142,7 +180,12 @@ function createLowercaseFilter(lines) {
     if (!lines.length) return () => false;
     const isBlocked = createNameFilter(lines.join('\n'));
     const capitals = new Set(lines.flatMap(firstLetters).map(letter => letter.toUpperCase()));
-    return name => isBlocked(toAsciiName(name).replace(/[A-Z]/g, letter => capitals.has(letter) ? '_' : letter));
+    return name => isBlocked(toAsciiName(name).replace(/[A-Z]/g, letter => {
+        if (capitals.has(letter)) {
+            return '_';
+        }
+        return letter;
+    }));
 }
 
 export function createNameFilter(wordListText) {
@@ -157,7 +200,12 @@ export function createNameFilter(wordListText) {
     const phrases = { i: [], l: [] };
     for (const rawLine of allLines.filter(line => !line.startsWith('~'))) {
         const severe = rawLine.startsWith('^');
-        const line = severe ? rawLine.slice(1) : rawLine;
+        let line;
+        if (severe) {
+            line = rawLine.slice(1);
+        } else {
+            line = rawLine;
+        }
         if (line.startsWith('&')) {
             for (const iOrL of ['i', 'l']) {
                 const pattern = phrasePattern(line.slice(1).trim(), iOrL);
@@ -168,11 +216,22 @@ export function createNameFilter(wordListText) {
         const anywhere = line.startsWith('*');
         const wholeOnly = line.startsWith('=');
         const atEnd = line.startsWith('-');
-        const pieces = parseEntry(anywhere || wholeOnly || atEnd ? line.slice(1) : line);
+        let parseEntryArg;
+        if (anywhere || wholeOnly || atEnd) {
+            parseEntryArg = line.slice(1);
+        } else {
+            parseEntryArg = line;
+        }
+        const pieces = parseEntry(parseEntryArg);
         const word = pieces.map(alts => alts[0]).join('');
         if (!word) continue;
         const hidden = !wholeOnly && !atEnd && (anywhere || word.length >= MIN_HIDDEN_WORD_LENGTH);
-        const beforeVowel = /ass$/.test(word) ? '(?![aeiou])' : '';
+        let beforeVowel;
+        if (/ass$/.test(word)) {
+            beforeVowel = '(?![aeiou])';
+        } else {
+            beforeVowel = '';
+        }
         const pattern = entryPattern(pieces, false, severe) + beforeVowel;
         // A plural s on the end still counts as the whole word.
         wholeWords.push(new RegExp(`^${pattern}s*$`));
@@ -280,7 +339,10 @@ function swapStarts(a, b) {
     const [startA, startB] = [startLength(a), startLength(b)];
     if (startA < 1 || startB < 1) return null;
     const [newA, newB] = [b.slice(0, startB) + a.slice(startA), a.slice(0, startA) + b.slice(startB)];
-    return newA.toLowerCase() === a.toLowerCase() ? null : [newA, newB];
+    if (newA.toLowerCase() === a.toLowerCase()) {
+        return null;
+    }
+    return [newA, newB];
 }
 
 function swappedStarts(name) {
@@ -288,7 +350,13 @@ function swappedStarts(name) {
     const separate = [];
     for (let i = 0; i + 1 < words.length; i++) separate.push(swapStarts(words[i], words[i + 1]));
     const glued = [];
-    for (const word of words.length > 1 ? [...words, words.join('')] : words) {
+    let choiceValue;
+    if (words.length > 1) {
+        choiceValue = [...words, words.join('')];
+    } else {
+        choiceValue = words;
+    }
+    for (const word of choiceValue) {
         for (let cut = MIN_GLUED_PART_LENGTH; cut <= word.length - MIN_GLUED_PART_LENGTH; cut++) {
             glued.push(swapStarts(word.slice(0, cut), word.slice(cut)));
         }

@@ -16,7 +16,10 @@ let syncing = null;
 let started = false;
 
 function post(route, body) {
-    return isOnlineConfigured() ? postJson(getHomeHttpUrl(`account/${route}`), body) : Promise.resolve({ error: 'offline' });
+    if (isOnlineConfigured()) {
+        return postJson(getHomeHttpUrl(`account/${route}`), body);
+    }
+    return Promise.resolve({ error: 'offline' });
 }
 
 function takeServerSave(result) {

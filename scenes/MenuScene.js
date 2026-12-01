@@ -45,9 +45,12 @@ function getVersionColor(version) {
     const b = h & 0xFF;
 
     const brightness = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    const lift = brightness < MIN_VERSION_COLOR_BRIGHTNESS
-        ? (MIN_VERSION_COLOR_BRIGHTNESS - brightness) / (255 - brightness)
-        : 0;
+    let lift;
+    if (brightness < MIN_VERSION_COLOR_BRIGHTNESS) {
+        lift = (MIN_VERSION_COLOR_BRIGHTNESS - brightness) / (255 - brightness);
+    } else {
+        lift = 0;
+    }
 
     return `#${[r, g, b]
         .map(v => Math.round(v + (255 - v) * lift).toString(16).padStart(2, "0"))
@@ -76,10 +79,21 @@ export class MenuScene extends Phaser.Scene {
     }
 
     create() {
-        const invite = isOnlineConfigured() ? takeInviteFromUrl() : null;
+        let invite;
+        if (isOnlineConfigured()) {
+            invite = takeInviteFromUrl();
+        } else {
+            invite = null;
+        }
         if (invite) {
             changeBotMode(false);
-            this.scene.start('OnlineLobbyScene', invite.code ? { autoJoin: invite.code } : { notice: invite.error });
+            let startArg;
+            if (invite.code) {
+                startArg = { autoJoin: invite.code };
+            } else {
+                startArg = { notice: invite.error };
+            }
+            this.scene.start('OnlineLobbyScene', startArg);
             return;
         }
         this.cameras.main.fadeIn(200, 0, 0, 0);
@@ -906,7 +920,12 @@ export class MenuScene extends Phaser.Scene {
             let activeTab = null;
             let updateIndex = 0;
 
-            const updateLabel = update => update.name ? `${update.name} (${update.date})` : `UPDATE ${update.date}`;
+            const updateLabel = update => {
+                if (update.name) {
+                    return `${update.name} (${update.date})`;
+                }
+                return `UPDATE ${update.date}`;
+            };
 
             const selectorText = this.add.text(
                 500, 140, "", {
@@ -1064,8 +1083,24 @@ export class MenuScene extends Phaser.Scene {
                 selectorObjects.forEach(object => object.setVisible(Boolean(updates)));
                 if (!updates) return;
                 selectorText.setText(updateLabel(updates[updateIndex]));
-                [olderArrow.box, olderArrow.text].forEach(object => object.setAlpha(updateIndex < updates.length - 1 ? 1 : 0.3));
-                [newerArrow.box, newerArrow.text].forEach(object => object.setAlpha(updateIndex > 0 ? 1 : 0.3));
+                [olderArrow.box, olderArrow.text].forEach(object => {
+                    let alphaValue;
+                    if (updateIndex < updates.length - 1) {
+                        alphaValue = 1;
+                    } else {
+                        alphaValue = 0.3;
+                    }
+                    return object.setAlpha(alphaValue);
+                });
+                [newerArrow.box, newerArrow.text].forEach(object => {
+                    let alphaValue2;
+                    if (updateIndex > 0) {
+                        alphaValue2 = 1;
+                    } else {
+                        alphaValue2 = 0.3;
+                    }
+                    return object.setAlpha(alphaValue2);
+                });
             };
 
             const showUpdate = index => {
@@ -1085,14 +1120,38 @@ export class MenuScene extends Phaser.Scene {
 
                 tabObjects.forEach((tabObject, i) => {
                     const active = i === index;
-                    tabObject.box.setFillStyle(active ? 0x333333 : 0x202020);
-                    tabObject.box.setStrokeStyle(2, active ? 0xaaaaaa : 0x444444);
-                    tabObject.text.setColor(active ? changelogColor : "#aaaaaa");
+                    let fillStyle;
+                    if (active) {
+                        fillStyle = 0x333333;
+                    } else {
+                        fillStyle = 0x202020;
+                    }
+                    tabObject.box.setFillStyle(fillStyle);
+                    let strokeStyle;
+                    if (active) {
+                        strokeStyle = 0xaaaaaa;
+                    } else {
+                        strokeStyle = 0x444444;
+                    }
+                    tabObject.box.setStrokeStyle(2, strokeStyle);
+                    let colorValue;
+                    if (active) {
+                        colorValue = changelogColor;
+                    } else {
+                        colorValue = "#aaaaaa";
+                    }
+                    tabObject.text.setColor(colorValue);
                 });
 
                 changelogPanel?.destroy();
                 refreshSelector();
-                buildPanel(tabs[index].updates ? tabs[index].updates[0].entries : tabs[index].entries);
+                let buildPanelArg;
+                if (tabs[index].updates) {
+                    buildPanelArg = tabs[index].updates[0].entries;
+                } else {
+                    buildPanelArg = tabs[index].entries;
+                }
+                buildPanel(buildPanelArg);
             };
 
             tabObjects.forEach((tabObject, i) => {
@@ -1266,10 +1325,16 @@ export class MenuScene extends Phaser.Scene {
         // The arrow beside this button flips it between VS CPU and SIMULATION
         // (bot vs bot). The choice stays until the page is reloaded.
         let simulationSelected = simulationMode;
+        let textArg;
+        if (simulationSelected) {
+            textArg = 'SIMULATION';
+        } else {
+            textArg = 'PLAY VS CPU';
+        }
         const botText = this.add.text(
             882,
             420,
-            simulationSelected ? 'SIMULATION' : 'PLAY VS CPU',
+            textArg,
             {
                 fontFamily: 'VCROSD',
                 fontSize: '26px',
@@ -1297,8 +1362,20 @@ export class MenuScene extends Phaser.Scene {
             0xffffff
         ); 
        const showBotMode = () => {
-            botText.setText(simulationSelected ? 'SIMULATION' : 'PLAY VS CPU');
-            modeArrow.setScale(simulationSelected ? -1 : 1, 1);
+            let textValue;
+            if (simulationSelected) {
+                textValue = 'SIMULATION';
+            } else {
+                textValue = 'PLAY VS CPU';
+            }
+            botText.setText(textValue);
+            let scaleValue;
+            if (simulationSelected) {
+                scaleValue = -1;
+            } else {
+                scaleValue = 1;
+            }
+            modeArrow.setScale(scaleValue, 1);
         };
         showBotMode();
         const toggleBotMode = () => {
@@ -1371,9 +1448,25 @@ export class MenuScene extends Phaser.Scene {
         const setOnlineState = (ready, label, color) => {
             onlineReady = ready;
             onlineStatus.setText(label).setColor(color);
-            onlineText.setAlpha(ready ? 1 : 0.4);
-            onlineBox.setAlpha(ready ? 1 : 0.6);
-            onlineBox.input.cursor = ready ? 'pointer' : 'default';
+            let alphaValue3;
+            if (ready) {
+                alphaValue3 = 1;
+            } else {
+                alphaValue3 = 0.4;
+            }
+            onlineText.setAlpha(alphaValue3);
+            let alphaValue4;
+            if (ready) {
+                alphaValue4 = 1;
+            } else {
+                alphaValue4 = 0.6;
+            }
+            onlineBox.setAlpha(alphaValue4);
+            if (ready) {
+                onlineBox.input.cursor = 'pointer';
+            } else {
+                onlineBox.input.cursor = 'default';
+            }
         };
 
         const openOnline = () => {

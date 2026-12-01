@@ -36,11 +36,26 @@ function landscaperSwingFeel(api, scene, attacker, { withSound, carry }) {
     const now = scene.time.now;
     const { body } = attacker;
     const foes = api.getEnemies(scene, attacker).filter(foe => foe.active && foe.body);
-    const carried = carry ? foes.filter(foe => foe.lastHitAt === now) : [];
-    const lead = facing > 0 ? body.right : body.left;
+    let carried;
+    if (carry) {
+        carried = foes.filter(foe => foe.lastHitAt === now);
+    } else {
+        carried = [];
+    }
+    let lead;
+    if (facing > 0) {
+        lead = body.right;
+    } else {
+        lead = body.left;
+    }
     const blockingGap = foes
         .filter(foe => !carried.includes(foe) && foe.body.bottom > body.top && foe.body.top < body.bottom)
-        .map(foe => (facing > 0 ? foe.body.left - lead : lead - foe.body.right))
+        .map(foe => {
+            if (facing > 0) {
+                return foe.body.left - lead;
+            }
+            return lead - foe.body.right;
+        })
         .filter(gap => gap >= 0)
         .reduce((nearest, gap) => Math.min(nearest, gap), Infinity);
     const distance = Math.min(step.distance, blockingGap);
@@ -101,9 +116,14 @@ function placeScythe(scythe, player, angle, facing) {
 
 function fadeScythe(scene, scythe, follow = null) {
     if (!scythe.active) return;
-    const removeFollow = follow ? addSceneUpdateListener(scene, () => {
+    let removeFollow;
+    if (follow) {
+        removeFollow = addSceneUpdateListener(scene, () => {
         if (scythe.active) follow();
-    }) : () => {};
+    });
+    } else {
+        removeFollow = () => {};
+    }
     scene.tweens.add({
         targets: scythe,
         alpha: 0,
@@ -121,7 +141,12 @@ function tryGruelingSlam(api, scene, player, target, direction, currentTime) {
     if (currentTime < player.nextSideSpecialTime) return;
 
     if (currentTime - player.lastTap[direction] < dtapDelay || player.isBot) {
-        const facing = direction === 'left' ? -1 : 1;
+        let facing;
+        if (direction === 'left') {
+            facing = -1;
+        } else {
+            facing = 1;
+        }
         player.lastDir = { x: facing, y: 0 };
         player.isUsingSideSpecial = true;
         player.canAttack = false;
@@ -176,20 +201,40 @@ function tryGruelingSlam(api, scene, player, target, direction, currentTime) {
 
 function landGruelingSlam(api, scene, player, target, scythe, facing, options = {}) {
     const targetGrounded = isGrounded(target);
+    let strikeArg;
+    if (options.direction) {
+        strikeArg = { direction: options.direction };
+    } else {
+        strikeArg = {};
+    }
+    let hitstunValue;
+    if (targetGrounded) {
+        hitstunValue = SLAM.groundPinMs;
+    } else {
+        hitstunValue = SLAM.airPinMs + SLAM.crashTimeoutMs;
+    }
     const hit = api.strike(scene, player, target, {
         special: true,
         range: options.range ?? SLAM.range,
         bypass: { ignoreCanAttack: true, ignoreAttackerStun: true, allowTargetBelow: true, ...options.bypass },
-        ...(options.direction ? { direction: options.direction } : {}),
+        ...strikeArg,
         damage: options.damage ?? SLAM.damage * SIDE_SPECIAL_POWER,
         plankDamage: 0.15,
-        hitstun: targetGrounded ? SLAM.groundPinMs : SLAM.airPinMs + SLAM.crashTimeoutMs,
+        hitstun: hitstunValue,
         hitstunGrowth: false,
         hitFreeze: 90,
         sound: 'slamimpact',
         noDeathRay: true,
         resetCombo: false,
-        knockback: () => ({ x: 0, y: targetGrounded ? 0 : SLAM.crashSpeed }),
+        knockback: () => {
+            let yValue;
+            if (targetGrounded) {
+                yValue = 0;
+            } else {
+                yValue = SLAM.crashSpeed;
+            }
+            return { x: 0, y: yValue };
+        },
         holdsOnLanding: true,
         decelerateAfter: 50,
         onHit: () => target.flash(),
@@ -321,9 +366,12 @@ function tryWhirlDrop(api, scene, player, currentTime) {
     api.applySkin(scythe, player.skin);
     scene.objs.add(scythe);
     const startedAt = scene.time.now;
-    const whirl = canPlaySound(scene, WHIRL_DROP.sound)
-        ? scene.sound.add(WHIRL_DROP.sound, { loop: true, rate: WHIRL_DROP.soundRate })
-        : null;
+    let whirl;
+    if (canPlaySound(scene, WHIRL_DROP.sound)) {
+        whirl = scene.sound.add(WHIRL_DROP.sound, { loop: true, rate: WHIRL_DROP.soundRate });
+    } else {
+        whirl = null;
+    }
     whirl?.play();
     scene.sound.play('whoosh');
 
@@ -341,18 +389,32 @@ function tryWhirlDrop(api, scene, player, currentTime) {
     };
     const landOn = foe => {
         const foeGrounded = isGrounded(foe);
+        let hitstunValue2;
+        if (foeGrounded) {
+            hitstunValue2 = SLAM.groundPinMs;
+        } else {
+            hitstunValue2 = SLAM.airPinMs + SLAM.crashTimeoutMs;
+        }
         const hit = api.landHit(scene, player, foe, {
             special: true,
             damage: WHIRL_DROP.damage,
             plankDamage: 0,
-            hitstun: foeGrounded ? SLAM.groundPinMs : SLAM.airPinMs + SLAM.crashTimeoutMs,
+            hitstun: hitstunValue2,
             hitstunGrowth: false,
             hitFreeze: 90,
             sound: 'slamimpact',
             noDeathRay: true,
             resetCombo: false,
             direction: { x: 0, y: 1 },
-            knockback: () => ({ x: 0, y: foeGrounded ? 0 : SLAM.crashSpeed }),
+            knockback: () => {
+                let yValue2;
+                if (foeGrounded) {
+                    yValue2 = 0;
+                } else {
+                    yValue2 = SLAM.crashSpeed;
+                }
+                return { x: 0, y: yValue2 };
+            },
             holdsOnLanding: true,
             decelerateAfter: 50,
             onHit: () => foe.flash()
@@ -416,7 +478,13 @@ function sow(api, scene, player) {
     if (now < (player.nextSowTime ?? 0)) return;
     player.nextSowTime = now + SOW.cooldownMs;
 
-    const facing = player.lastDir.x || (player.flipX ? -1 : 1);
+    let facingPart;
+    if (player.flipX) {
+        facingPart = -1;
+    } else {
+        facingPart = 1;
+    }
+    const facing = player.lastDir.x || facingPart;
     scene.sound.play('whoosh');
     for (let i = 0; i < SOW.seeds; i++) {
         throwSeed(api, scene, player, facing * (SOW.spreadX.min + i * SOW.spreadX.step));
@@ -496,8 +564,12 @@ function tryMowLegacy(api, scene, player, target, direction, currentTime) {
             player
         );
 
-        const spinSpeed =
-            player.lastDir.x > 0 ? 0.45 : -0.45;
+        let spinSpeed;
+        if (player.lastDir.x > 0) {
+            spinSpeed = 0.45;
+        } else {
+            spinSpeed = -0.45;
+        }
 
         let returning = false;
 
@@ -510,7 +582,12 @@ function tryMowLegacy(api, scene, player, target, direction, currentTime) {
         });
         mowsound.play();
         player.isUsingSideSpecial = false;
-        let dir = (direction === 'left') ? -1 : 1
+        let dir;
+        if (direction === 'left') {
+            dir = -1;
+        } else {
+            dir = 1;
+        }
         api.overlapEnemies(scene, fakescythe, player, target => {
             if (player.hasHitSideSpecial) return;
             if (!canhit || api.isInvincible(target)) return;
@@ -896,7 +973,13 @@ function plowThroughPlanks(api, scene, player) {
         if (!plank.active || !plank.body?.enable) continue;
         if (!Phaser.Geom.Intersects.RectangleToRectangle(bounds, plank.body)) continue;
         const steel = plank.texture.key === 'strongsteel' || plank.texture.key === 'lightsteel';
-        api.damagePlank(scene, plank, steel ? MOWER.steelPlankDamage : plank.health);
+        let damagePlankArg;
+        if (steel) {
+            damagePlankArg = MOWER.steelPlankDamage;
+        } else {
+            damagePlankArg = plank.health;
+        }
+        api.damagePlank(scene, plank, damagePlankArg);
     }
 }
 
@@ -980,7 +1063,13 @@ function stopRide(player, nextState = 'ready', { quiet = false } = {}) {
 function wreckMower(api, scene, player) {
     stopRide(player, 'dismounted', { quiet: true });
     player.clippings = 0;
-    player.mowerRemountAt = scene.time.now + (player.noAbilityCooldown ? MIN_ABILITY_COOLDOWN_MS : MOWER.wreckRemountMs);
+    let mowerRemountAtPart;
+    if (player.noAbilityCooldown) {
+        mowerRemountAtPart = MIN_ABILITY_COOLDOWN_MS;
+    } else {
+        mowerRemountAtPart = MOWER.wreckRemountMs;
+    }
+    player.mowerRemountAt = scene.time.now + mowerRemountAtPart;
     if (!player.active) return;
     api.spawnExplosion(scene, { x: player.x, y: player.body.bottom - 20 }, 0.7);
     scene.sound.play('explosion');
@@ -1069,7 +1158,12 @@ function eject(api, scene, player, victim, direction) {
     };
     const watchEnemies = () => api.overlapEnemies(scene, mower, owner, enemy => {
         if (exploded || !mower.active) return;
-        const deflectScale = api.isInvincible(enemy) ? 0 : api.deflects(scene, enemy, owner, MOWER.ejectDamage * damageScale, { shieldCost: MOWER.ejectShieldCost });
+        let deflectScale;
+        if (api.isInvincible(enemy)) {
+            deflectScale = 0;
+        } else {
+            deflectScale = api.deflects(scene, enemy, owner, MOWER.ejectDamage * damageScale, { shieldCost: MOWER.ejectShieldCost });
+        }
         if (!deflectScale) {
             explode(enemy);
             return;
@@ -1095,12 +1189,22 @@ function eject(api, scene, player, victim, direction) {
     const removeUpdate = api.addSceneUpdateListener(scene, () => {
         if (!mower.active) return;
         const frozen = scene.gamePaused || scene.hitFreezeUntil > scene.time.now;
-        const dt = frozen ? 0 : Math.min(scene.game.loop.delta, 50) / 1000;
+        let dt;
+        if (frozen) {
+            dt = 0;
+        } else {
+            dt = Math.min(scene.game.loop.delta, 50) / 1000;
+        }
         speed = Math.min(EJECT.maxSpeed, speed * Math.pow(EJECT.growthPerSec, dt) + EJECT.pushPerSec * dt);
         if (api.cutNearbyGrass(scene, mower.x, mower.body.bottom - 15, EJECT.cutRange, player) > 0) {
             grassBoostUntil = scene.time.now + EJECT.grassBoostMs;
         }
-        const grassBoost = scene.time.now < grassBoostUntil ? EJECT.grassSpeedScale : 1;
+        let grassBoost;
+        if (scene.time.now < grassBoostUntil) {
+            grassBoost = EJECT.grassSpeedScale;
+        } else {
+            grassBoost = 1;
+        }
         mower.setVelocity(direction * speed * grassBoost, 0);
         const progress = (speed - EJECT.startSpeed) / (EJECT.maxSpeed - EJECT.startSpeed);
         const nextRate = EJECT.minRate + (EJECT.maxRate - EJECT.minRate) * Math.pow(progress, EJECT.rateCurve);
@@ -1169,7 +1273,13 @@ function lawnmowerDirSpecial(api, scene, player, direction, currentTime, victim)
     if (!['ready', 'ride', 'plow'].includes(player.mowerState)) return;
     if (direction === 'up') return tryMowerLaunch(api, scene, player, victim, currentTime);
     if (direction === 'down') return tryCrashRide(api, scene, player, victim, currentTime);
-    eject(api, scene, player, victim, direction === 'left' ? -1 : 1);
+    let ejectArg;
+    if (direction === 'left') {
+        ejectArg = -1;
+    } else {
+        ejectArg = 1;
+    }
+    eject(api, scene, player, victim, ejectArg);
 }
 
 const MOWER_LAUNCH = {
@@ -1208,8 +1318,18 @@ const MOWER_LAUNCH = {
 };
 
 function mowerLaunchEmitters(scene, facing) {
-    const back = facing > 0 ? { min: 170, max: 250 } : { min: 290, max: 370 };
-    const wide = facing > 0 ? { min: 130, max: 290 } : { min: 250, max: 410 };
+    let back;
+    if (facing > 0) {
+        back = { min: 170, max: 250 };
+    } else {
+        back = { min: 290, max: 370 };
+    }
+    let wide;
+    if (facing > 0) {
+        wide = { min: 130, max: 290 };
+    } else {
+        wide = { min: 250, max: 410 };
+    }
     const dirt = scene.add.particles(0, 0, '__WHITE', { ...DIRT, angle: back });
     const sparks = scene.add.particles(0, 0, '__WHITE', { ...MOWER_LAUNCH.sparks, angle: wide });
     scene.objs.add(dirt);
@@ -1291,7 +1411,13 @@ function tryMowerLaunch(api, scene, player, victim, currentTime) {
         if (phase === 'charge') {
             const t = Math.min(1, (now - startedAt) / MOWER_LAUNCH.chargeMs);
             player.mower.setRotation(-facing * MOWER_LAUNCH.tilt * Math.min(1, t * 2));
-            player.mower.setOrigin(facing > 0 ? MOWER.heldArm.x : 1 - MOWER.heldArm.x, MOWER.heldArm.y)
+            let origin;
+            if (facing > 0) {
+                origin = MOWER.heldArm.x;
+            } else {
+                origin = 1 - MOWER.heldArm.x;
+            }
+            player.mower.setOrigin(origin, MOWER.heldArm.y)
                 .setPosition(player.x + facing * MOWER.heldOffset.x, player.y + MOWER.heldOffset.y)
                 .setFlipX(facing < 0);
             const backX = player.x - facing * 10;
@@ -1517,7 +1643,18 @@ function updateMowerDirt(player, facing, active) {
 function holdClippings(api, scene, player, victim) {
     if (player.isBot || player.blocking || player.ledge) return;
     const input = scene.playerInputs?.[player.slot];
-    const heldDirection = input?.special ? (input.up ? 'up' : input.down ? 'down' : null) : null;
+    let heldDirection;
+    if (input?.special) {
+        if (input.up) {
+            heldDirection = 'up';
+        } else if (input.down) {
+            heldDirection = 'down';
+        } else {
+            heldDirection = null;
+        }
+    } else {
+        heldDirection = null;
+    }
     if (heldDirection && heldDirection !== player.mowerHeldSpecialDirection) {
         player.lastTap[heldDirection] = scene.time.now - 1;
         lawnmowerDirSpecial(api, scene, player, heldDirection, scene.time.now, victim);
@@ -1539,7 +1676,13 @@ function updateLawnmower(api, scene, player, victim) {
     if (player.mowerState === 'cord' && now >= player.mowerCordUntil) player.mowerState = 'ready';
     if (player.mowerState === 'dismounted' && now >= player.mowerRemountAt) player.mowerState = 'ready';
     if (player.mowerState === 'ready' && grinderCanResume(scene, player)) startPlow(api, scene, player, victim);
-    holdGrinderInPlace(scene, player, player.mowerState === 'plow' ? player.plowLastContactAt : 0);
+    let holdGrinderInPlaceArg;
+    if (player.mowerState === 'plow') {
+        holdGrinderInPlaceArg = player.plowLastContactAt;
+    } else {
+        holdGrinderInPlaceArg = 0;
+    }
+    holdGrinderInPlace(scene, player, holdGrinderInPlaceArg);
 
     if (player.mowerState === 'ride') {
         if (player.hitstun || player.freeze || !player.active) {
@@ -1547,7 +1690,12 @@ function updateLawnmower(api, scene, player, victim) {
             updateMowerDirt(player, facing, false);
             return;
         }
-        const boost = now < player.mowerBoostUntil ? MOWER.boost : 1;
+        let boost;
+        if (now < player.mowerBoostUntil) {
+            boost = MOWER.boost;
+        } else {
+            boost = 1;
+        }
         player.movementSpeed = player.baseMovementSpeed * player.playerSpeedScaling * MOWER.rideSpeed * boost;
         const running = boost > 1 ||
             Math.abs(player.body.velocity.x) > player.baseMovementSpeed * MOWER.rideRunSpeed;
@@ -1569,7 +1717,13 @@ function updateLawnmower(api, scene, player, victim) {
         ridePush(api, scene, player, victim);
     } else if (player.mowerState === 'plow' || player.mowerState === 'ready') {
         if (player.mower.texture.key !== 'lawnmower-held' || !player.mower.visible) showHeldMower(player);
-        player.mower.setOrigin(facing > 0 ? MOWER.heldArm.x : 1 - MOWER.heldArm.x, MOWER.heldArm.y)
+        let originValue;
+        if (facing > 0) {
+            originValue = MOWER.heldArm.x;
+        } else {
+            originValue = 1 - MOWER.heldArm.x;
+        }
+        player.mower.setOrigin(originValue, MOWER.heldArm.y)
             .setPosition(player.x + facing * MOWER.heldOffset.x, player.y + MOWER.heldOffset.y)
             .setDepth(player.depth + 1)
             .setFlipX(facing < 0);
@@ -1613,8 +1767,16 @@ function lawnmowerMeter(scene, player) {
             textColor: '#bbbbbb'
         };
     }
-    const label = player.mowerState === 'ride' ? 'RIDING' : player.mowerState === 'plow' ? 'PLOWING'
-        : player.mowerState === 'launch' ? 'LAUNCHING' : 'MOWER READY';
+    let label;
+    if (player.mowerState === 'ride') {
+        label = 'RIDING';
+    } else if (player.mowerState === 'plow') {
+        label = 'PLOWING';
+    } else if (player.mowerState === 'launch') {
+        label = 'LAUNCHING';
+    } else {
+        label = 'MOWER READY';
+    }
     return { progress: 1, color: MOWER.meterColor, text: `${label}  ${clips}`, textColor: '#ffffff' };
 }
 
@@ -1629,9 +1791,12 @@ function silenceLawnmower(scene, player) {
 }
 
 function forVariant(lawnmower, landscaper) {
-    return (api, scene, attacker, ...rest) => attacker.variant === 'LAWNMOWER'
-        ? lawnmower(api, scene, attacker, ...rest)
-        : landscaper(api, scene, attacker, ...rest);
+    return (api, scene, attacker, ...rest) => {
+        if (attacker.variant === 'LAWNMOWER') {
+            return lawnmower(api, scene, attacker, ...rest);
+        }
+        return landscaper(api, scene, attacker, ...rest);
+    };
 }
 
 export default {

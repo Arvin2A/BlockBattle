@@ -40,13 +40,20 @@ function saveSettings() {
 }
 
 export function getTouchLayout() {
-    return TOUCH_LAYOUTS.includes(settings.touchControls)
-        ? settings.touchControls
-        : (isPhoneScreen() ? 'THUMBSTICK' : 'DPAD');
+    if (TOUCH_LAYOUTS.includes(settings.touchControls)) {
+        return settings.touchControls;
+    }
+    if (isPhoneScreen()) {
+        return 'THUMBSTICK';
+    }
+    return 'DPAD';
 }
 
 function getScreenShakeOption() {
-    return SCREEN_SHAKE_OPTIONS.includes(settings.screenShake) ? settings.screenShake : 'DEFAULT';
+    if (SCREEN_SHAKE_OPTIONS.includes(settings.screenShake)) {
+        return settings.screenShake;
+    }
+    return 'DEFAULT';
 }
 
 export function getScreenShakeScale() {
@@ -67,7 +74,13 @@ function matchRunning(game) {
 
 export function applyVolume(game, inMatch = matchRunning(game)) {
     if (!game?.sound) return;
-    game.sound.volume = settings.masterVolume * (inMatch ? settings.gameVolume : 1);
+    let volumePart;
+    if (inMatch) {
+        volumePart = settings.gameVolume;
+    } else {
+        volumePart = 1;
+    }
+    game.sound.volume = settings.masterVolume * volumePart;
 }
 
 export function useMatchVolume(scene) {
@@ -83,7 +96,13 @@ const percent = value => `${Math.round(value * 100)}%`;
 
 function setEnabled({ box, text }, enabled) {
     box.setFillStyle(HEX.button).setStrokeStyle(4, HEX.border);
-    text.setColor(enabled ? COLORS.text : COLORS.cpu);
+    let color;
+    if (enabled) {
+        color = COLORS.text;
+    } else {
+        color = COLORS.cpu;
+    }
+    text.setColor(color);
     if (enabled) box.setInteractive({ useHandCursor: true });
     else box.disableInteractive();
 }
@@ -123,9 +142,11 @@ export function addSettingsButton(scene, {
 
 export function setSettingsButtonTint(scene, button, tint) {
     const grey = tint !== null && scene.textures.exists('settingsBtnGrey') && scene.textures.exists('pressedSettingsBtnGrey');
-    button.skin = grey
-        ? { texture: 'settingsBtnGrey', pressedTexture: 'pressedSettingsBtnGrey' }
-        : { texture: 'settingsBtn', pressedTexture: 'pressedSettingsBtn' };
+    if (grey) {
+        button.skin = { texture: 'settingsBtnGrey', pressedTexture: 'pressedSettingsBtnGrey' };
+    } else {
+        button.skin = { texture: 'settingsBtn', pressedTexture: 'pressedSettingsBtn' };
+    }
     button.setTexture(button.skin.texture);
     if (grey) button.setTint(tint);
     else button.clearTint();
@@ -149,10 +170,32 @@ export function openSettings(scene, { container = null, onClose } = {}) {
     const showAchievements = matchRunning(scene.game);
     const showAccount = !showAchievements && Boolean(scene.scene.manager.keys.AccountScene);
     const touchRow = 4;
-    const infoRow = touch ? 5 : 4;
-    const achievementsRow = infoRow + (showInfo ? 1 : 0);
-    const rows = achievementsRow + (showAchievements || showAccount ? 1 : 0);
-    const rowGap = rows > 5 ? 58 : 70;
+    let infoRow;
+    if (touch) {
+        infoRow = 5;
+    } else {
+        infoRow = 4;
+    }
+    let achievementsRowPart;
+    if (showInfo) {
+        achievementsRowPart = 1;
+    } else {
+        achievementsRowPart = 0;
+    }
+    const achievementsRow = infoRow + achievementsRowPart;
+    let rowsPart;
+    if (showAchievements || showAccount) {
+        rowsPart = 1;
+    } else {
+        rowsPart = 0;
+    }
+    const rows = achievementsRow + rowsPart;
+    let rowGap;
+    if (rows > 5) {
+        rowGap = 58;
+    } else {
+        rowGap = 70;
+    }
     const height = 170 + rows * rowGap;
     const top = 300 - height / 2;
 
@@ -197,10 +240,22 @@ export function openSettings(scene, { container = null, onClose } = {}) {
     add(shake.box, shake.text);
 
     label(3, 'HIT PARTICLES');
-    const particles = makeButton(scene, LAYOUT.controlX, rowY(3), LAYOUT.controlWidth, 40, hitParticlesEnabled() ? 'ON' : 'OFF', () => {
+    let makeButtonArg2;
+    if (hitParticlesEnabled()) {
+        makeButtonArg2 = 'ON';
+    } else {
+        makeButtonArg2 = 'OFF';
+    }
+    const particles = makeButton(scene, LAYOUT.controlX, rowY(3), LAYOUT.controlWidth, 40, makeButtonArg2, () => {
         settings.hitParticles = !hitParticlesEnabled();
         saveSettings();
-        particles.text.setText(hitParticlesEnabled() ? 'ON' : 'OFF');
+        let textValue;
+        if (hitParticlesEnabled()) {
+            textValue = 'ON';
+        } else {
+            textValue = 'OFF';
+        }
+        particles.text.setText(textValue);
     }, 20);
     add(particles.box, particles.text);
 
@@ -253,10 +308,16 @@ export function openSettings(scene, { container = null, onClose } = {}) {
     if (showAccount) {
         label(achievementsRow, 'ACCOUNT');
         const name = readAccount()?.name;
+        let makeButtonArg;
+        if (name && name.length > 10) {
+            makeButtonArg = 15;
+        } else {
+            makeButtonArg = 20;
+        }
         const account = makeButton(scene, LAYOUT.controlX, rowY(achievementsRow), LAYOUT.controlWidth, 40, name ?? 'SIGN IN', () => {
             dismiss();
             openOverlayScene(scene, 'AccountScene', { onClose: () => openSettings(scene, { container, onClose }) });
-        }, name && name.length > 10 ? 15 : 20);
+        }, makeButtonArg);
         if (name) account.text.setColor(COLORS.accent);
         add(account.box, account.text);
     }

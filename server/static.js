@@ -76,11 +76,17 @@ export function createStaticHandler(distDir, basePath) {
                     return;
                 }
                 const type = CONTENT_TYPES[path.extname(filePath).toLowerCase()] ?? 'application/octet-stream';
+                let CacheControl;
+                if (relative.startsWith('assets/index-')) {
+                    CacheControl = 'public, max-age=31536000, immutable';
+                } else {
+                    CacheControl = 'no-cache';
+                }
                 response.writeHead(200, {
                     'Content-Type': type,
                     'Content-Length': fileStats.size,
                     // Hashed build files never change; everything else is re-checked.
-                    'Cache-Control': relative.startsWith('assets/index-') ? 'public, max-age=31536000, immutable' : 'no-cache'
+                    'Cache-Control': CacheControl
                 });
                 if (request.method === 'HEAD') {
                     response.end();

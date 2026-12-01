@@ -99,7 +99,10 @@ export function preloadGoldTextures(load) {
 export function skinTextureKey(scene, key, skin) {
     if (skin !== 'gold') return key;
     const goldKey = key + GOLD_SUFFIX;
-    return scene.textures.exists(goldKey) ? goldKey : key;
+    if (scene.textures.exists(goldKey)) {
+        return goldKey;
+    }
+    return key;
 }
 
 function swapToSkin(sprite) {
@@ -164,7 +167,10 @@ export function isGoldSkinUnlocked(characterKey) {
 function readPreferences() {
     try {
         const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-        return saved && typeof saved === 'object' ? saved : {};
+        if (saved && typeof saved === 'object') {
+            return saved;
+        }
+        return {};
     } catch {
         return {};
     }
@@ -185,5 +191,8 @@ export function setGoldSkinEnabled(characterKey, enabled) {
 }
 
 export function chosenSkin(characterKey) {
-    return isGoldSkinUnlocked(characterKey) && isGoldSkinEnabled(characterKey) ? 'gold' : null;
+    if (isGoldSkinUnlocked(characterKey) && isGoldSkinEnabled(characterKey)) {
+        return 'gold';
+    }
+    return null;
 }

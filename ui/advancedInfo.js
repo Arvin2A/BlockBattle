@@ -48,7 +48,15 @@ function parseMarkup(text) {
     for (const match of text.matchAll(MARKUP_TAG)) {
         take(text.slice(last, match.index));
         if (match[1]) stack.pop();
-        else stack.push(highlightExpired(match[3]) ? null : MARKUP_COLORS[match[2]]);
+        else {
+            let pushArg;
+            if (highlightExpired(match[3])) {
+                pushArg = null;
+            } else {
+                pushArg = MARKUP_COLORS[match[2]];
+            }
+            stack.push(pushArg);
+        }
         last = match.index + match[0].length;
     }
     take(text.slice(last));
@@ -204,7 +212,12 @@ export function openAdvancedInfo(scene, {
         let order = 0;
         lines.forEach((line, lineIndex) => {
             const found = plain.indexOf(line, cursor);
-            const lineStart = found < 0 ? cursor : found;
+            let lineStart;
+            if (found < 0) {
+                lineStart = cursor;
+            } else {
+                lineStart = found;
+            }
             cursor = lineStart + line.length;
             let start = 0;
             while (start < line.length) {
@@ -222,7 +235,11 @@ export function openAdvancedInfo(scene, {
             }
         });
         body.length = order;
-        body.height = lines.length ? (lines.length - 1) * lineHeight + singleLineHeight : 0;
+        if (lines.length) {
+            body.height = (lines.length - 1) * lineHeight + singleLineHeight;
+        } else {
+            body.height = 0;
+        }
     };
     const showBody = count => {
         body.runs.forEach(run => {
@@ -252,7 +269,13 @@ export function openAdvancedInfo(scene, {
         if (icon.visible) icon.setTexture(iconKey).setDisplaySize(iconSize, iconSize);
         const abilities = cleanAbilities(variant.abilities) || 'Nothing extra to know about this fighter yet.';
         const highlighted = parseMarkup(abilities).colors.some(Boolean);
-        layoutBody(highlighted ? LEGEND + abilities : abilities);
+        let layoutBodyArg;
+        if (highlighted) {
+            layoutBodyArg = LEGEND + abilities;
+        } else {
+            layoutBodyArg = abilities;
+        }
+        layoutBody(layoutBodyArg);
         const targets = [
             { object: title, text: 'ADVANCED INFO' },
             { object: subtitle, text: name },

@@ -94,13 +94,19 @@ class NetClient {
             }, 5000);
 
             socket.addEventListener('open', () => {
+                let rValue;
+                if (this.reconnecting) {
+                    rValue = this.resumeKey ?? undefined;
+                } else {
+                    rValue = undefined;
+                }
                 this.sendNow({
                     t: 'hello',
                     v: PROTOCOL_VERSION,
                     d: getDeviceId(),
                     n: this.name ?? undefined,
                     a: this.accountToken() ?? undefined,
-                    r: this.reconnecting ? this.resumeKey ?? undefined : undefined
+                    r: rValue
                 });
             });
 

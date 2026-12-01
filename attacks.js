@@ -228,7 +228,13 @@ export function pushAttack(scene, attacker, target, animKey, overrides = {}) {
     clearQueuedStunTimers(scene, attacker, target);
 
     const isDagger = attacker.name === "SWORDMAN" && attacker.variant === "DAGGER";
-    recoverAfterAttack(scene, attacker, { recovery: isDagger ? 400 : getAttackCooldown(attacker) });
+    let recoveryValue;
+    if (isDagger) {
+        recoveryValue = 400;
+    } else {
+        recoveryValue = getAttackCooldown(attacker);
+    }
+    recoverAfterAttack(scene, attacker, { recovery: recoveryValue });
     return hit;
 }
 
@@ -312,18 +318,49 @@ function aerialLaunch(launch, sideOf) {
 }
 
 function aerialKind(scene, attacker) {
-    const input = attacker.isBot ? null : scene.playerInputs?.[attacker.slot];
-    const up = input ? input.up : attacker.lastDir.y < 0;
-    const horizontal = input ? (input.right && !input.left ? 1 : input.left && !input.right ? -1 : 0) : Math.sign(attacker.lastDir.x);
+    let input;
+    if (attacker.isBot) {
+        input = null;
+    } else {
+        input = scene.playerInputs?.[attacker.slot];
+    }
+    let up;
+    if (input) {
+        up = input.up;
+    } else {
+        up = attacker.lastDir.y < 0;
+    }
+    let horizontal;
+    if (input) {
+        if (input.right && !input.left) {
+            horizontal = 1;
+        } else if (input.left && !input.right) {
+            horizontal = -1;
+        } else {
+            horizontal = 0;
+        }
+    } else {
+        horizontal = Math.sign(attacker.lastDir.x);
+    }
     if (up) return 'up';
     if (!horizontal) return 'neutral';
-    return horizontal === (attacker.facingX || 1) ? 'forward' : 'back';
+    if (horizontal === (attacker.facingX || 1)) {
+        return 'forward';
+    }
+    return 'back';
 }
 
 export function aerialAttack(scene, attacker, target, animKey, kind) {
     const spec = { ...AERIALS[kind], ...getCharacterStat(attacker, 'aerials', null)?.[kind] };
     const facing = attacker.facingX || 1;
-    const aim = kind === 'back' ? { x: -facing, y: 0 } : kind === 'up' ? { x: 0, y: -1 } : { x: facing, y: 0 };
+    let aim;
+    if (kind === 'back') {
+        aim = { x: -facing, y: 0 };
+    } else if (kind === 'up') {
+        aim = { x: 0, y: -1 };
+    } else {
+        aim = { x: facing, y: 0 };
+    }
     const sideOf = {
         neutral: foe => Math.sign(foe.x - attacker.x) || facing,
         forward: () => facing,
@@ -345,6 +382,18 @@ export function aerialAttack(scene, attacker, target, animKey, kind) {
             onUpdate: () => attacker.active && attacker.atk.setAngle(attacker.atkAngleOverride)
         });
     }
+    let bypassValue;
+    if (kind === 'neutral') {
+        bypassValue = { ignoreFacing: true };
+    } else {
+        bypassValue = {};
+    }
+    let strikeArg;
+    if (spec.onHit) {
+        strikeArg = { onHit: spec.onHit };
+    } else {
+        strikeArg = {};
+    }
     strike(scene, attacker, target, {
         range: spec.range,
         damage: spec.damage,
@@ -355,10 +404,10 @@ export function aerialAttack(scene, attacker, target, animKey, kind) {
         missSound: 'miss',
         resetCombo: false,
         decelerateAfter: spec.hitstun,
-        bypass: kind === 'neutral' ? { ignoreFacing: true } : {},
+        bypass: bypassValue,
         direction: aim,
         knockback: aerialLaunch(spec.launch, sideOf),
-        ...(spec.onHit ? { onHit: spec.onHit } : {})
+        ...strikeArg
     });
     recoverAfterAttack(scene, attacker, { recovery: spec.recoveryMs ?? AERIAL.recoveryMs });
     const startedAt = scene.time.now;
@@ -411,10 +460,21 @@ function isDownTilt(xMul, yMul) {
 function spikeLaunch(facing, speed, growth) {
     const angle = Phaser.Math.DegToRad(SPIKE.launchDegrees);
     return ({ target, kb, damageScale }) => {
-        const power = growth ? speed * kb * damageScale : speed;
+        let power;
+        if (growth) {
+            power = speed * kb * damageScale;
+        } else {
+            power = speed;
+        }
         const grounded = target.body.blocked.down || target.body.touching.down;
         const y = Math.sin(angle) * power;
-        return { x: facing * Math.cos(angle) * power, y: grounded ? -y : y };
+        let yValue;
+        if (grounded) {
+            yValue = -y;
+        } else {
+            yValue = y;
+        }
+        return { x: facing * Math.cos(angle) * power, y: yValue };
     };
 }
 
@@ -573,7 +633,13 @@ export function tiltAttack(scene, attacker, target, {
     if (scene.time.now < attacker.nextAttackTime) return;
     if (!attacker.canAttack || attacker.hitstun) return;
     const spikeAnim = getCharacterScript(attacker)?.spikeAnimation?.(attacker) ?? animKey;
-    const tiltMs = scene.anims.get(isDownTilt(xMul, yMul) ? spikeAnim : animKey)?.duration ?? TILT_FEEL.fallbackMs;
+    let tiltAnim;
+    if (isDownTilt(xMul, yMul)) {
+        tiltAnim = spikeAnim;
+    } else {
+        tiltAnim = animKey;
+    }
+    const tiltMs = scene.anims.get(tiltAnim)?.duration ?? TILT_FEEL.fallbackMs;
     kickSquash(attacker, TILT_FEEL.squash, tiltMs);
     slowWhileAttacking(scene, attacker, TILT_FEEL.speedScale, tiltMs);
     if (isDownTilt(xMul, yMul)) {
@@ -584,7 +650,12 @@ export function tiltAttack(scene, attacker, target, {
         });
     }
     const arcs = isUpTilt(xMul, yMul);
-    const releaseUpTiltAim = arcs ? aimUpTilt(scene, attacker) : null;
+    let releaseUpTiltAim;
+    if (arcs) {
+        releaseUpTiltAim = aimUpTilt(scene, attacker);
+    } else {
+        releaseUpTiltAim = null;
+    }
     setAttackSprite(attacker, animKey);
     if (arcs) {
         attacker.atk.setAngle(attacker.atkAngleOverride);
@@ -593,29 +664,57 @@ export function tiltAttack(scene, attacker, target, {
     if (onUse) {
         onUse(scene);
     }
+    let bypassValue2;
+    if (arcs) {
+        bypassValue2 = { verticalReach: { up: UP_TILT_RANGE, down: 25 } };
+    } else {
+        bypassValue2 = {};
+    }
+    let directionValue;
+    if (arcs) {
+        directionValue = { x: 0, y: -1 };
+    } else {
+        directionValue = null;
+    }
+    let onHitValue;
+    if (arcs) {
+        onHitValue = (hitScene, victim) => {
+                onHit?.(hitScene);
+                startUpTiltArc(hitScene, attacker, victim);
+                applyStun(hitScene, victim, victim.hitstunUntil - hitScene.time.now + UP_TILT_AIM.extraStunMs);
+            };
+    } else {
+        onHitValue = onHit;
+    }
+    let knockbackValue;
+    if (arcs) {
+        knockbackValue = null;
+    } else {
+        knockbackValue = {
+            x: 1000 * xMul,
+            y: 500 * yMul,
+            growth: false,
+            maxDamageScale: 2
+        };
+    }
+    let decelerateAfterValue;
+    if (arcs) {
+        decelerateAfterValue = null;
+    } else {
+        decelerateAfterValue = kbTime;
+    }
     const hit = strike(scene, attacker, target, {
         range,
-        bypass: arcs ? { verticalReach: { up: UP_TILT_RANGE, down: 25 } } : {},
-        direction: arcs ? { x: 0, y: -1 } : null,
+        bypass: bypassValue2,
+        direction: directionValue,
         damage: kb,
         hitstun: kbTime + 300,
         hitstunGrowth: false,
         hitFreeze: freeze,
         sound: sfx,
-        onHit: arcs
-            ? (hitScene, victim) => {
-                onHit?.(hitScene);
-                startUpTiltArc(hitScene, attacker, victim);
-                applyStun(hitScene, victim, victim.hitstunUntil - hitScene.time.now + UP_TILT_AIM.extraStunMs);
-            }
-            : onHit,
-        knockback: arcs ? null : {
-            x: 1000 * xMul,
-            y: 500 * yMul,
-            growth: false,
-            maxDamageScale: 2
-        },
-        decelerateAfter: arcs ? null : kbTime,
+        onHit: onHitValue,
+        knockback: knockbackValue,
+        decelerateAfter: decelerateAfterValue,
         missSound: 'miss'
     });
     if (!hit) attacker.combo = 0;
@@ -655,7 +754,12 @@ export function downslamAttack(scene, attacker) {
         const dy = target.y - attacker.y;
         if (Math.hypot(dx, dy) > 125 || isInvincible(target) || isBlockedByWall(attacker, target)) continue;
 
-        const direction = dx === 0 ? (attacker.lastDir.x || 1) : Math.sign(dx);
+        let direction;
+        if (dx === 0) {
+            direction = attacker.lastDir.x || 1;
+        } else {
+            direction = Math.sign(dx);
+        }
         target.flash();
         landHit(scene, attacker, target, {
             damage: 0.10,
@@ -720,14 +824,31 @@ export function shoveDash(scene, attacker, foe, dash) {
     startDashTrail(attacker, dash.maxMs / 2);
     attacker.body.setAllowGravity(false);
     const dashSound = dash.sound ?? 'swosh';
-    scene.sound.play(Array.isArray(dashSound) ? Phaser.Utils.Array.GetRandom(dashSound) : dashSound);
+    let playArg;
+    if (Array.isArray(dashSound)) {
+        playArg = Phaser.Utils.Array.GetRandom(dashSound);
+    } else {
+        playArg = dashSound;
+    }
+    scene.sound.play(playArg);
     const update = () => {
         if (!attacker.active || attacker.hitstun || scene.time.now - startedAt > dash.maxMs) {
             finish();
             return;
         }
-        const foeX = foe.active ? foe.x : shoveTo;
-        const fullStopAt = (facing > 0 ? Math.max(foeX, shoveTo) : Math.min(foeX, shoveTo)) - facing * dash.gap;
+        let foeX;
+        if (foe.active) {
+            foeX = foe.x;
+        } else {
+            foeX = shoveTo;
+        }
+        let fullStopAtPart;
+        if (facing > 0) {
+            fullStopAtPart = Math.max(foeX, shoveTo);
+        } else {
+            fullStopAtPart = Math.min(foeX, shoveTo);
+        }
+        const fullStopAt = fullStopAtPart - facing * dash.gap;
         const stopAt = startX + (fullStopAt - startX) * dash.distanceScale;
         const left = (stopAt - attacker.x) * facing;
         if (left <= dash.arriveSlop) {
@@ -836,7 +957,12 @@ export function startAttackCharge(scene, player) {
     player.attackCharge = charge;
     player.aimLock = aim;
     const animKey = getCharacterScript(player)?.spikeAnimation?.(player);
-    const firstFrame = animKey ? scene.anims.get(animKey)?.frames[0] : null;
+    let firstFrame;
+    if (animKey) {
+        firstFrame = scene.anims.get(animKey)?.frames[0];
+    } else {
+        firstFrame = null;
+    }
     if ((charge.sideways || charge.tuck) && firstFrame) {
         player.atk.stop();
         player.atk.setTexture(firstFrame.textureKey, firstFrame.textureFrame);
@@ -866,8 +992,18 @@ export function stepAttackCharge(scene, player, input, victim) {
     clearChargePose(player, charge);
     const held = Phaser.Math.Clamp(heldMs / CHARGE.fullMs, 0, 1);
     const charged = held >= CHARGE.validFraction;
-    const fraction = charged ? (held - CHARGE.validFraction) / (1 - CHARGE.validFraction) : 0;
-    const power = charged && getCharacterStat(player, 'chargeStyle', 'power') === 'power' ? 1 + CHARGE.maxBonus * fraction : 1;
+    let fraction;
+    if (charged) {
+        fraction = (held - CHARGE.validFraction) / (1 - CHARGE.validFraction);
+    } else {
+        fraction = 0;
+    }
+    let power;
+    if (charged && getCharacterStat(player, 'chargeStyle', 'power') === 'power') {
+        power = 1 + CHARGE.maxBonus * fraction;
+    } else {
+        power = 1;
+    }
     const release = { fraction, charged, power, inCall: true, sequence: null, until: now + CHARGE.applyMs };
     player.chargeRelease = release;
     try {

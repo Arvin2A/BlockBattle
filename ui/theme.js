@@ -63,11 +63,17 @@ export const CHAOS_TIERS = {
 };
 
 export function playerColor(slot) {
-    return slot === 'p2' ? COLORS.p2 : COLORS.p1;
+    if (slot === 'p2') {
+        return COLORS.p2;
+    }
+    return COLORS.p1;
 }
 
 export function playerHex(slot) {
-    return slot === 'p2' ? HEX.p2 : HEX.p1;
+    if (slot === 'p2') {
+        return HEX.p2;
+    }
+    return HEX.p1;
 }
 
 export function darken(hex, amount = 0.5) {
@@ -76,9 +82,12 @@ export function darken(hex, amount = 0.5) {
 }
 
 export function textStyle(kind = 'body', overrides = {}) {
-    const base = kind === 'title'
-        ? { fontFamily: FONTS.title, fontSize: '32px', fill: COLORS.text, stroke: COLORS.stroke, strokeThickness: 5 }
-        : { fontFamily: FONTS.body, fontSize: '24px', fill: COLORS.text };
+    let base;
+    if (kind === 'title') {
+        base = { fontFamily: FONTS.title, fontSize: '32px', fill: COLORS.text, stroke: COLORS.stroke, strokeThickness: 5 };
+    } else {
+        base = { fontFamily: FONTS.body, fontSize: '24px', fill: COLORS.text };
+    }
     return { ...base, ...overrides };
 }
 

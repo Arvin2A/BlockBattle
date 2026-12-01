@@ -26,7 +26,12 @@ export function pinTarget(scene, player, target, {
 }) {
     const hitAt = target.lastHitAt;
     const crashEndsAt = scene.time.now + crashTimeoutMs;
-    const pinMs = grounded ? groundPinMs : airPinMs;
+    let pinMs;
+    if (grounded) {
+        pinMs = groundPinMs;
+    } else {
+        pinMs = airPinMs;
+    }
     let pinnedUntil = null;
 
     const startPin = () => {
@@ -46,7 +51,12 @@ export function pinTarget(scene, player, target, {
     const removePin = addSceneUpdateListener(scene, () => {
         const now = scene.time.now;
         const freed = !target.active || target.outOfBounds || target.lastHitAt !== hitAt;
-        const over = pinnedUntil === null ? now >= crashEndsAt : now >= pinnedUntil;
+        let over;
+        if (pinnedUntil === null) {
+            over = now >= crashEndsAt;
+        } else {
+            over = now >= pinnedUntil;
+        }
         if (freed || over) {
             removePin();
             if (flatten && pinnedUntil !== null && target.flatSquash) {

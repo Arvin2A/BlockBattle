@@ -109,7 +109,10 @@ function setupCannon(scene, map) {
 
 function pickTarget(scene) {
     const living = scene.gameState.players.filter(isAlive);
-    return living.length ? Phaser.Utils.Array.GetRandom(living) : null;
+    if (living.length) {
+        return Phaser.Utils.Array.GetRandom(living);
+    }
+    return null;
 }
 
 function spawnTrail(scene, mark) {
@@ -152,7 +155,16 @@ function blast(scene, player, x, owner = null, damageScale = 1) {
     player.hitstunUntil = now + HITSTUN * kb;
     player.freezeUntil = now - 1;
     player.willDecelerate = false;
-    const side = player.x === x ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(player.x - x);
+    let side;
+    if (player.x === x) {
+        if (Math.random() < 0.5) {
+            side = -1;
+        } else {
+            side = 1;
+        }
+    } else {
+        side = Math.sign(player.x - x);
+    }
     const launchKB = kb * lethalKnockbackScale(player);
     applyKnockback(scene, player, LAUNCH.x * launchKB * side, LAUNCH.y * launchKB);
     scheduleDecelerate(scene, player, player.hitstunUntil - now);
@@ -229,7 +241,12 @@ function deflectBall(scene, shot, deflector) {
     ball.deflectVelocity = { x: shot.velocity.x * 1000, y: shot.velocity.y * 1000 };
     shot.hit = new Set([deflector]);
     shot.phase = 'deflected';
-    const colors = target ? PLAYER_COLORS[target.color] : null;
+    let colors;
+    if (target) {
+        colors = PLAYER_COLORS[target.color];
+    } else {
+        colors = null;
+    }
     ball.setRadius(END_SIZE / 2);
     if (colors) ball.setFillStyle(colors.hex).setStrokeStyle(2, colors.shieldStroke);
     fadeMark(scene, shot.mark);
@@ -251,7 +268,11 @@ function bounceOffWall(scene, shot, plank) {
     const incomingX = (ball.deflectVelocity?.x ?? 0) / 1000;
     const away = Math.sign(ball.x - plank.x) || -Math.sign(incomingX) || -(owner.lastDir?.x ?? 1);
     const speedX = Phaser.Math.Clamp(Math.abs(incomingX) * WALL_BOUNCE_SCALE, WALL_BOUNCE_MIN, WALL_BOUNCE_MAX);
-    ball.x = away > 0 ? Math.max(ball.x, plank.body.right + ball.radius) : Math.min(ball.x, plank.body.left - ball.radius);
+    if (away > 0) {
+        ball.x = Math.max(ball.x, plank.body.right + ball.radius);
+    } else {
+        ball.x = Math.min(ball.x, plank.body.left - ball.radius);
+    }
     ball.setRadius(END_SIZE / 2);
     shot.owner = owner;
     ball.deflectOwner = owner;
@@ -367,8 +388,20 @@ function updateBall(scene, shot, delta) {
     const overGround = shot.ball.x >= ground.left && shot.ball.x <= ground.right;
     const fall = shot.fallVelocity;
     if (fall) fall.y = Math.min(FALL_SPEED, fall.y + RICOCHET_GRAVITY * delta);
-    const nextX = shot.ball.x + (fall ? fall.x * delta : 0);
-    const nextY = shot.ball.y + (fall ? fall.y : FALL_SPEED) * delta;
+    let nextXPart;
+    if (fall) {
+        nextXPart = fall.x * delta;
+    } else {
+        nextXPart = 0;
+    }
+    const nextX = shot.ball.x + nextXPart;
+    let nextYPart;
+    if (fall) {
+        nextYPart = fall.y;
+    } else {
+        nextYPart = FALL_SPEED;
+    }
+    const nextY = shot.ball.y + nextYPart * delta;
     if (overGround && shot.ball.y <= ground.top && nextY >= ground.top) {
         lodge(scene, shot, ground.top);
         return;
@@ -419,8 +452,18 @@ function start(scene) {
 function lockOn(scene, state) {
     const { target, mark } = state;
     const alive = isAlive(target);
-    const here = alive ? { x: target.x, y: target.y } : { x: mark.x, y: mark.y };
-    const predicted = alive ? predictLanding(scene, state) : here;
+    let here;
+    if (alive) {
+        here = { x: target.x, y: target.y };
+    } else {
+        here = { x: mark.x, y: mark.y };
+    }
+    let predicted;
+    if (alive) {
+        predicted = predictLanding(scene, state);
+    } else {
+        predicted = here;
+    }
     const secondMark = addOnTop(scene, scene.add.image(here.x, here.y, 'dangermark')
         .setRotation(mark.rotation));
     state.shots = [
@@ -480,8 +523,19 @@ function update(scene, state, delta) {
     state.fireElapsed += delta;
     updateMarks(scene, state, delta);
     const next = state.shots[Math.min(state.shotsFired, state.shots.length - 1)];
-    const aimGoal = state.shotsFired < state.shots.length ? aimFor(next.aim) : 0;
-    cannon.head.rotation += (aimGoal - cannon.head.rotation) * (state.shotsFired < state.shots.length ? 0.3 : 0.08);
+    let aimGoal;
+    if (state.shotsFired < state.shots.length) {
+        aimGoal = aimFor(next.aim);
+    } else {
+        aimGoal = 0;
+    }
+    let rotationPart;
+    if (state.shotsFired < state.shots.length) {
+        rotationPart = 0.3;
+    } else {
+        rotationPart = 0.08;
+    }
+    cannon.head.rotation += (aimGoal - cannon.head.rotation) * rotationPart;
     while (state.shotsFired < SHOT_DELAYS.length && state.fireElapsed >= SHOT_DELAYS[state.shotsFired]) {
         launchBall(scene, state, state.shots[state.shotsFired]);
         state.shotsFired += 1;

@@ -174,8 +174,16 @@ export function spawnHitParticles(scene, target, vx = 0, vy = 0) {
     let dirY = -vy;
     if (Math.hypot(dirX, dirY) < 1) {
         const opponent = nearestEnemy(scene, target);
-        dirX = opponent ? opponent.x - target.x : 0;
-        dirY = opponent ? opponent.y - target.y : -1;
+        if (opponent) {
+            dirX = opponent.x - target.x;
+        } else {
+            dirX = 0;
+        }
+        if (opponent) {
+            dirY = opponent.y - target.y;
+        } else {
+            dirY = -1;
+        }
     }
     const length = Math.hypot(dirX, dirY) || 1;
     dirX /= length;
@@ -183,9 +191,21 @@ export function spawnHitParticles(scene, target, vx = 0, vy = 0) {
 
     // The sprite's position is current; the physics body only catches up next step.
     const center = { x: target.x, y: target.y };
+    let minArg;
+    if (Math.abs(dirX) > 0.001) {
+        minArg = target.body.halfWidth / Math.abs(dirX);
+    } else {
+        minArg = Infinity;
+    }
+    let minArg2;
+    if (Math.abs(dirY) > 0.001) {
+        minArg2 = target.body.halfHeight / Math.abs(dirY);
+    } else {
+        minArg2 = Infinity;
+    }
     const reach = Math.min(
-        Math.abs(dirX) > 0.001 ? target.body.halfWidth / Math.abs(dirX) : Infinity,
-        Math.abs(dirY) > 0.001 ? target.body.halfHeight / Math.abs(dirY) : Infinity
+        minArg,
+        minArg2
     );
     const edgeX = center.x + dirX * reach;
     const edgeY = center.y + dirY * reach;
@@ -215,7 +235,13 @@ export function spawnHitParticles(scene, target, vx = 0, vy = 0) {
                 const seconds = elapsed / 1000;
                 const glide = (1 - Math.exp(-drag * seconds)) / drag;
                 pixel.setPosition(edgeX + startVx * glide, edgeY + startVy * glide + 0.5 * gravity * seconds * seconds);
-                pixel.setAlpha(progress < fadeFrom ? 1 : 1 - (progress - fadeFrom) / (1 - fadeFrom));
+                let alphaValue;
+                if (progress < fadeFrom) {
+                    alphaValue = 1;
+                } else {
+                    alphaValue = 1 - (progress - fadeFrom) / (1 - fadeFrom);
+                }
+                pixel.setAlpha(alphaValue);
             },
             onComplete: () => pixel.destroy()
         });

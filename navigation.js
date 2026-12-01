@@ -116,14 +116,17 @@ export function moveNavigationBox(scene, box, target, options = {}) {
 
     const padding = settings.padding ?? 6;
 
-    const bounds = typeof target.getBounds === "function"
-        ? getNavigationBounds(target, padding)
-        : {
+    let bounds;
+    if (typeof target.getBounds === "function") {
+        bounds = getNavigationBounds(target, padding);
+    } else {
+        bounds = {
             x: target.x,
             y: target.y,
             width: target.width + padding * 2,
             height: target.height + padding * 2
         };
+    }
 
     scene.tweens.killTweensOf(box);
 

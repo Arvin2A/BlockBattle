@@ -139,12 +139,20 @@ export function getEnabledCustomValues(stat) {
 export function getActiveModifierCards(map) {
     return Object.entries(modifierOptions)
         .filter(([, modifier]) => modifier.enabled)
-        .map(([key, modifier]) => ({
-            name: modifier.name,
-            tier: modifier.tier,
-            value: modifier.clicker ? formatModifierValue(modifier) : null,
-            nullified: Boolean(NULLIFIED_WHEN[key]?.(modifierOptions, map))
-        }));
+        .map(([key, modifier]) => {
+            let valueValue;
+            if (modifier.clicker) {
+                valueValue = formatModifierValue(modifier);
+            } else {
+                valueValue = null;
+            }
+            return {
+                name: modifier.name,
+                tier: modifier.tier,
+                value: valueValue,
+                nullified: Boolean(NULLIFIED_WHEN[key]?.(modifierOptions, map))
+            };
+        });
 }
 
 export function isValidClickValue(modifier, value) {

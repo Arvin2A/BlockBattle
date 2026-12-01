@@ -56,10 +56,18 @@ function serializeTextStyle(style) {
 }
 
 function addShapeStyle(state, obj) {
-    state.fi = obj.isFilled ? 1 : 0;
+    if (obj.isFilled) {
+        state.fi = 1;
+    } else {
+        state.fi = 0;
+    }
     state.fc = obj.fillColor;
     state.fa = round(obj.fillAlpha, 3);
-    state.si = obj.isStroked ? 1 : 0;
+    if (obj.isStroked) {
+        state.si = 1;
+    } else {
+        state.si = 0;
+    }
     state.sc = obj.strokeColor;
     state.sa = round(obj.strokeAlpha, 3);
     state.lw = obj.lineWidth;
@@ -67,6 +75,12 @@ function addShapeStyle(state, obj) {
 
 // Everything the client needs to draw one object, as short keys so frames stay small.
 function serialize(obj) {
+    let vValue;
+    if (obj.visible) {
+        vValue = 1;
+    } else {
+        vValue = 0;
+    }
     const state = {
         ty: obj.type,
         x: round(obj.x, 2),
@@ -75,7 +89,7 @@ function serialize(obj) {
         sx: round(obj.scaleX, 4),
         sy: round(obj.scaleY, 4),
         a: round(obj.alpha, 3),
-        v: obj.visible ? 1 : 0,
+        v: vValue,
         d: obj.depth ?? 0,
         cf: obj.cameraFilter ?? 0,
         sfx: obj.scrollFactorX ?? 1,
@@ -86,8 +100,16 @@ function serialize(obj) {
         state.oy = round(obj.originY, 4);
     }
     if ('flipX' in obj) {
-        state.fx = obj.flipX ? 1 : 0;
-        state.fy = obj.flipY ? 1 : 0;
+        if (obj.flipX) {
+            state.fx = 1;
+        } else {
+            state.fx = 0;
+        }
+        if (obj.flipY) {
+            state.fy = 1;
+        } else {
+            state.fy = 0;
+        }
     }
     if (obj.hitParticle) state.hp = 1;
     if ('blendMode' in obj && typeof obj.blendMode === 'number') {
@@ -100,9 +122,17 @@ function serialize(obj) {
     switch (obj.type) {
         case 'Image':
         case 'Sprite':
-            state.k = obj.skin && obj.texture ? skinTextureKey(obj.scene, obj.texture.key, obj.skin) : obj.texture?.key;
+            if (obj.skin && obj.texture) {
+                state.k = skinTextureKey(obj.scene, obj.texture.key, obj.skin);
+            } else {
+                state.k = obj.texture?.key;
+            }
             state.f = obj.frame?.name;
-            state.cr = obj.isCropped ? `${obj._crop.x},${obj._crop.y},${obj._crop.width},${obj._crop.height}` : '';
+            if (obj.isCropped) {
+                state.cr = `${obj._crop.x},${obj._crop.y},${obj._crop.width},${obj._crop.height}`;
+            } else {
+                state.cr = '';
+            }
             break;
         case 'Text':
             state.tx = obj.text;
@@ -120,7 +150,11 @@ function serialize(obj) {
             state.rad = round(obj.radius, 2);
             state.as = round(obj.startAngle, 3);
             state.ae = round(obj.endAngle, 3);
-            state.ac = obj.anticlockwise ? 1 : 0;
+            if (obj.anticlockwise) {
+                state.ac = 1;
+            } else {
+                state.ac = 0;
+            }
             addShapeStyle(state, obj);
             break;
         case 'Graphics':
@@ -131,7 +165,11 @@ function serialize(obj) {
         case 'ParticleEmitter':
             state.k = obj.texture?.key;
             state.pc = JSON.stringify(obj.config);
-            state.em = obj.emitting ? 1 : 0;
+            if (obj.emitting) {
+                state.em = 1;
+            } else {
+                state.em = 0;
+            }
             state.fq = obj.frequency;
             state.qt = obj.quantity;
             break;
@@ -267,7 +305,10 @@ function pickSoundConfig(config) {
     for (const key of SOUND_CONFIG_KEYS) {
         if (key in config) picked[key] = config[key];
     }
-    return Object.keys(picked).length ? picked : undefined;
+    if (Object.keys(picked).length) {
+        return picked;
+    }
+    return undefined;
 }
 
 // Records every sound call the game makes so players hear them too.
@@ -319,9 +360,18 @@ class SoundCapture {
         for (const method of ['play', 'stop', 'pause', 'resume']) {
             const original = sound[method].bind(sound);
             sound[method] = (...args) => {
-                const config = method === 'play'
-                    ? pickSoundConfig(typeof args[0] === 'object' ? args[0] : args[1])
-                    : undefined;
+                let config;
+                if (method === 'play') {
+                    let pickSoundConfigArg;
+                    if (typeof args[0] === 'object') {
+                        pickSoundConfigArg = args[0];
+                    } else {
+                        pickSoundConfigArg = args[1];
+                    }
+                    config = pickSoundConfig(pickSoundConfigArg);
+                } else {
+                    config = undefined;
+                }
                 this.ops.push({ o: method, id, c: config });
                 return original(...args);
             };
@@ -547,7 +597,10 @@ export class MirrorView {
     }
 
     textureKey(key) {
-        return this.scene.textures.exists(key) ? key : '__MISSING';
+        if (this.scene.textures.exists(key)) {
+            return key;
+        }
+        return '__MISSING';
     }
 
     applyState(obj, s) {
@@ -568,8 +621,18 @@ export class MirrorView {
         if ('bm' in s) obj.setBlendMode(s.bm);
 
         if ('k' in s || 'f' in s) {
-            const key = 'k' in s ? this.textureKey(s.k) : obj.texture.key;
-            const frame = 'f' in s ? s.f : obj.frame.name;
+            let key;
+            if ('k' in s) {
+                key = this.textureKey(s.k);
+            } else {
+                key = obj.texture.key;
+            }
+            let frame;
+            if ('f' in s) {
+                frame = s.f;
+            } else {
+                frame = obj.frame.name;
+            }
             if (key !== obj.texture.key) {
                 obj.setTexture(key, frame);
             } else if (frame !== obj.frame.name && obj.texture.has(frame)) {
@@ -602,7 +665,12 @@ export class MirrorView {
         if ('ae' in s) obj.setEndAngle(s.ae);
         if ('ac' in s) obj.anticlockwise = Boolean(s.ac);
         if ('fi' in s || 'fc' in s || 'fa' in s) {
-            const filled = 'fi' in s ? s.fi : obj.isFilled;
+            let filled;
+            if ('fi' in s) {
+                filled = s.fi;
+            } else {
+                filled = obj.isFilled;
+            }
             if (filled) {
                 obj.setFillStyle(s.fc ?? obj.fillColor, s.fa ?? obj.fillAlpha);
             } else {
@@ -612,7 +680,12 @@ export class MirrorView {
             }
         }
         if ('si' in s || 'sc' in s || 'sa' in s || 'lw' in s) {
-            const stroked = 'si' in s ? s.si : obj.isStroked;
+            let stroked;
+            if ('si' in s) {
+                stroked = s.si;
+            } else {
+                stroked = obj.isStroked;
+            }
             if (stroked) {
                 obj.setStrokeStyle(s.lw ?? obj.lineWidth, s.sc ?? obj.strokeColor, s.sa ?? obj.strokeAlpha);
             } else {

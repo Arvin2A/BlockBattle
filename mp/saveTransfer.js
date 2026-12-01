@@ -7,7 +7,10 @@ import { cleanTransferCode } from './protocol.js';
 import { postJson } from './postJson.js';
 
 function post(route, body) {
-    return isOnlineConfigured() ? postJson(getOnlineHttpUrl(route), body) : Promise.resolve({ error: 'offline' });
+    if (isOnlineConfigured()) {
+        return postJson(getOnlineHttpUrl(route), body);
+    }
+    return Promise.resolve({ error: 'offline' });
 }
 
 export function createTransferCode(saveData) {

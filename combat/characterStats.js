@@ -33,22 +33,40 @@ export function getAttackCooldown(attacker) {
 // in hitSounds; an array picks one at random. Light hits fall back to anyhit,
 // finishers stay silent.
 export function getHitSound(attacker, kind) {
+    let soundPart;
+    if (kind === 'light') {
+        soundPart = 'anyhit';
+    } else {
+        soundPart = null;
+    }
     const sound = getCharacterStat(attacker, 'hitSounds', null)?.[kind] ??
-        (kind === 'light' ? 'anyhit' : null);
-    return Array.isArray(sound) ? Phaser.Utils.Array.GetRandom(sound) : sound;
+        soundPart;
+    if (Array.isArray(sound)) {
+        return Phaser.Utils.Array.GetRandom(sound);
+    }
+    return sound;
 }
 
 export function getAttackDamageScale(attacker) {
-    const baseDamageScale = Number.isFinite(attacker.baseDamageScale)
-        ? attacker.baseDamageScale
-        : 1;
-    const externalDamageScale = Number.isFinite(attacker.externalDamageScale)
-        ? attacker.externalDamageScale
-        : 1;
+    let baseDamageScale;
+    if (Number.isFinite(attacker.baseDamageScale)) {
+        baseDamageScale = attacker.baseDamageScale;
+    } else {
+        baseDamageScale = 1;
+    }
+    let externalDamageScale;
+    if (Number.isFinite(attacker.externalDamageScale)) {
+        externalDamageScale = attacker.externalDamageScale;
+    } else {
+        externalDamageScale = 1;
+    }
 
-    const grassDamageScale = attacker.inGrass && attacker.name !== 'SCYTHEMAN'
-        ? 0.75
-        : 1;
+    let grassDamageScale;
+    if (attacker.inGrass && attacker.name !== 'SCYTHEMAN') {
+        grassDamageScale = 0.75;
+    } else {
+        grassDamageScale = 1;
+    }
 
     return baseDamageScale * externalDamageScale * grassDamageScale * getHeatStat(attacker, 'damageScale');
 }
@@ -56,9 +74,12 @@ export function getAttackDamageScale(attacker) {
 // How much a fighter's launches are divided by. Scripts with grassCutResistance
 // ({ perCut, max }) get more of it for every grass cut (SCYTHEMAN).
 export function getKnockbackResistance(target) {
-    const base = Number.isFinite(target.playerKBresistance) && target.playerKBresistance > 0
-        ? target.playerKBresistance
-        : 1;
+    let base;
+    if (Number.isFinite(target.playerKBresistance) && target.playerKBresistance > 0) {
+        base = target.playerKBresistance;
+    } else {
+        base = 1;
+    }
     const heated = base * getHeatStat(target, 'resistanceScale');
     const grass = getCharacterStat(target, 'grassCutResistance', null);
     if (!grass) return heated;

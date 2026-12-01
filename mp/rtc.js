@@ -10,9 +10,15 @@ const MAX_CHANNEL_BUFFERED = 256 * 1024;
 export const MAX_FAST_INPUT_LENGTH = 200;
 
 function peerConfig(ice) {
+    let iceTransportPolicyValue;
+    if (ice?.relayOnly) {
+        iceTransportPolicyValue = 'relay';
+    } else {
+        iceTransportPolicyValue = 'all';
+    }
     return {
         iceServers: ice?.servers ?? [],
-        iceTransportPolicy: ice?.relayOnly ? 'relay' : 'all'
+        iceTransportPolicy: iceTransportPolicyValue
     };
 }
 

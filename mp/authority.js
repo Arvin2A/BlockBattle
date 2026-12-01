@@ -329,10 +329,16 @@ function useSilentSounds(Phaser) {
 
 export function createAuthorityGame(Phaser, baseConfig, gameScene) {
     useSilentSounds(Phaser);
+    let typeValue;
+    if (authorityParams.render) {
+        typeValue = Phaser.AUTO;
+    } else {
+        typeValue = Phaser.HEADLESS;
+    }
     const config = {
         ...baseConfig,
         audio: { ...baseConfig.audio, noAudio: true },
-        type: authorityParams.render ? Phaser.AUTO : Phaser.HEADLESS,
+        type: typeValue,
         scene: [createAuthorityBootScene(gameScene.prototype.preload), gameScene],
         // Hidden tabs pause requestAnimationFrame, so drive the game with timers
         // instead. Only one tab at a time is "in front" when several matches run.

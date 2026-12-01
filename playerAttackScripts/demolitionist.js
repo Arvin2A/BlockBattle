@@ -185,21 +185,42 @@ function distanceToSegment(point, from, to) {
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const lengthSq = dx * dx + dy * dy;
-    const t = lengthSq === 0 ? 0 : Phaser.Math.Clamp(((point.x - from.x) * dx + (point.y - from.y) * dy) / lengthSq, 0, 1);
+    let t;
+    if (lengthSq === 0) {
+        t = 0;
+    } else {
+        t = Phaser.Math.Clamp(((point.x - from.x) * dx + (point.y - from.y) * dy) / lengthSq, 0, 1);
+    }
     return Math.hypot(point.x - (from.x + dx * t), point.y - (from.y + dy * t));
 }
 
 function drawTape(scene, player, d) {
     const { tapeCase, strip, fist } = d.parts;
     const tape = d.tape;
-    const dir = tape.phase === 'idle' ? punchDirection(scene, player, d) : tape.dir;
+    let dir;
+    if (tape.phase === 'idle') {
+        dir = punchDirection(scene, player, d);
+    } else {
+        dir = tape.dir;
+    }
     const flip = dir.x < 0 || (dir.x === 0 && d.facing < 0);
     const angle = Math.atan2(dir.y, dir.x);
-    const turn = flip ? angle - Math.PI : angle;
+    let turn;
+    if (flip) {
+        turn = angle - Math.PI;
+    } else {
+        turn = angle;
+    }
     const origin = TAPE.caseOrigin;
     const shoulder = shoulderOf(player, d.facing);
 
-    tapeCase.setFrame(0).setFlipX(flip).setOrigin(flip ? 1 - origin.x : origin.x, origin.y)
+    let originValue;
+    if (flip) {
+        originValue = 1 - origin.x;
+    } else {
+        originValue = origin.x;
+    }
+    tapeCase.setFrame(0).setFlipX(flip).setOrigin(originValue, origin.y)
         .setPosition(shoulder.x, shoulder.y).setRotation(turn).setVisible(true);
 
     const length = Math.min(tape.length, TAPE.stripLength);
@@ -220,7 +241,10 @@ function slamFrame(elapsed) {
     for (const [at, index] of SLAM.frames) {
         if (elapsed >= at) frame = index;
     }
-    return elapsed >= SLAM.totalMs ? 0 : frame;
+    if (elapsed >= SLAM.totalMs) {
+        return 0;
+    }
+    return frame;
 }
 
 function drawSlam(scene, player, d) {
@@ -229,12 +253,34 @@ function drawSlam(scene, player, d) {
         sprite.setVisible(false);
         return;
     }
-    const facing = d.slam ? d.slam.facing : d.facing;
-    const frame = d.slam ? slamFrame(scene.time.now - d.slam.start) : 0;
+    let facing;
+    if (d.slam) {
+        facing = d.slam.facing;
+    } else {
+        facing = d.facing;
+    }
+    let frame;
+    if (d.slam) {
+        frame = slamFrame(scene.time.now - d.slam.start);
+    } else {
+        frame = 0;
+    }
+    let originValue2;
+    if (facing < 0) {
+        originValue2 = 1 - SLAM.origin.x;
+    } else {
+        originValue2 = SLAM.origin.x;
+    }
+    let depth;
+    if (frame === 0) {
+        depth = DEPTH.back;
+    } else {
+        depth = DEPTH.slam;
+    }
     sprite.setVisible(true).setFrame(frame).setFlipX(facing < 0)
-        .setOrigin(facing < 0 ? 1 - SLAM.origin.x : SLAM.origin.x, SLAM.origin.y)
+        .setOrigin(originValue2, SLAM.origin.y)
         .setPosition(player.x, player.y)
-        .setDepth(frame === 0 ? DEPTH.back : DEPTH.slam);
+        .setDepth(depth);
 }
 
 function backPosition(player, d) {
@@ -386,10 +432,16 @@ function punchFoe(api, scene, player, foe, dir) {
 
 function startRetract(scene, player, d, duration) {
     const now = scene.time.now;
+    let phaseValue;
+    if (d.tape.length > 0) {
+        phaseValue = 'retract';
+    } else {
+        phaseValue = 'idle';
+    }
     d.tape = {
         ...d.tape,
         parried: false,
-        phase: d.tape.length > 0 ? 'retract' : 'idle',
+        phase: phaseValue,
         from: d.tape.length,
         retractStart: now,
         retractMs: duration,
@@ -499,9 +551,26 @@ function landTilt(api, scene, player, d, kind) {
         if (distanceToSegment(foe, mouth, tip) > TILT.lineReach + 20) continue;
         if (!api.attackIsElligible(player, foe, kind.length + TAPE.armLength + TILT.lineReach,
             { ignoreCanAttack: true, ignoreFacing: true })) continue;
-        const knockback = kind.arc ? null : kind.popUp
-            ? () => ({ x: facing * kind.knockback.x, y: kind.knockback.y })
-            : { x: kind.knockback.x, y: kind.knockback.y, growth: false, maxDamageScale: 2 };
+        let knockback;
+        if (kind.arc) {
+            knockback = null;
+        } else if (kind.popUp) {
+            knockback = () => ({ x: facing * kind.knockback.x, y: kind.knockback.y });
+        } else {
+            knockback = { x: kind.knockback.x, y: kind.knockback.y, growth: false, maxDamageScale: 2 };
+        }
+        let onHitValue;
+        if (kind.arc) {
+            onHitValue = (hitScene, victim) => startUpTiltArc(hitScene, player, victim);
+        } else {
+            onHitValue = null;
+        }
+        let decelerateAfterValue;
+        if (kind.arc) {
+            decelerateAfterValue = null;
+        } else {
+            decelerateAfterValue = kind.kbTime;
+        }
         const hit = api.landHit(scene, player, foe, {
             damage: TILT.damage,
             hitstun: kind.kbTime + 300,
@@ -510,8 +579,8 @@ function landTilt(api, scene, player, d, kind) {
             sound: 'anyhit',
             direction: dir,
             knockback,
-            onHit: kind.arc ? (hitScene, victim) => startUpTiltArc(hitScene, player, victim) : null,
-            decelerateAfter: kind.arc ? null : kind.kbTime
+            onHit: onHitValue,
+            decelerateAfter: decelerateAfterValue
         });
         if (hit) hitAny = true;
     }
@@ -541,8 +610,17 @@ function plantCrowbar(api, scene, player, d) {
     const spot = { x: player.x + d.facing * CROWBAR.plantOffset, y: groundY + CROWBAR.sink };
     const wedge = findPryCorner(scene, spot.x, groundY) ?? findPryCorner(scene, player.x, groundY);
     if (wedge) spot.x = wedge.x;
-    const rotation = wedge ? wedge.rotation : -Math.PI / 2 + d.facing * CROWBAR.plantTilt;
-    d.pry = wedge ? { wedge, groundY, base: spot, notches: 0, lastNotchAt: 0, cracks: null, bar: null } : null;
+    let rotation;
+    if (wedge) {
+        rotation = wedge.rotation;
+    } else {
+        rotation = -Math.PI / 2 + d.facing * CROWBAR.plantTilt;
+    }
+    if (wedge) {
+        d.pry = { wedge, groundY, base: spot, notches: 0, lastNotchAt: 0, cracks: null, bar: null };
+    } else {
+        d.pry = null;
+    }
     d.anchored = false;
     d.busyUntil = now + CROWBAR.busyMs;
     d.crowbar = { state: 'planting', x: spot.x, y: spot.y };
@@ -712,7 +790,13 @@ function handleDirSpecial(api, scene, player, direction, currentTime) {
     if (!d.anchored || d.crowbar.state !== 'back') return;
     if (direction === 'up') return startPogo(api, scene, player, d, currentTime);
     if (direction === 'down') return startSlamDrop(api, scene, player, d, currentTime);
-    startSlam(api, scene, player, d, currentTime, direction === 'left' ? -1 : 1, 'side');
+    let startSlamArg;
+    if (direction === 'left') {
+        startSlamArg = -1;
+    } else {
+        startSlamArg = 1;
+    }
+    startSlam(api, scene, player, d, currentTime, startSlamArg, 'side');
 }
 
 function startPogo(api, scene, player, d, currentTime) {
@@ -801,7 +885,13 @@ function landSlam(api, scene, player, facing, kind = 'side') {
         if (!inSlamReach(player, foe, facing)) continue;
         if (api.isInvincible(foe) || api.isBlockedByWall(player, foe)) continue;
         foe.flash();
-        if (!api.landHit(scene, player, foe, { special: true, ...smackHitSpec(), damage: SLAM.damage, power: kind === 'side' ? SIDE_SPECIAL_POWER : 1 })) continue;
+        let powerValue;
+        if (kind === 'side') {
+            powerValue = SIDE_SPECIAL_POWER;
+        } else {
+            powerValue = 1;
+        }
+        if (!api.landHit(scene, player, foe, { special: true, ...smackHitSpec(), damage: SLAM.damage, power: powerValue })) continue;
         smackAftermath(scene, foe, facing, foe.body.bottom);
     }
 }
@@ -845,10 +935,25 @@ function resetDemolition(scene, player, d) {
 
 function applyMovement(scene, player, d) {
     const now = scene.time.now;
-    let speed = d.anchored ? ANCHORED.speedScale : 1;
+    let speed;
+    if (d.anchored) {
+        speed = ANCHORED.speedScale;
+    } else {
+        speed = 1;
+    }
     const rushing = d.slam && now - d.slam.start < SLAM.impactMs;
-    if (d.slam) speed *= rushing ? SLAM.rushSpeedScale : SLAM.recoverSpeedScale;
-    player.moveDirLock = rushing ? d.slam.facing : null;
+    if (d.slam) {
+        if (rushing) {
+            speed *= SLAM.rushSpeedScale;
+        } else {
+            speed *= SLAM.recoverSpeedScale;
+        }
+    }
+    if (rushing) {
+        player.moveDirLock = d.slam.facing;
+    } else {
+        player.moveDirLock = null;
+    }
     if (now < d.busyUntil) speed *= BUSY_SPEED_SCALE;
     player.moveSpeedScale = speed;
 
@@ -905,12 +1010,18 @@ export function slamLandsWithin(player, now, ms) {
 export function superPryState(player) {
     const d = player.demolition;
     if (!d) return null;
+    let topValue;
+    if (d.pry?.bar) {
+        topValue = barTop(d.pry);
+    } else {
+        topValue = null;
+    }
     return {
         ready: d.anchored && d.crowbar.state === 'back' && !d.slam && !d.flight,
         planted: d.crowbar.state === 'planted',
         wedgeX: d.pry?.wedge.x ?? null,
         side: d.pry?.wedge.side ?? 0,
-        top: d.pry?.bar ? barTop(d.pry) : null,
+        top: topValue,
         flying: Boolean(d.flight)
     };
 }

@@ -123,9 +123,19 @@ export class ControllerSetupScene extends Phaser.Scene {
         const pads = navigator.getGamepads?.() ?? [];
         for (const playerKey of ['p1', 'p2']) {
             const index = controllerAssignments[playerKey];
-            const pad = index === null ? null : pads[index];
+            let pad;
+            if (index === null) {
+                pad = null;
+            } else {
+                pad = pads[index];
+            }
             const previous = controllerPreviousInputs[playerKey];
-            const next = pad ? readControllerInput(pad, previous) : emptyControllerInput();
+            let next;
+            if (pad) {
+                next = readControllerInput(pad, previous);
+            } else {
+                next = emptyControllerInput();
+            }
             controllerInputs[playerKey] = next;
             controllerPreviousInputs[playerKey] = next;
         }

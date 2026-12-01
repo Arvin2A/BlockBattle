@@ -31,7 +31,11 @@ export function startDesktopPresence(game) {
             return;
         }
         const { details, match } = entry[1];
-        startTimestamp = match ? Date.now() : null;
+        if (match) {
+            startTimestamp = Date.now();
+        } else {
+            startTimestamp = null;
+        }
         desktop.setStatus({ details, startTimestamp: startTimestamp ?? undefined });
     };
     update();

@@ -36,7 +36,13 @@ export function openAchievements(scene, options) {
 
 export function setAchievementsButtonTint(scene, button, tint) {
     const grey = tint !== null && scene.textures.exists('achievementsButtonGrey');
-    button.setTexture(grey ? 'achievementsButtonGrey' : 'achievementsButton');
+    let texture;
+    if (grey) {
+        texture = 'achievementsButtonGrey';
+    } else {
+        texture = 'achievementsButton';
+    }
+    button.setTexture(texture);
     if (grey) button.setTint(tint);
     else button.clearTint();
     return button;

@@ -7,7 +7,10 @@ const STORAGE_KEY = 'blockBattleAccount';
 export function readAccount() {
     try {
         const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
-        return typeof raw?.name === 'string' && typeof raw?.token === 'string' ? raw : null;
+        if (typeof raw?.name === 'string' && typeof raw?.token === 'string') {
+            return raw;
+        }
+        return null;
     } catch {
         return null;
     }

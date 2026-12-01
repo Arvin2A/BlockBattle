@@ -144,13 +144,35 @@ function shakeKBDigits(scene, player, multiplier) {
         player.kbShakeStrength = Phaser.Math.Clamp(gained * KB_SHAKE.perKB, KB_SHAKE.min, KB_SHAKE.max);
     }
     const base = player.kbTextBase;
-    const jitter = now < (player.jitterUntil ?? 0) ? player.jitterStrength ?? 0 : 0;
+    let jitter;
+    if (now < (player.jitterUntil ?? 0)) {
+        jitter = player.jitterStrength ?? 0;
+    } else {
+        jitter = 0;
+    }
     const fighterShake = Math.min(KB_SHAKE.fighterMax, Math.max(player.victimShake ?? 0, jitter) * KB_SHAKE.fighterScale);
-    const ownShake = now < (player.kbShakeUntil ?? 0) ? player.kbShakeStrength : 0;
+    let ownShake;
+    if (now < (player.kbShakeUntil ?? 0)) {
+        ownShake = player.kbShakeStrength;
+    } else {
+        ownShake = 0;
+    }
     const shaking = fighterShake > 0 || ownShake > 0;
     const strength = Math.max(ownShake, fighterShake) * player.KBText.scaleX;
-    const x = base.x + (shaking ? Phaser.Math.FloatBetween(-strength, strength) : 0);
-    const y = base.y + (shaking ? Phaser.Math.FloatBetween(-strength, strength) : 0);
+    let xPart;
+    if (shaking) {
+        xPart = Phaser.Math.FloatBetween(-strength, strength);
+    } else {
+        xPart = 0;
+    }
+    const x = base.x + xPart;
+    let yPart;
+    if (shaking) {
+        yPart = Phaser.Math.FloatBetween(-strength, strength);
+    } else {
+        yPart = 0;
+    }
+    const y = base.y + yPart;
     player.KBText.setPosition(x, y);
     player.KBFlashText.setPosition(x, y);
 }
@@ -273,9 +295,11 @@ for (const Manager of [Phaser.Sound.WebAudioSoundManager, Phaser.Sound.HTML5Audi
 var game;
 
 loadFont().then(() => {
-    game = isAuthority()
-        ? createAuthorityGame(Phaser, config, GameScene)
-        : new Phaser.Game(config);
+    if (isAuthority()) {
+        game = createAuthorityGame(Phaser, config, GameScene);
+    } else {
+        game = new Phaser.Game(config);
+    }
     if (!isAuthority()) game.events.once('ready', () => {
         addButtonHoverSounds(game);
         installCharacterInfoHotkey(game);
@@ -380,7 +404,13 @@ function updateLifeBar(player) {
     bar.shownLives = player.lives;
     bar.list.forEach((pip, index) => {
         const left = index < player.lives;
-        pip.setAlpha(left ? 1 : LIFE_PIPS.lostAlpha);
+        let alphaValue;
+        if (left) {
+            alphaValue = 1;
+        } else {
+            alphaValue = LIFE_PIPS.lostAlpha;
+        }
+        pip.setAlpha(alphaValue);
         if (left) pip.clearTint();
         else pip.setTint(HEX.cpu);
     });
@@ -414,14 +444,27 @@ function createSpecialMeters(scene) {
     const meterWidth = 160;
     const meterHeight = 18;
     const fighters = scene.gameState.players;
-    const meterXs = fighters.length === 2 ? [205, 795] : getStatLayout(fighters.length).xs;
-    const meters = fighters.map((player, index) => ({
-        key: player.slot,
-        player,
-        x: meterXs[index],
-        color: player.isCpu ? 0x808080 : PLAYER_COLORS[player.color].meter,
-        label: `${player.slot.toUpperCase()} ABILITY`
-    }));
+    let meterXs;
+    if (fighters.length === 2) {
+        meterXs = [205, 795];
+    } else {
+        meterXs = getStatLayout(fighters.length).xs;
+    }
+    const meters = fighters.map((player, index) => {
+        let colorValue;
+        if (player.isCpu) {
+            colorValue = 0x808080;
+        } else {
+            colorValue = PLAYER_COLORS[player.color].meter;
+        }
+        return {
+            key: player.slot,
+            player,
+            x: meterXs[index],
+            color: colorValue,
+            label: `${player.slot.toUpperCase()} ABILITY`
+        };
+    });
 
     meters.forEach(meter => {
         const label = scene.add.text(meter.x, 123, meter.label, {
@@ -537,11 +580,13 @@ function updateSpecialMeters(scene) {
             return;
         }
 
-        const chainsawCooldownRemaining =
-            player.name === 'AXEMAN' &&
-            player.variant === 'CHAINSAW'
-                ? Math.max(0, (player.chainsawCooldownUntil ?? 0) - scene.time.now)
-                : 0;
+        let chainsawCooldownRemaining;
+        if (player.name === 'AXEMAN' &&
+            player.variant === 'CHAINSAW') {
+            chainsawCooldownRemaining = Math.max(0, (player.chainsawCooldownUntil ?? 0) - scene.time.now);
+        } else {
+            chainsawCooldownRemaining = 0;
+        }
         if (chainsawCooldownRemaining > 0) {
             const cooldownDuration = CHAINSAW_COOLDOWN_MS;
             const progress = Phaser.Math.Clamp(
@@ -555,23 +600,43 @@ function updateSpecialMeters(scene) {
             status.setColor('#ffcc80');
             return;
         }
-        const cooldownDuration = Number.isFinite(player.sideSpecialCooldownDuration)
-            ? player.sideSpecialCooldownDuration
-            : 0;
+        let cooldownDuration;
+        if (Number.isFinite(player.sideSpecialCooldownDuration)) {
+            cooldownDuration = player.sideSpecialCooldownDuration;
+        } else {
+            cooldownDuration = 0;
+        }
         const remaining = Math.max(0, player.nextSideSpecialTime - scene.time.now);
-        const progress = !player.hasUsedSideSpecial || cooldownDuration <= 0
-            ? 1
-            : Phaser.Math.Clamp(1 - remaining / cooldownDuration, 0, 1);
+        let progress;
+        if (!player.hasUsedSideSpecial || cooldownDuration <= 0) {
+            progress = 1;
+        } else {
+            progress = Phaser.Math.Clamp(1 - remaining / cooldownDuration, 0, 1);
+        }
         const fillWidth = Math.max(0, meterWidth * progress);
 
         fill.setDisplaySize(fillWidth, 18);
-        fill.setFillStyle(
-            player.name === 'AXEMAN' && player.variant === 'CHAINSAW'
-                ? 0xff8c00
-                : meter.color
-        );
-        status.setText(progress >= 1 ? 'READY' : `RECHARGING ${Math.ceil(remaining / 1000)}s`);
-        status.setColor(progress >= 1 ? '#ffffff' : '#bbbbbb');
+        let fillStyle;
+        if (player.name === 'AXEMAN' && player.variant === 'CHAINSAW') {
+            fillStyle = 0xff8c00;
+        } else {
+            fillStyle = meter.color;
+        }
+        fill.setFillStyle(fillStyle);
+        let textValue;
+        if (progress >= 1) {
+            textValue = 'READY';
+        } else {
+            textValue = `RECHARGING ${Math.ceil(remaining / 1000)}s`;
+        }
+        status.setText(textValue);
+        let colorValue2;
+        if (progress >= 1) {
+            colorValue2 = '#ffffff';
+        } else {
+            colorValue2 = '#bbbbbb';
+        }
+        status.setColor(colorValue2);
     });
 
     const players = scene.gameState.players;
@@ -598,14 +663,49 @@ function updateSpecialMeters(scene) {
 
 function pollLocalInput(scene, slot) {
     const isP1 = slot === 'p1';
-    const keys = isP1 ? wasd : cursors;
-    const attackKey = isP1 ? attackKey1 : attackKey2;
-    const modeKey = isP1 ? chainsawModeKey1 : chainsawModeKey2;
-    const blockKey = isP1 ? blockKey1 : blockKey2;
+    let keys;
+    if (isP1) {
+        keys = wasd;
+    } else {
+        keys = cursors;
+    }
+    let attackKey;
+    if (isP1) {
+        attackKey = attackKey1;
+    } else {
+        attackKey = attackKey2;
+    }
+    let modeKey;
+    if (isP1) {
+        modeKey = chainsawModeKey1;
+    } else {
+        modeKey = chainsawModeKey2;
+    }
+    let blockKey;
+    if (isP1) {
+        blockKey = blockKey1;
+    } else {
+        blockKey = blockKey2;
+    }
     const mobile = mobileControls[slot];
-    const pad = !isP1 && botMode ? emptyControllerInput() : controllerInputs[slot];
-    const altDown = isP1 ? scene.p1LeftAltDown : scene.p2RightAltDown;
-    const altPressed = isP1 ? scene.p1LeftAltPressed : scene.p2RightAltPressed;
+    let pad;
+    if (!isP1 && botMode) {
+        pad = emptyControllerInput();
+    } else {
+        pad = controllerInputs[slot];
+    }
+    let altDown;
+    if (isP1) {
+        altDown = scene.p1LeftAltDown;
+    } else {
+        altDown = scene.p2RightAltDown;
+    }
+    let altPressed;
+    if (isP1) {
+        altPressed = scene.p1LeftAltPressed;
+    } else {
+        altPressed = scene.p2RightAltPressed;
+    }
     const JustDown = Phaser.Input.Keyboard.JustDown;
 
     const touch = {
@@ -662,9 +762,21 @@ function matchWasAfkFarmed(scene) {
     if (duration <= 0) return false;
     return scene.gameState.players.some(player => {
         if (player.isCpu) return false;
+        let idlePart;
+        if ((player.afkMs ?? 0) >= AFK_IDLE_MS) {
+            idlePart = player.afkMs;
+        } else {
+            idlePart = 0;
+        }
+        let idlePart2;
+        if (player.leftAt != null) {
+            idlePart2 = now - player.leftAt;
+        } else {
+            idlePart2 = 0;
+        }
         const idle = (player.afkTotalMs ?? 0)
-            + ((player.afkMs ?? 0) >= AFK_IDLE_MS ? player.afkMs : 0)
-            + (player.leftAt != null ? now - player.leftAt : 0);
+            + idlePart
+            + idlePart2;
         return idle / duration >= AFK_FARM_SHARE;
     });
 }
@@ -704,7 +816,12 @@ function showReconnecting(scene, slot, reconnecting) {
 
 function readPlayerInputs(scene) {
     for (const { slot } of scene.matchSettings.players) {
-        const frame = scene.online ? pollNetworkInput(slot) : pollLocalInput(scene, slot);
+        let frame;
+        if (scene.online) {
+            frame = pollNetworkInput(slot);
+        } else {
+            frame = pollLocalInput(scene, slot);
+        }
         if (scene.online) {
             trackAfk(scene, slot, frame);
             showReconnecting(scene, slot, frame.reconnecting);
@@ -735,7 +852,12 @@ function updateMapHazard(scene) {
 
     if (scene.matchStartTime !== null && now >= scene.nextHazardCheckAt) {
         scene.nextHazardCheckAt = now + (hazard.checkInterval ?? 5000);
-        const chance = modifierOptions.NO_MERCY.enabled ? 1 : (hazard.chance ?? 0.5);
+        let chance;
+        if (modifierOptions.NO_MERCY.enabled) {
+            chance = 1;
+        } else {
+            chance = hazard.chance ?? 0.5;
+        }
         if (Math.random() < chance) {
             scene.activeHazard = {
                 state: hazard.start?.(scene) ?? {},
@@ -748,7 +870,12 @@ function updateMapHazard(scene) {
 function updateMapEvent(scene) {
     const event = scene.mapEvent;
     if (!event || scene.matchStartTime === null) return;
-    const delta = scene.hitFreezeUntil > scene.time.now ? 0 : scene.game.loop.delta;
+    let delta;
+    if (scene.hitFreezeUntil > scene.time.now) {
+        delta = 0;
+    } else {
+        delta = scene.game.loop.delta;
+    }
     scene.mapEventTimer += delta;
     if (scene.activeMapEvent) {
         if (event.update(scene, scene.activeMapEvent, delta)) {
@@ -758,7 +885,12 @@ function updateMapEvent(scene) {
         }
         return;
     }
-    const interval = modifierOptions.NO_MERCY.enabled ? (event.noMercyInterval ?? event.interval * 0.5) : event.interval;
+    let interval;
+    if (modifierOptions.NO_MERCY.enabled) {
+        interval = event.noMercyInterval ?? event.interval * 0.5;
+    } else {
+        interval = event.interval;
+    }
     if (scene.mapEventTimer >= interval) {
         scene.mapEventTimer = 0;
         scene.activeMapEvent = event.start(scene);
@@ -836,7 +968,11 @@ function create() {
     this.mobileButtons = Object.fromEntries(this.matchSettings.players.map(({ slot }) => [slot, []]));
     const mapDefinition = getMatchMapDefinition();
     this.gameState.map = new Map(this, mapDefinition);
-    this.mapEvent = modifierOptions.MAP_DANGERS.enabled || modifierOptions.NO_MERCY.enabled ? getMapEvent(mapDefinition.mapEvent) : null;
+    if (modifierOptions.MAP_DANGERS.enabled || modifierOptions.NO_MERCY.enabled) {
+        this.mapEvent = getMapEvent(mapDefinition.mapEvent);
+    } else {
+        this.mapEvent = null;
+    }
     if (modifierOptions.MAP_HAZARDS.enabled || modifierOptions.NO_MERCY.enabled) {
         this.mapHazard = mapDefinition.hazard ?? null;
     }
@@ -921,7 +1057,12 @@ function create() {
 
     const statLayout = getStatLayout(this.matchSettings.players.length);
     this.statBackgrounds = this.matchSettings.players.map((entry, index) => {
-        const key = isCpuIndex(this, index) ? 'botstat' : PLAYER_COLORS[entry.color].stat;
+        let key;
+        if (isCpuIndex(this, index)) {
+            key = 'botstat';
+        } else {
+            key = PLAYER_COLORS[entry.color].stat;
+        }
         const image = this.add.image(statLayout.xs[index], STAT_BLOCK.y, key).setScale(STAT_BLOCK.imageScale * statLayout.scale);
         this.hud.add(image);
         return image;
@@ -991,7 +1132,13 @@ function create() {
                 if (pointer.id === btn.activePointerID) {
                     keyRef.obj[keyRef.key] = false;
                     btn.activePointerID = null;
-                    btn.setFillStyle(btn.locked ? LOCKED_BUTTON_FILL : 0x000000, 0.5);
+                    let fillStyleValue;
+                    if (btn.locked) {
+                        fillStyleValue = LOCKED_BUTTON_FILL;
+                    } else {
+                        fillStyleValue = 0x000000;
+                    }
+                    btn.setFillStyle(fillStyleValue, 0.5);
                 }
             };
 
@@ -1006,13 +1153,18 @@ function create() {
         const p2 = mobileControls.p2;
 
         const p1Thumbstick = botMode && !simulationMode && usesThumbstick();
-        const p1Buttons = botMode ? (p1Thumbstick ? [
+        let p1Buttons;
+        if (botMode) {
+            if (p1Thumbstick) {
+                p1Buttons = [
             [850, 330, '↑', p1, 'up'],
             [850, 420, '↓', p1, 'down'],
             [940, 420, 'A', p1, 'attack'],
             [940, 330, 'S', p1, 'special'],
             [760, 330, 'B', p1, 'block']
-        ] : [
+        ];
+            } else {
+                p1Buttons = [
             [60, 420, '←', p1, 'left'],
             [240, 420, '→', p1, 'right'],
             [150, 330, '↑', p1, 'up'],
@@ -1020,7 +1172,10 @@ function create() {
             [850, 420, 'A', p1, 'attack'],
             [940, 330, 'S', p1, 'special'],
             [940, 240, 'B', p1, 'block']
-        ]) : [
+        ];
+            }
+        } else {
+            p1Buttons = [
             [60, 420, '←', p1, 'left'],
             [240, 420, '→', p1, 'right'],
             [150, 330, '↑', p1, 'up'],
@@ -1029,6 +1184,7 @@ function create() {
             [60, 330, 'S', p1, 'special'],
             [330, 330, 'B', p1, 'block', 34]
         ];
+        }
 
         const p2Buttons = [
             [740, 420, '←', p2, 'left'],
@@ -1082,9 +1238,24 @@ function create() {
             if (botMode && player.id === 2) continue;
             if (simulationMode) continue;
 
-            const x = player.id === 1 ? (botMode ? 760 : 330) : 650;
+            let x;
+            if (player.id === 1) {
+                if (botMode) {
+                    x = 760;
+                } else {
+                    x = 330;
+                }
+            } else {
+                x = 650;
+            }
             const y = 420;
-            const button = this.add.circle(x, y, botMode ? 45 : 34, 0x000000, 0.55)
+            let circleArg;
+            if (botMode) {
+                circleArg = 45;
+            } else {
+                circleArg = 34;
+            }
+            const button = this.add.circle(x, y, circleArg, 0x000000, 0.55)
                 .setScrollFactor(0)
                 .setDepth(999)
                 .setInteractive()
@@ -1124,11 +1295,35 @@ function create() {
     }
     this.offscreenPointers = createOffscreenPointers(this, this.gameState.players);
     const { horizontal, vertical } = this.killZones;
+    let bounds;
+    if (horizontal) {
+        bounds = 0;
+    } else {
+        bounds = -INFINITE_SPAN;
+    }
+    let boundsValue;
+    if (vertical) {
+        boundsValue = 0;
+    } else {
+        boundsValue = -INFINITE_SPAN;
+    }
+    let boundsValue2;
+    if (horizontal) {
+        boundsValue2 = 2000;
+    } else {
+        boundsValue2 = INFINITE_SPAN * 2;
+    }
+    let boundsValue3;
+    if (vertical) {
+        boundsValue3 = 1200;
+    } else {
+        boundsValue3 = INFINITE_SPAN * 2;
+    }
     this.cameras.main.setBounds(
-        horizontal ? 0 : -INFINITE_SPAN,
-        vertical ? 0 : -INFINITE_SPAN,
-        horizontal ? 2000 : INFINITE_SPAN * 2,
-        vertical ? 1200 : INFINITE_SPAN * 2
+        bounds,
+        boundsValue,
+        boundsValue2,
+        boundsValue3
     );
     this.noGravityPending = modifierOptions.NO_GRAVITY_FRICTION.enabled;
     this.cameras.main.ignore(this.hud);
@@ -1270,7 +1465,11 @@ function create() {
 
     this.hud.add(this.pauseOverlay);
     pauseMenuButtons.forEach(button => this.hud.add(button));
-    this.perspective = !this.online && this.gameState.map.infinite ? createPerspectiveSwitch(this) : null;
+    if (!this.online && this.gameState.map.infinite) {
+        this.perspective = createPerspectiveSwitch(this);
+    } else {
+        this.perspective = null;
+    }
 
     this.pauseGame = (showMenu = true) => {
         if (this.gamePaused || this.gameEnded) return false;
@@ -1442,7 +1641,12 @@ function startMatchSequence(scene) {
         player.freezeUntil = Number.MAX_SAFE_INTEGER;
         player.hitstunUntil = Number.MAX_SAFE_INTEGER;
     }
-    const speed = quickCountdownNext && !scene.online ? QUICK_COUNTDOWN_SPEED : 1;
+    let speed;
+    if (quickCountdownNext && !scene.online) {
+        speed = QUICK_COUNTDOWN_SPEED;
+    } else {
+        speed = 1;
+    }
     quickCountdownNext = false;
     waitForModifierIntro(scene, () => {
         launchEntranceSlams(scene);
@@ -1454,8 +1658,20 @@ const HIT_DEBUG_NOTE = { y: 140, holdMs: 900, fadeMs: 300 };
 
 function showHitDebugToggle(scene, on) {
     scene.hitDebugNote?.destroy();
-    const note = scene.add.text(500, HIT_DEBUG_NOTE.y, `HIT CHECKS: ${on ? 'ON' : 'OFF'}  (F9)`,
-        textStyle('body', { fontSize: '18px', fill: on ? COLORS.accent : COLORS.muted, stroke: COLORS.stroke, strokeThickness: 4 }))
+    let textValue2;
+    if (on) {
+        textValue2 = 'ON';
+    } else {
+        textValue2 = 'OFF';
+    }
+    let fillValue;
+    if (on) {
+        fillValue = COLORS.accent;
+    } else {
+        fillValue = COLORS.muted;
+    }
+    const note = scene.add.text(500, HIT_DEBUG_NOTE.y, `HIT CHECKS: ${textValue2}  (F9)`,
+        textStyle('body', { fontSize: '18px', fill: fillValue, stroke: COLORS.stroke, strokeThickness: 4 }))
         .setOrigin(0.5);
     scene.hud.add(note);
     scene.hitDebugNote = note;
@@ -1490,7 +1706,13 @@ function teleportBackToArena(player, x = 1000) {
     player.nettedUntil = 0;
     clearStun(player);
     player.setPosition(x, 0);
-    player.setVelocityY(modifierOptions.NO_GRAVITY_FRICTION.enabled ? NO_GRAVITY_RESPAWN_DRIFT : 0);
+    let velocityY;
+    if (modifierOptions.NO_GRAVITY_FRICTION.enabled) {
+        velocityY = NO_GRAVITY_RESPAWN_DRIFT;
+    } else {
+        velocityY = 0;
+    }
+    player.setVelocityY(velocityY);
     player.setVelocityX(0);
     player.respawnFalling = true;
     player.invincibleUntil = player.scene.time.now + RESPAWN_MAX_IMMUNITY_MS;
@@ -1544,7 +1766,14 @@ function spawnAfterimage(scene, player) {
     ghost.setFlipX(player.flipX);
 
     if (player.heavyLaunch) {
-        const ghostTint = player.ultraLaunch ? 0x9b30ff : player.violentLaunch ? 0xff2020 : 0xffffff;
+        let ghostTint;
+        if (player.ultraLaunch) {
+            ghostTint = 0x9b30ff;
+        } else if (player.violentLaunch) {
+            ghostTint = 0xff2020;
+        } else {
+            ghostTint = 0xffffff;
+        }
         ghost.setTint(ghostTint).setTintMode(Phaser.TintModes.FILL);
         ghost.setAlpha(0.7);
     } else {
@@ -1630,7 +1859,14 @@ function spawnKOBlast(scene, loser, scorer) {
     const angle = Math.atan2(view.centerY - edgeY, view.centerX - edgeX);
     const length = Math.hypot(view.width, view.height);
 
-    const beamColor = !scorer ? 0xffffff : scorer.isCpu ? HEX.cpu : PLAYER_COLORS[scorer.color].hex;
+    let beamColor;
+    if (!scorer) {
+        beamColor = 0xffffff;
+    } else if (scorer.isCpu) {
+        beamColor = HEX.cpu;
+    } else {
+        beamColor = PLAYER_COLORS[scorer.color].hex;
+    }
     const beam = scene.add.rectangle(edgeX, edgeY, length, 120, beamColor)
         .setOrigin(0, 0.5).setRotation(angle).setDepth(50).setScale(0.2, 1);
     const core = scene.add.rectangle(edgeX, edgeY, length, 40, 0xffffff)
@@ -1761,7 +1997,12 @@ function expandEcho(scene, echo) {
 function jitterStamp(scene, stamp) {
     const { maxAngle, ms, stepMs } = GAME_STAMP.jitter;
     const start = scene.time.now;
-    let side = Math.random() < 0.5 ? -1 : 1;
+    let side;
+    if (Math.random() < 0.5) {
+        side = -1;
+    } else {
+        side = 1;
+    }
     const timer = scene.time.addEvent({
         delay: stepMs,
         loop: true,
@@ -1786,11 +2027,24 @@ function getWinnerTitle(scene, winners) {
 function showResultsPanel(scene, winners) {
     const fighters = scene.gameState.players;
     const twoPlayers = fighters.length === 2;
-    const columns = twoPlayers
-        ? [390, 610]
-        : fighters.map((_, index) => 350 + index * (420 / (fighters.length - 1)));
-    const labelX = twoPlayers ? 500 : 250;
-    const colorOf = player => player.isCpu ? COLORS.cpu : PLAYER_COLORS[player.color].css;
+    let columns;
+    if (twoPlayers) {
+        columns = [390, 610];
+    } else {
+        columns = fighters.map((_, index) => 350 + index * (420 / (fighters.length - 1)));
+    }
+    let labelX;
+    if (twoPlayers) {
+        labelX = 500;
+    } else {
+        labelX = 250;
+    }
+    const colorOf = player => {
+        if (player.isCpu) {
+            return COLORS.cpu;
+        }
+        return PLAYER_COLORS[player.color].css;
+    };
     const formatKB = multiplier => `${((multiplier * 100) - 100).toFixed(1)}%`;
     const rows = [
         ['KOS', p => `${p.stats.kos}`],
@@ -1804,26 +2058,48 @@ function showResultsPanel(scene, winners) {
             fontSize: '40px',
             fill: colorOf(winners[0])
         })).setOrigin(0.5), getWinnerTitle(scene, winners)],
-        ...fighters.map((player, index) => [
-            scene.add.text(columns[index], 195, '', textStyle('title', {
-                fontSize: twoPlayers ? '18px' : '13px',
-                fill: colorOf(player),
-                strokeThickness: 3
-            })).setOrigin(0.5),
-            player.name
-        ])
+        ...fighters.map((player, index) => {
+            let fontSizeValue;
+            if (twoPlayers) {
+                fontSizeValue = '18px';
+            } else {
+                fontSizeValue = '13px';
+            }
+            return [
+                scene.add.text(columns[index], 195, '', textStyle('title', {
+                    fontSize: fontSizeValue,
+                    fill: colorOf(player),
+                    strokeThickness: 3
+                })).setOrigin(0.5),
+                player.name
+            ];
+        })
     ];
     rows.forEach(([label, value], index) => {
         const y = 240 + index * 40;
         typed.push(
             [scene.add.text(labelX, y, '', textStyle('body', { fontSize: '18px', fill: COLORS.muted })).setOrigin(0.5), label],
-            ...fighters.map((player, column) => [
-                scene.add.text(columns[column], y, '', textStyle('body', {
-                    fill: winners.includes(player) ? COLORS.accent : COLORS.text,
-                    fontSize: twoPlayers ? '24px' : '18px'
-                })).setOrigin(0.5),
-                value(player)
-            ])
+            ...fighters.map((player, column) => {
+                let fillValue2;
+                if (winners.includes(player)) {
+                    fillValue2 = COLORS.accent;
+                } else {
+                    fillValue2 = COLORS.text;
+                }
+                let fontSizeValue2;
+                if (twoPlayers) {
+                    fontSizeValue2 = '24px';
+                } else {
+                    fontSizeValue2 = '18px';
+                }
+                return [
+                    scene.add.text(columns[column], y, '', textStyle('body', {
+                        fill: fillValue2,
+                        fontSize: fontSizeValue2
+                    })).setOrigin(0.5),
+                    value(player)
+                ];
+            })
         );
     });
 
@@ -1956,7 +2232,12 @@ function startCharacterIntro(scene, player) {
 function updateCharacterIntro(player) {
     const intro = player.introSprite;
     if (!intro) return;
-    const facing = player.lastDir.x < 0 ? -1 : 1;
+    let facing;
+    if (player.lastDir.x < 0) {
+        facing = -1;
+    } else {
+        facing = 1;
+    }
     const offset = INTRO_OFFSETS[player.texture.key] ?? { x: 0, y: 0 };
     intro.setPosition(player.x + offset.x * facing, player.y + offset.y);
     player.atk.setVisible(false);
@@ -2008,7 +2289,15 @@ function updateSwordmanIdle(player) {
         sprite.setScale(getAttackSpriteScale(player, texture));
         sprite.setVisible(true);
         sprite.setFlipX(getAttackSpriteFlipX(player, texture));
-        sprite.setAngle(player.lastDir.y < 0 ? 90 : player.lastDir.y > 0 ? -90 : 0);
+        let angleValue;
+        if (player.lastDir.y < 0) {
+            angleValue = 90;
+        } else if (player.lastDir.y > 0) {
+            angleValue = -90;
+        } else {
+            angleValue = 0;
+        }
+        sprite.setAngle(angleValue);
         return;
     }
     player.blockPosePlayed = false;
@@ -2019,7 +2308,12 @@ function updateSwordmanIdle(player) {
         (lastAnim === 'swordatk' || lastAnim === 'swordatksecond');
     const holdThird = lastAnim === 'swordatkthird' &&
         sprite.scene.time.now < (player.lastAttackEndTime ?? 0) + SWORD_THIRD_HOLD_MS;
-    const holdAnim = holdCombo || holdThird ? sprite.scene.anims.get(lastAnim) : null;
+    let holdAnim;
+    if (holdCombo || holdThird) {
+        holdAnim = sprite.scene.anims.get(lastAnim);
+    } else {
+        holdAnim = null;
+    }
     if (holdAnim) {
         const last = holdAnim.getLastFrame();
         if (sprite.texture.key !== last.textureKey) sprite.setTexture(last.textureKey);
@@ -2158,12 +2452,21 @@ function setWeatherTint(sprite, tint, flag) {
         if (current === sprite[flag + 'Color']) sprite.clearTint();
         sprite[flag] = false;
     }
-    sprite[flag + 'Color'] = sprite[flag] ? tint : undefined;
+    if (sprite[flag]) {
+        sprite[flag + 'Color'] = tint;
+    } else {
+        sprite[flag + 'Color'] = undefined;
+    }
 }
 
 function updateWeatherEffects(player, weather) {
     player.traction = weather?.traction ?? 1;
-    const tint = player.dangerTinted || player.heated ? undefined : weather?.tint;
+    let tint;
+    if (player.dangerTinted || player.heated) {
+        tint = undefined;
+    } else {
+        tint = weather?.tint;
+    }
     setWeatherTint(player, tint, 'weatherTinted');
     setWeatherTint(player.atk, tint, 'weatherTinted');
 }
@@ -2223,7 +2526,11 @@ function updateKB(scene) {
         }
         if (player.chopped) {
             const grounded = player.body.blocked.down || player.body.touching.down;
-            speedScaling *= grounded ? CHOPPED_GROUND_SPEED_SCALE : CHOPPED_AIR_SPEED_SCALE;
+            if (grounded) {
+                speedScaling *= CHOPPED_GROUND_SPEED_SCALE;
+            } else {
+                speedScaling *= CHOPPED_AIR_SPEED_SCALE;
+            }
             damageScale *= 0.5;
         }
         const clipped = scene.time.now < (player.clippedUntil ?? 0);
@@ -2265,7 +2572,19 @@ function updateKB(scene) {
                 const plunging = Boolean(player.isPlunging);
                 if (player.slateTrailPlunging !== plunging) {
                     player.slateTrailPlunging = plunging;
-                    player.slateTrail.setFrequency(plunging ? 15 : 40, plunging ? 4 : 1);
+                    let frequencyValue;
+                    if (plunging) {
+                        frequencyValue = 15;
+                    } else {
+                        frequencyValue = 40;
+                    }
+                    let frequencyValue2;
+                    if (plunging) {
+                        frequencyValue2 = 4;
+                    } else {
+                        frequencyValue2 = 1;
+                    }
+                    player.slateTrail.setFrequency(frequencyValue, frequencyValue2);
                 }
                 if (!player.slateTrail.emitting) player.slateTrail.start();
             } else if (player.slateTrail.emitting) {
@@ -2384,7 +2703,12 @@ export var fiveframecount = 0;
 function updateCamera(scene, living) {
     const camera = scene.cameras.main;
     const champion = scene.matchChampion;
-    const group = living.length ? living : scene.gameState.players;
+    let group;
+    if (living.length) {
+        group = living;
+    } else {
+        group = scene.gameState.players;
+    }
     const xs = group.map(fighter => fighter.x);
     const ys = group.map(fighter => fighter.y);
     let midX = xs.reduce((sum, x) => sum + x, 0) / xs.length;
@@ -2401,9 +2725,12 @@ function updateCamera(scene, living) {
     }
 
     let distance = Math.max(distX, distY);
-    const perspectiveFocus = scene.perspective && !scene.gameEnded
-        ? updatePerspective(scene, scene.perspective)
-        : null;
+    let perspectiveFocus;
+    if (scene.perspective && !scene.gameEnded) {
+        perspectiveFocus = updatePerspective(scene, scene.perspective);
+    } else {
+        perspectiveFocus = null;
+    }
     if (perspectiveFocus) {
         midX = perspectiveFocus.x;
         midY = perspectiveFocus.y;
@@ -2415,21 +2742,49 @@ function updateCamera(scene, living) {
     const maxZoom = scene.gameState.map.definition.maxZoom ?? defaultMaxZoom;
     zoom = Phaser.Math.Clamp(zoom, minZoom, maxZoom);
 
-    const focus = scene.hitFocus?.active ? scene.hitFocus : null;
+    let focus;
+    if (scene.hitFocus?.active) {
+        focus = scene.hitFocus;
+    } else {
+        focus = null;
+    }
     if (focus) {
         midX = focus.x;
         midY = focus.y;
         zoom = HIT_FOCUS_ZOOM;
     }
-    const baseFollowRate = focus ? 0.35 : 0.12;
-    const zoomRate = focus ? 0.3 : 0.05;
+    let baseFollowRate;
+    if (focus) {
+        baseFollowRate = 0.35;
+    } else {
+        baseFollowRate = 0.12;
+    }
+    let zoomRate;
+    if (focus) {
+        zoomRate = 0.3;
+    } else {
+        zoomRate = 0.05;
+    }
     const followed = focus ?? perspectiveFocus;
-    const followVelocity = axis => followed?.body
-        ? followed.body.velocity[axis]
-        : group.reduce((sum, fighter) => sum + fighter.body.velocity[axis], 0) / group.length;
+    const followVelocity = axis => {
+        if (followed?.body) {
+            return followed.body.velocity[axis];
+        }
+        return group.reduce((sum, fighter) => sum + fighter.body.velocity[axis], 0) / group.length;
+    };
     const snapCamera = Math.hypot(followVelocity('x'), followVelocity('y')) > CAMERA_SNAP_SPEED;
-    const followRateX = snapCamera ? 1 : cameraFollowRate(scene, baseFollowRate, followVelocity('x'), camera.width);
-    const followRateY = snapCamera ? 1 : cameraFollowRate(scene, baseFollowRate, followVelocity('y'), camera.height);
+    let followRateX;
+    if (snapCamera) {
+        followRateX = 1;
+    } else {
+        followRateX = cameraFollowRate(scene, baseFollowRate, followVelocity('x'), camera.width);
+    }
+    let followRateY;
+    if (snapCamera) {
+        followRateY = 1;
+    } else {
+        followRateY = cameraFollowRate(scene, baseFollowRate, followVelocity('y'), camera.height);
+    }
 
     camera.scrollX -= scene.shakeOffset.x;
     camera.scrollY -= scene.shakeOffset.y;
@@ -2457,13 +2812,33 @@ function setMobileButtonsLocked(scene, slot, locked) {
     scene.mobileButtons[slot]?.forEach(object => {
         if (!object) return;
         if (!object.inputKey) {
-            object.setAlpha(locked ? 0.2 : inputMode[slot] === 'keyboard' ? 0.25 : 1);
+            let alphaValue2;
+            if (locked) {
+                alphaValue2 = 0.2;
+            } else if (inputMode[slot] === 'keyboard') {
+                alphaValue2 = 0.25;
+            } else {
+                alphaValue2 = 1;
+            }
+            object.setAlpha(alphaValue2);
             return;
         }
         if (object.inputKey === 'special') return;
         object.locked = locked;
-        object.setFillStyle(locked ? LOCKED_BUTTON_FILL : 0x000000, 0.5);
-        object.label?.setColor(locked ? '#777777' : '#ffffff');
+        let fillStyleValue2;
+        if (locked) {
+            fillStyleValue2 = LOCKED_BUTTON_FILL;
+        } else {
+            fillStyleValue2 = 0x000000;
+        }
+        object.setFillStyle(fillStyleValue2, 0.5);
+        let colorValue3;
+        if (locked) {
+            colorValue3 = '#777777';
+        } else {
+            colorValue3 = '#ffffff';
+        }
+        object.label?.setColor(colorValue3);
     });
 }
 
@@ -2509,7 +2884,12 @@ function handleAttackInput(scene, player, input, victim) {
     if (player.isBot) return;
     if (stepAttackCharge(scene, player, input, victim)) return;
     const toggleAttack = usesToggleAttack(player);
-    const attackPressed = toggleAttack ? input.attackPressed : input.attack || input.attackPressed;
+    let attackPressed;
+    if (toggleAttack) {
+        attackPressed = input.attackPressed;
+    } else {
+        attackPressed = input.attack || input.attackPressed;
+    }
     const ledgeGrab = input.attackPressed && tryLedgeGrab(scene, player, victim);
     if (!attackPressed || ledgeGrab || isUniversalBusy(player) || player.stunned || (player.hitstun && !player.activeGrab)) return;
     const now = scene.time.now;
@@ -2599,7 +2979,13 @@ function updateFighterBookkeeping(scene, player) {
     player.netted = player.hitstun && scene.time.now < player.nettedUntil;
     player.body.pushable = !player.netted && scene.time.now >= (player.unpushableUntil ?? 0);
     if (player.netted && (player.body.blocked.down || player.body.touching.down)) {
-        player.setVelocityX(Math.abs(player.body.velocity.x) > 10 ? player.body.velocity.x * 0.8 : 0);
+        let velocityXValue;
+        if (Math.abs(player.body.velocity.x) > 10) {
+            velocityXValue = player.body.velocity.x * 0.8;
+        } else {
+            velocityXValue = 0;
+        }
+        player.setVelocityX(velocityXValue);
     }
 
     if (!player.body.touching.down) player.currentPlatform = null;
@@ -2651,10 +3037,20 @@ function updateFacing(player, input) {
 }
 
 function aimGrabbedWeapon(sprite, grab, target) {
-    const originX = grab.atkFlipX ? 1 - grab.aim.originX : grab.aim.originX;
+    let originX;
+    if (grab.atkFlipX) {
+        originX = 1 - grab.aim.originX;
+    } else {
+        originX = grab.aim.originX;
+    }
     const handX = sprite.x + (originX - 0.5) * sprite.width * sprite.scaleX;
     const handY = sprite.y + (grab.aim.originY - 0.5) * sprite.height * sprite.scaleY;
-    const tipX = grab.atkFlipX ? -grab.aim.tip.x : grab.aim.tip.x;
+    let tipX;
+    if (grab.atkFlipX) {
+        tipX = -grab.aim.tip.x;
+    } else {
+        tipX = grab.aim.tip.x;
+    }
     sprite.setOrigin(originX, grab.aim.originY).setPosition(handX, handY);
     sprite.setRotation(Math.atan2(target.y - handY, target.x - handX) - Math.atan2(grab.aim.tip.y, tipX));
 }
@@ -2672,7 +3068,13 @@ function positionAttachments(scene, player) {
     }
     if (player.name === 'AXEMAN' && player.variant === 'CHAINSAW') {
         positionAttackSprite(player, 'activechainsaw');
-        player.atk.setAlpha(player.chainsawMode && player.chainsawCooldownUntil > scene.time.now ? 0 : 1);
+        let alphaValue3;
+        if (player.chainsawMode && player.chainsawCooldownUntil > scene.time.now) {
+            alphaValue3 = 0;
+        } else {
+            alphaValue3 = 1;
+        }
+        player.atk.setAlpha(alphaValue3);
     }
     orbitChargingWeapon(player);
 }
@@ -2680,7 +3082,11 @@ function positionAttachments(scene, player) {
 function positionLabels(scene, player) {
     player.doubleJumpEffect.x = player.x;
     player.doubleJumpEffect.y = player.y + 40;
-    player.header.x = scene.online ? player.x : player.x - 10;
+    if (scene.online) {
+        player.header.x = player.x;
+    } else {
+        player.header.x = player.x - 10;
+    }
     player.header.y = player.y - 50;
     if (player.grassCutText) {
         player.grassCutText.setPosition(player.x, player.y - 75);
@@ -2699,9 +3105,18 @@ function handleMovementInput(scene, player, input, victim) {
     const rightPressed = input.rightPressed;
     const specialPressed = input.specialPressed;
     const specialHeld = input.special;
-    const specialDirection = input.left ? 'left' : input.right ? 'right'
-        : input.up && hasUpSpecial(player) ? 'up'
-        : input.down && hasDownSpecial(player) ? 'down' : null;
+    let specialDirection;
+    if (input.left) {
+        specialDirection = 'left';
+    } else if (input.right) {
+        specialDirection = 'right';
+    } else if (input.up && hasUpSpecial(player)) {
+        specialDirection = 'up';
+    } else if (input.down && hasDownSpecial(player)) {
+        specialDirection = 'down';
+    } else {
+        specialDirection = null;
+    }
     const command = type => executeStateCommand(scene, scene.gameState.players, { playerID: player.id, type });
 
     if (leftPressed) {
@@ -2785,9 +3200,12 @@ function endMatchIfDecided(scene) {
     scene.gameEnded = true;
     scene.restartButton?.setVisible(false);
     const fighters = scene.gameState.players;
-    const winners = teams.size === 1
-        ? fighters.filter(fighter => fighter.team === [...teams][0])
-        : fighters;
+    let winners;
+    if (teams.size === 1) {
+        winners = fighters.filter(fighter => fighter.team === [...teams][0]);
+    } else {
+        winners = fighters;
+    }
     scene.matchChampion = winners.find(fighter => fighter.lives > 0) ?? winners[0];
     showMatchEnd(scene, winners);
     recordAchievements(scene, winners);
@@ -2896,7 +3314,14 @@ function eliminateFighter(scene, player) {
 
 function creditScorer(scene, loser) {
     const fighters = scene.gameState.players;
-    const scorer = loser.lastHitBy ?? (fighters.length === 2 ? fighters.find(fighter => fighter !== loser) : null);
+    let scorer = loser.lastHitBy;
+    if (scorer === null || scorer === undefined) {
+        if (fighters.length === 2) {
+            scorer = fighters.find(fighter => fighter !== loser);
+        } else {
+            scorer = null;
+        }
+    }
     loser.lastHitBy = null;
     return scorer;
 }
@@ -2906,7 +3331,11 @@ function knockOut(scene, loser) {
     loser.lives -= 1;
     clearStatusEffects(loser);
     updateLifeBar(loser);
-    loser.KBmultiplier = modifierOptions.SUDDEN_DEATH.enabled ? 4.00 : 1.00;
+    if (modifierOptions.SUDDEN_DEATH.enabled) {
+        loser.KBmultiplier = 4.00;
+    } else {
+        loser.KBmultiplier = 1.00;
+    }
     loser.statsLastKB = loser.KBmultiplier;
 
     loser.stats.timesKOd += 1;
@@ -2969,7 +3398,13 @@ function update() {
     }
 
     for (const player of living) {
-        updateUniversalMoves(this, player, victimOf(player), player.isBot ? null : inputOf(player));
+        let updateUniversalMovesArg;
+        if (player.isBot) {
+            updateUniversalMovesArg = null;
+        } else {
+            updateUniversalMovesArg = inputOf(player);
+        }
+        updateUniversalMoves(this, player, victimOf(player), updateUniversalMovesArg);
     }
     const busy = new Set(living.filter(player => isUniversalBusy(player)));
     for (const player of living) {
@@ -2985,7 +3420,12 @@ function update() {
 
     for (const player of living) {
         const input = inputOf(player);
-        const steering = player.isBot ? player.horizontalMovementActive : (input.left || input.right);
+        let steering;
+        if (player.isBot) {
+            steering = player.horizontalMovementActive;
+        } else {
+            steering = input.left || input.right;
+        }
         player.horizontalMovementActive = !busy.has(player) && steering;
     }
 
@@ -3019,10 +3459,23 @@ function update() {
     }
 
     for (const player of living) {
-        const dashTrail = this.time.now < (player.dashTrail?.until ?? 0) ? player.dashTrail : null;
+        let dashTrail;
+        if (this.time.now < (player.dashTrail?.until ?? 0)) {
+            dashTrail = player.dashTrail;
+        } else {
+            dashTrail = null;
+        }
         if ((player.afterimage || dashTrail) && !isVictimShaking(this, player) && this.time.now > player.afterimageTimer) {
             spawnAfterimage(this, player);
-            player.afterimageTimer = this.time.now + (player.ultraLaunch ? 12 : player.violentLaunch ? 20 : dashTrail?.everyMs ?? 40);
+            let afterimageTimerPart;
+            if (player.ultraLaunch) {
+                afterimageTimerPart = 12;
+            } else if (player.violentLaunch) {
+                afterimageTimerPart = 20;
+            } else {
+                afterimageTimerPart = dashTrail?.everyMs ?? 40;
+            }
+            player.afterimageTimer = this.time.now + afterimageTimerPart;
         }
     }
 
@@ -3041,7 +3494,12 @@ function update() {
         if (player.outOfBounds && this.time.now >= (player.koLockedUntil ?? 0)) knockOut(this, player);
     }
 
-    const pickAI = slot => window.__legacySlot === slot ? runLegacyBotAI : runBotAI;
+    const pickAI = slot => {
+        if (window.__legacySlot === slot) {
+            return runLegacyBotAI;
+        }
+        return runBotAI;
+    };
     for (const player of [...fighters].reverse()) {
         if (player.isBot && isAlive(player) && !player.stunned) pickAI(player.slot)(this, player, victimOf(player), fiveframecount);
     }

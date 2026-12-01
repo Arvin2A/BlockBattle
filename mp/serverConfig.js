@@ -14,7 +14,10 @@ let selectedServer = readSavedServer();
 function readSavedServer() {
     try {
         const saved = localStorage.getItem(SERVER_STORAGE_KEY);
-        return SERVERS[saved] ? saved : DEFAULT_SERVER;
+        if (SERVERS[saved]) {
+            return saved;
+        }
+        return DEFAULT_SERVER;
     } catch {
         return DEFAULT_SERVER;
     }
@@ -38,7 +41,10 @@ export function selectServer(id) {
 }
 
 export function getOnlineServerUrl() {
-    return ONLINE_ENABLED ? SERVERS[selectedServer].url : getServerSocketUrl();
+    if (ONLINE_ENABLED) {
+        return SERVERS[selectedServer].url;
+    }
+    return getServerSocketUrl();
 }
 
 export function isOnlineConfigured() {
@@ -46,7 +52,10 @@ export function isOnlineConfigured() {
 }
 
 export function getServerName() {
-    return ONLINE_ENABLED ? SERVERS[selectedServer].name : 'ONLINE';
+    if (ONLINE_ENABLED) {
+        return SERVERS[selectedServer].name;
+    }
+    return 'ONLINE';
 }
 
 export function takeInviteFromUrl() {
@@ -57,14 +66,26 @@ export function takeInviteFromUrl() {
     params.delete('join');
     params.delete('server');
     const rest = params.toString();
-    history.replaceState(null, '', `${location.pathname}${rest ? `?${rest}` : ''}${location.hash}`);
+    let text;
+    if (rest) {
+        text = `?${rest}`;
+    } else {
+        text = '';
+    }
+    history.replaceState(null, '', `${location.pathname}${text}${location.hash}`);
     if (!code || (server && !SERVERS[server])) return { error: 'That invite link is broken or out of date.' };
     if (server) selectServer(server);
     return { code };
 }
 
 export function makeInviteLink(code) {
-    const url = new URL(import.meta.env.DEV ? `${location.origin}${location.pathname}` : PUBLIC_GAME_URL);
+    let URLArg;
+    if (import.meta.env.DEV) {
+        URLArg = `${location.origin}${location.pathname}`;
+    } else {
+        URLArg = PUBLIC_GAME_URL;
+    }
+    const url = new URL(URLArg);
     url.searchParams.set('server', selectedServer);
     url.searchParams.set('join', code);
     return url.toString();
@@ -80,7 +101,11 @@ export function getOnlineServerHost() {
 
 function httpUrl(socketUrl, route) {
     const url = new URL(socketUrl);
-    url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:';
+    if (url.protocol === 'wss:') {
+        url.protocol = 'https:';
+    } else {
+        url.protocol = 'http:';
+    }
     url.pathname = `${url.pathname.replace(/\/$/, '')}/${route}`;
     return url;
 }
@@ -90,11 +115,20 @@ export function getOnlineHttpUrl(route) {
 }
 
 export function getHomeHttpUrl(route) {
-    return httpUrl(ONLINE_ENABLED ? SERVERS[HOME_SERVER].url : getServerSocketUrl(), route);
+    let httpUrlArg;
+    if (ONLINE_ENABLED) {
+        httpUrlArg = SERVERS[HOME_SERVER].url;
+    } else {
+        httpUrlArg = getServerSocketUrl();
+    }
+    return httpUrl(httpUrlArg, route);
 }
 
 export function getHomeServerName() {
-    return ONLINE_ENABLED ? SERVERS[HOME_SERVER].name : 'ONLINE';
+    if (ONLINE_ENABLED) {
+        return SERVERS[HOME_SERVER].name;
+    }
+    return 'ONLINE';
 }
 
 // Asks the server how it's doing (its /mp/status page).
@@ -102,13 +136,20 @@ export function getHomeServerName() {
 export async function fetchServerStatus(timeoutMs = 4000) {
     if (!isOnlineConfigured()) return null;
     const url = new URL(getOnlineServerUrl());
-    url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:';
+    if (url.protocol === 'wss:') {
+        url.protocol = 'https:';
+    } else {
+        url.protocol = 'http:';
+    }
     url.pathname = `${url.pathname.replace(/\/$/, '')}/status`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
         const response = await fetch(url, { signal: controller.signal, cache: 'no-store' });
-        return response.ok ? await response.json() : null;
+        if (response.ok) {
+            return await response.json();
+        }
+        return null;
     } catch {
         return null;
     } finally {

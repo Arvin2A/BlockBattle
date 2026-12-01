@@ -52,7 +52,12 @@ export function addTouchAssist(scene, buttons) {
     const track = (id, x, y, target = game.canvas) => {
         const pointer = pointerFor(id, x, y);
         if (!held.has(id)) {
-            const button = onGame(target) ? claim(x, y) : null;
+            let button;
+            if (onGame(target)) {
+                button = claim(x, y);
+            } else {
+                button = null;
+            }
             held.set(id, button);
             button?.press(pointer);
             return;

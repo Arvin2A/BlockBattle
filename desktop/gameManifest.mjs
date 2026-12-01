@@ -14,7 +14,10 @@ const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.me
 function listFiles(dir) {
     return readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
         const full = path.join(dir, entry.name);
-        return entry.isDirectory() ? listFiles(full) : [full];
+        if (entry.isDirectory()) {
+            return listFiles(full);
+        }
+        return [full];
     });
 }
 

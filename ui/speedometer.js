@@ -52,8 +52,20 @@ function createGauge(scene, slot, player) {
     const { x } = slot;
     const top = PANEL.y - PANEL.height / 2;
     const panel = makePanel(scene, x, PANEL.y, PANEL.width, PANEL.height, 0.8);
-    const title = scene.add.text(x, top + 14, `${player.isBot ? 'CPU' : slot.label}  ${player.variant}`,
-        textStyle('body', { fontSize: '14px', fill: player.isBot ? COLORS.cpu : slot.color })).setOrigin(0.5);
+    let textValue;
+    if (player.isBot) {
+        textValue = 'CPU';
+    } else {
+        textValue = slot.label;
+    }
+    let fillValue;
+    if (player.isBot) {
+        fillValue = COLORS.cpu;
+    } else {
+        fillValue = slot.color;
+    }
+    const title = scene.add.text(x, top + 14, `${textValue}  ${player.variant}`,
+        textStyle('body', { fontSize: '14px', fill: fillValue })).setOrigin(0.5);
     const speed = scene.add.text(x, top + 40, '', textStyle('title', { fontSize: '22px', strokeThickness: 3 }))
         .setOrigin(0.5);
     const stats = scene.add.text(x, top + 86, '', textStyle('body', {
@@ -139,8 +151,14 @@ export function updateSpeedometers(scene, state) {
         const average = distanceBlocks / elapsed;
         const record = trackRecord(state, gauge, distanceBlocks);
 
+        let colorValue;
+        if (speed >= FAST_SPEED) {
+            colorValue = COLORS.accent;
+        } else {
+            colorValue = COLORS.text;
+        }
         gauge.speed.setText(`${speed.toFixed(1)} blocks/s`)
-            .setColor(speed >= FAST_SPEED ? COLORS.accent : COLORS.text);
+            .setColor(colorValue);
         gauge.stats.setText(
             `TOP ${gauge.top.toFixed(1)}   AVG ${average.toFixed(1)}\n` +
             `DISTANCE ${distanceBlocks} blocks\n` +

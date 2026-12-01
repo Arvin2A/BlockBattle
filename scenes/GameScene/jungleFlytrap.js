@@ -107,13 +107,19 @@ function makeTrap(scene, spot) {
     const head = insertBelowFighters(scene, scene.add.sprite(0, 0, HEAD.key, HEAD.closed)
         .setOrigin(0, 0.5)
         .setScale(HEAD.scale));
+    let aimValue;
+    if (Math.random() < 0.5) {
+        aimValue = 0;
+    } else {
+        aimValue = Math.PI;
+    }
     const trap = {
         x: spot.x,
         restY: spot.top - PILLAR.mudTop,
         pillar,
         vine,
         head,
-        aim: Math.random() < 0.5 ? 0 : Math.PI,
+        aim: aimValue,
         reach: 0,
         phase: 'rising',
         elapsed: 0,
@@ -274,7 +280,13 @@ function updateTrap(scene, state, trap, delta) {
         case 'rising': {
             const t = Math.min(trap.elapsed / RISE_MS, 1);
             const y = Phaser.Math.Linear(PILLAR.hiddenY, trap.restY, Phaser.Math.Easing.Quadratic.Out(t));
-            placePillar(trap, y, t < 1 ? Phaser.Math.FloatBetween(-JITTER, JITTER) : 0);
+            let placePillarArg;
+            if (t < 1) {
+                placePillarArg = Phaser.Math.FloatBetween(-JITTER, JITTER);
+            } else {
+                placePillarArg = 0;
+            }
+            placePillar(trap, y, placePillarArg);
             if (t >= 1) {
                 trap.phase = 'tracking';
                 trap.elapsed = 0;
@@ -330,7 +342,13 @@ function updateTrap(scene, state, trap, delta) {
         case 'caught': {
             if (!trap.retractFrom) trap.retractFrom = trap.reach;
             trap.reach = trap.retractFrom * (1 - Math.min(trap.elapsed / CAUGHT_RETRACT_MS, 1));
-            trap.aim = Phaser.Math.Angle.RotateTo(trap.aim, Math.cos(trap.aim) < 0 ? Math.PI : 0, Math.PI * TURN_RATE);
+            let RotateToArg;
+            if (Math.cos(trap.aim) < 0) {
+                RotateToArg = Math.PI;
+            } else {
+                RotateToArg = 0;
+            }
+            trap.aim = Phaser.Math.Angle.RotateTo(trap.aim, RotateToArg, Math.PI * TURN_RATE);
             if (!isAlive(trap.caught)) {
                 freePlayer(scene, trap);
                 trap.phase = 'done';
@@ -359,7 +377,13 @@ function updateTrap(scene, state, trap, delta) {
         case 'sinking': {
             const t = Math.min(trap.elapsed / SINK_MS, 1);
             const y = Phaser.Math.Linear(trap.restY, PILLAR.hiddenY, Phaser.Math.Easing.Quadratic.In(t));
-            placePillar(trap, y, t < 1 ? Phaser.Math.FloatBetween(-JITTER, JITTER) : 0);
+            let placePillarArg2;
+            if (t < 1) {
+                placePillarArg2 = Phaser.Math.FloatBetween(-JITTER, JITTER);
+            } else {
+                placePillarArg2 = 0;
+            }
+            placePillar(trap, y, placePillarArg2);
             if (t >= 1) {
                 removeTrap(scene, trap);
                 trap.phase = 'gone';

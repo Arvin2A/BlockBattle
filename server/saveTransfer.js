@@ -44,7 +44,12 @@ export function createSaveTransfers(log) {
         if (!allow('redeem', address)) return [429, { error: 'too_many' }];
         const body = await readJson(request, MAX_BODY_BYTES);
         const code = cleanTransferCode(body?.code);
-        const entry = code ? stored.get(code) : null;
+        let entry;
+        if (code) {
+            entry = stored.get(code);
+        } else {
+            entry = null;
+        }
         if (!entry || entry.expiresAt <= Date.now()) {
             if (code) stored.delete(code);
             return [404, { error: 'not_found' }];

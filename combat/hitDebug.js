@@ -23,7 +23,12 @@ function coneHalfAngle(options) {
 export function drawEligibility(attacker, target, { range, options, eligible }) {
     const scene = attacker.scene;
     if (!enabled || !scene?.add || !target) return;
-    const color = eligible ? HIT_DEBUG.hit : HIT_DEBUG.miss;
+    let color;
+    if (eligible) {
+        color = HIT_DEBUG.hit;
+    } else {
+        color = HIT_DEBUG.miss;
+    }
     const aim = options.direction ?? attacker.lastDir ?? { x: attacker.facingX || 1, y: 0 };
     const aimAngle = Math.atan2(aim.y, aim.x);
     const half = coneHalfAngle(options);

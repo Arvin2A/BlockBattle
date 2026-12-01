@@ -37,7 +37,11 @@ class WebhookFeed {
     constructor({ label, url, role, link, log }) {
         this.label = label;
         this.webhook = parseWebhook(url);
-        this.role = ROLE_ID.test(role ?? '') ? role : null;
+        if (ROLE_ID.test(role ?? '')) {
+            this.role = role;
+        } else {
+            this.role = null;
+        }
         this.link = link;
         this.log = log;
         this.posts = new Map();
@@ -65,11 +69,27 @@ class WebhookFeed {
     }
 
     body(text, { ping = true } = {}) {
-        const mention = ping && this.role ? `<@&${this.role}> ` : '';
-        const link = this.link ? `\n<${this.link}>` : '';
+        let mention;
+        if (ping && this.role) {
+            mention = `<@&${this.role}> `;
+        } else {
+            mention = '';
+        }
+        let link;
+        if (this.link) {
+            link = `\n<${this.link}>`;
+        } else {
+            link = '';
+        }
+        let allowed_mentionsValue;
+        if (ping && this.role) {
+            allowed_mentionsValue = { parse: [], roles: [this.role] };
+        } else {
+            allowed_mentionsValue = { parse: [] };
+        }
         return {
             content: `${mention}${text}${link}`,
-            allowed_mentions: ping && this.role ? { parse: [], roles: [this.role] } : { parse: [] }
+            allowed_mentions: allowed_mentionsValue
         };
     }
 
@@ -159,7 +179,12 @@ class WebhookFeed {
     async finish(post) {
         this.forget(post);
         await post.editing;
-        const endedText = !this.shuttingDown && post.outcome ? post.messages[post.outcome]?.() : null;
+        let endedText;
+        if (!this.shuttingDown && post.outcome) {
+            endedText = post.messages[post.outcome]?.();
+        } else {
+            endedText = null;
+        }
         if (!endedText) {
             await this.request('DELETE', this.messageEndpoint(post.messageId));
             return;
@@ -199,10 +224,22 @@ class WebhookFeed {
 
     async request(method, url, body) {
         try {
+            let headersValue;
+            if (body) {
+                headersValue = { 'Content-Type': 'application/json' };
+            } else {
+                headersValue = undefined;
+            }
+            let bodyValue;
+            if (body) {
+                bodyValue = JSON.stringify(body);
+            } else {
+                bodyValue = undefined;
+            }
             const response = await fetch(url, {
                 method,
-                headers: body ? { 'Content-Type': 'application/json' } : undefined,
-                body: body ? JSON.stringify(body) : undefined,
+                headers: headersValue,
+                body: bodyValue,
                 signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
             });
             if (!response.ok) {
@@ -268,7 +305,10 @@ export function createDiscordNotifier(env, log) {
         },
         describe() {
             const on = [queue.enabled && 'quick 1v1', lobbies.enabled && 'public lobbies'].filter(Boolean);
-            return on.length ? on.join(' + ') : 'off';
+            if (on.length) {
+                return on.join(' + ');
+            }
+            return 'off';
         }
     };
 }

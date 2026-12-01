@@ -28,7 +28,14 @@ export function getAttackSpriteOffset(player, textureKey = player.atk?.texture.k
     const offset = script?.textureAttackSpriteOffsets?.[textureKey] ??
         script?.variantAttackSpriteOffsets?.[player.variant] ??
         script?.attackSpriteOffset;
-    const vertical = player.lastDir.y < 0 ? offset?.up : player.lastDir.y > 0 ? offset?.down : null;
+    let vertical;
+    if (player.lastDir.y < 0) {
+        vertical = offset?.up;
+    } else if (player.lastDir.y > 0) {
+        vertical = offset?.down;
+    } else {
+        vertical = null;
+    }
     if (vertical) return { x: vertical.x ?? 0, y: vertical.y ?? 0 };
     return {
         x: (offset?.x ?? 0) * player.lastDir.x,
@@ -58,7 +65,12 @@ const AIM_RANGE = 250;
 
 export function getAttackAimOffset(attacker) {
     if (attacker.name === 'AXEMAN' && attacker.variant === 'CHAINSAW') return 0;
-    const target = attacker.scene ? nearestEnemy(attacker.scene, attacker) : null;
+    let target;
+    if (attacker.scene) {
+        target = nearestEnemy(attacker.scene, attacker);
+    } else {
+        target = null;
+    }
     if (!target?.active) return 0;
     const dx = target.x - attacker.x;
     const dy = target.y - attacker.y;
@@ -76,7 +88,12 @@ const CHAINSAW_AIM_MAX_DEGREES = 50;
 
 function getChainsawAim(attacker) {
     if (!attacker.chainsawActive) return 0;
-    const target = attacker.scene ? nearestEnemy(attacker.scene, attacker) : null;
+    let target;
+    if (attacker.scene) {
+        target = nearestEnemy(attacker.scene, attacker);
+    } else {
+        target = null;
+    }
     if (!target?.active || !attackIsElligible(attacker, target, CHAINSAW_AIM_RANGE + (attacker.sawExtension ?? 0),
         { ignoreCanAttack: true, silent: true })) return 0;
     const facing = Math.atan2(attacker.lastDir.y, attacker.lastDir.x);
@@ -94,7 +111,13 @@ function getBaseAttackAngle(attacker) {
 // The weapon's angle this frame: its facing, plus the lean while swinging.
 export function getAttackSpriteAngle(attacker) {
     if (typeof attacker.atkAngleOverride === 'number') return attacker.atkAngleOverride;
-    return getBaseAttackAngle(attacker) + (attacker.isAttacking ? attacker.atkAimOffset ?? 0 : 0);
+    let choice;
+    if (attacker.isAttacking) {
+        choice = attacker.atkAimOffset ?? 0;
+    } else {
+        choice = 0;
+    }
+    return getBaseAttackAngle(attacker) + choice;
 }
 
 export function positionAttackSprite(attacker, animKey = '') {
@@ -102,10 +125,20 @@ export function positionAttackSprite(attacker, animKey = '') {
     attacker.atk.setVisible(true);
     const textureKey = attacker.scene.anims.get(animKey)?.frames[0]?.textureKey ?? animKey;
     const offset = getAttackSpriteOffset(attacker, textureKey);
-    const sawAim = animKey === 'activechainsaw' ? getChainsawAim(attacker) : 0;
+    let sawAim;
+    if (animKey === 'activechainsaw') {
+        sawAim = getChainsawAim(attacker);
+    } else {
+        sawAim = 0;
+    }
     // The blade swings around the axeman toward the target instead of only turning.
     const reachAngle = Math.atan2(attacker.lastDir.y, attacker.lastDir.x) + Phaser.Math.DegToRad(sawAim);
-    const sawExtension = animKey === 'activechainsaw' ? (attacker.sawExtension ?? 0) : 0;
+    let sawExtension;
+    if (animKey === 'activechainsaw') {
+        sawExtension = attacker.sawExtension ?? 0;
+    } else {
+        sawExtension = 0;
+    }
     const reach = 50 + sawExtension;
     if (animKey === 'activechainsaw') {
         attacker.sawReachAngle = reachAngle;
@@ -114,18 +147,29 @@ export function positionAttackSprite(attacker, animKey = '') {
     attacker.atk.setScale(getAttackSpriteScale(attacker, textureKey));
     attacker.atk.x = attacker.x + Math.cos(reachAngle) * reach + offset.x;
     attacker.atk.y = attacker.y + Math.sin(reachAngle) * reach - 20 + offset.y;
-    attacker.atk.setFlipX(animKey === 'scytheatktilt'
-        ? attacker.lastDir.x < 0
-        : getAttackSpriteFlipX(attacker, textureKey));
+    let flipXValue;
+    if (animKey === 'scytheatktilt') {
+        flipXValue = attacker.lastDir.x < 0;
+    } else {
+        flipXValue = getAttackSpriteFlipX(attacker, textureKey);
+    }
+    attacker.atk.setFlipX(flipXValue);
     // Rotating the sprite by the lean turns where it points by the same amount,
     // flipped or not, so the lean just adds to the facing angle.
-    attacker.atkAimOffset = animKey === 'activechainsaw' ? 0 : getAttackAimOffset(attacker);
+    if (animKey === 'activechainsaw') {
+        attacker.atkAimOffset = 0;
+    } else {
+        attacker.atkAimOffset = getAttackAimOffset(attacker);
+    }
     attacker.atk.setAngle(getBaseAttackAngle(attacker) + attacker.atkAimOffset + sawAim);
 }
 
 export function getAttackPose(attacker) {
     const pose = attacker.atkPose;
-    return pose && attacker.isAttacking && pose.sequence === attacker.attackSequence ? pose : null;
+    if (pose && attacker.isAttacking && pose.sequence === attacker.attackSequence) {
+        return pose;
+    }
+    return null;
 }
 
 export function setAttackSprite(attacker, animKey) {

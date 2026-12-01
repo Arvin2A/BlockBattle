@@ -125,11 +125,22 @@ class DiscordPresence {
         if (!status || typeof status !== 'object') {
             this.activity = null;
         } else {
-            const text = value => typeof value === 'string' && value.length >= 2 ? value.slice(0, 128) : undefined;
+            const text = value => {
+                if (typeof value === 'string' && value.length >= 2) {
+                    return value.slice(0, 128);
+                }
+                return undefined;
+            };
+            let timestampsValue;
+            if (Number.isFinite(status.startTimestamp)) {
+                timestampsValue = { start: Math.floor(status.startTimestamp) };
+            } else {
+                timestampsValue = undefined;
+            }
             this.activity = {
                 details: text(status.details),
                 state: text(status.state),
-                timestamps: Number.isFinite(status.startTimestamp) ? { start: Math.floor(status.startTimestamp) } : undefined,
+                timestamps: timestampsValue,
                 assets: { large_image: 'icon', large_text: 'BLOCK BATTLE!!' },
                 instance: false
             };

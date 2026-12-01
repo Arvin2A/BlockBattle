@@ -47,7 +47,10 @@ function cleanBotTarget(raw) {
     const entry = RENAMED_BOT_TARGETS[raw] ?? raw;
     if (BOT_TARGETS.includes(entry)) return entry;
     const character = CHARACTER_ROSTER.find(each => each.key === entry);
-    return character ? botTargetKey(character.key, character.variants[0].name) : null;
+    if (character) {
+        return botTargetKey(character.key, character.variants[0].name);
+    }
+    return null;
 }
 
 const fighterName = (characterKey, variantName) => {
@@ -70,7 +73,12 @@ function variantUnlock({ id, name, as, unlocks, description, goal = 1, counts })
         unlocks: { character: unlocks[0], variant: unlocks[1] },
         category: 'UNLOCKS',
         goal,
-        counts: result => (result.qualifies && playingAs(result, ...as) ? counts(result) : 0)
+        counts: result => {
+            if (result.qualifies && playingAs(result, ...as)) {
+                return counts(result);
+            }
+            return 0;
+        }
     };
 }
 
@@ -81,7 +89,12 @@ export const ACHIEVEMENTS = [
         as: ['axeman', 'LUMBERER'],
         unlocks: ['axeman', 'CHAINSAW'],
         description: 'win a match without getting KO\'d once.',
-        counts: result => (result.won && result.timesKOd === 0 ? 1 : 0)
+        counts: result => {
+            if (result.won && result.timesKOd === 0) {
+                return 1;
+            }
+            return 0;
+        }
     }),
     variantUnlock({
         id: 'UNLOCK_LAWNMOWER',
@@ -89,7 +102,12 @@ export const ACHIEVEMENTS = [
         as: ['scytheman', 'LANDSCAPER'],
         unlocks: ['scytheman', 'LAWNMOWER'],
         description: 'win a match after cutting 100 grass in it.',
-        counts: result => (result.won && result.grassCut >= 100 ? 1 : 0)
+        counts: result => {
+            if (result.won && result.grassCut >= 100) {
+                return 1;
+            }
+            return 0;
+        }
     }),
     variantUnlock({
         id: 'UNLOCK_TRAPPER',
@@ -97,7 +115,12 @@ export const ACHIEVEMENTS = [
         as: ['fisherman', 'ANGLER'],
         unlocks: ['fisherman', 'TRAPPER'],
         description: 'KO someone while you\'re still at 0% KB.',
-        counts: result => (result.untouchedKO ? 1 : 0)
+        counts: result => {
+            if (result.untouchedKO) {
+                return 1;
+            }
+            return 0;
+        }
     }),
     variantUnlock({
         id: 'UNLOCK_DAGGER',
@@ -105,7 +128,12 @@ export const ACHIEVEMENTS = [
         as: ['swordman', 'LONGSWORD'],
         unlocks: ['swordman', 'DAGGER'],
         description: 'win a match with 5 SWORD GUARD counters.',
-        counts: result => (result.won && result.counters >= 5 ? 1 : 0)
+        counts: result => {
+            if (result.won && result.counters >= 5) {
+                return 1;
+            }
+            return 0;
+        }
     }),
     variantUnlock({
         id: 'UNLOCK_SLEDGEHAMMER',
@@ -113,7 +141,12 @@ export const ACHIEVEMENTS = [
         as: ['hammerman', 'MALLET'],
         unlocks: ['hammerman', 'SLEDGEHAMMER'],
         description: 'win a match while you\'re below 0% KB.',
-        counts: result => (result.won && result.finalKB < 1 ? 1 : 0)
+        counts: result => {
+            if (result.won && result.finalKB < 1) {
+                return 1;
+            }
+            return 0;
+        }
     }),
     variantUnlock({
         id: 'UNLOCK_DEMOLITIONIST',
@@ -121,7 +154,12 @@ export const ACHIEVEMENTS = [
         as: ['crowbarman', 'HOOKER'],
         unlocks: ['crowbarman', 'DEMOLITIONIST'],
         description: 'win a match where you KO someone with a GRAB fling.',
-        counts: result => (result.won && result.flingKO ? 1 : 0)
+        counts: result => {
+            if (result.won && result.flingKO) {
+                return 1;
+            }
+            return 0;
+        }
     }),
     {
         id: 'BLOCK_HEAD',
@@ -131,7 +169,12 @@ export const ACHIEVEMENTS = [
         reward: 'NONE',
         category: 'EXTRA',
         goal: 500,
-        counts: result => (result.qualifies ? result.blocks : 0)
+        counts: result => {
+            if (result.qualifies) {
+                return result.blocks;
+            }
+            return 0;
+        }
     },
     ...BOT_MASTER_LEVELS.map(level => ({
         id: level.id,
@@ -209,9 +252,21 @@ function cleanSave(raw, reached = []) {
         save.botWins[level.difficulty] = [...new Set(wins.map(cleanBotTarget).filter(Boolean))];
     }
     for (const mastery of MASTERIES) {
+        let winsPart;
+        if (Array.isArray(raw.masteryWins?.[mastery.character])) {
+            winsPart = raw.masteryWins[mastery.character];
+        } else {
+            winsPart = [];
+        }
+        let winsPart2;
+        if (Array.isArray(raw.masteryFlawlessWins?.[mastery.character])) {
+            winsPart2 = raw.masteryFlawlessWins[mastery.character];
+        } else {
+            winsPart2 = [];
+        }
         const wins = [
-            ...(Array.isArray(raw.masteryWins?.[mastery.character]) ? raw.masteryWins[mastery.character] : []),
-            ...(Array.isArray(raw.masteryFlawlessWins?.[mastery.character]) ? raw.masteryFlawlessWins[mastery.character] : [])
+            ...winsPart,
+            ...winsPart2
         ];
         const cleaned = [...new Set(wins.map(cleanBotTarget).filter(Boolean))];
         if (cleaned.length) save.masteryWins[mastery.character] = cleaned;
@@ -268,9 +323,13 @@ export function isMasteryDifficulty(difficulty) {
 
 export function getAchievementTargets(achievement) {
     if (!achievement.masteryOf && !achievement.botDifficulty) return [];
-    const wins = new Set(achievement.masteryOf
-        ? save.masteryWins[achievement.masteryOf] ?? []
-        : save.botWins[achievement.botDifficulty] ?? []);
+    let SetArg;
+    if (achievement.masteryOf) {
+        SetArg = save.masteryWins[achievement.masteryOf] ?? [];
+    } else {
+        SetArg = save.botWins[achievement.botDifficulty] ?? [];
+    }
+    const wins = new Set(SetArg);
     return BOT_TARGETS.map(key => {
         const [character, variant] = key.split(':');
         return { key, character, variant, label: fighterName(character, variant), beaten: wins.has(key) };
@@ -280,7 +339,10 @@ export function getAchievementTargets(achievement) {
 export function getAchievementProgress(achievement) {
     if (achievement.botDifficulty) return save.botWins[achievement.botDifficulty]?.length ?? 0;
     if (achievement.masteryOf) return getMasteryProgress(achievement).wins;
-    return save.done[achievement.id] ? achievement.goal : save.progress[achievement.id] ?? 0;
+    if (save.done[achievement.id]) {
+        return achievement.goal;
+    }
+    return save.progress[achievement.id] ?? 0;
 }
 
 export function takeUnlocksReachedOnLoad() {
@@ -305,7 +367,10 @@ export function getRequiredAchievement(achievement) {
     if (isAchievementDone(achievement)) return null;
     if (achievement.masteryOf) {
         const unlock = ACHIEVEMENTS.find(each => each.unlocks?.character === achievement.masteryOf);
-        return unlock && !isAchievementDone(unlock) ? unlock : null;
+        if (unlock && !isAchievementDone(unlock)) {
+            return unlock;
+        }
+        return null;
     }
     return null;
 }
@@ -348,7 +413,12 @@ export function recordMatchResult(result) {
         if (achievement.masteryOf) {
             if (isAchievementLocked(achievement)) continue;
             const character = achievement.masteryOf;
-            const target = result.cpuCharacter && result.cpuVariant ? botTargetKey(result.cpuCharacter, result.cpuVariant) : null;
+            let target;
+            if (result.cpuCharacter && result.cpuVariant) {
+                target = botTargetKey(result.cpuCharacter, result.cpuVariant);
+            } else {
+                target = null;
+            }
             if (result.won && result.noModifiers && result.character === character && result.livesLeft >= MASTERY_MIN_LIVES
                 && MASTERY_DIFFICULTIES.includes(result.cpuDifficulty) && MASTERY_TARGETS.includes(target)) {
                 const wins = save.masteryWins[character] ??= [];
@@ -358,7 +428,12 @@ export function recordMatchResult(result) {
             if (isAchievementLocked(achievement)) continue;
             if (result.won && result.cpuDifficulty === achievement.botDifficulty && result.noModifiers) {
                 const wins = save.botWins[achievement.botDifficulty] ??= [];
-                const target = result.cpuCharacter && result.cpuVariant ? botTargetKey(result.cpuCharacter, result.cpuVariant) : null;
+                let target;
+                if (result.cpuCharacter && result.cpuVariant) {
+                    target = botTargetKey(result.cpuCharacter, result.cpuVariant);
+                } else {
+                    target = null;
+                }
                 if (target && BOT_TARGETS.includes(target) && !wins.includes(target)) wins.push(target);
             }
         } else {

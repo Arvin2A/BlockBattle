@@ -28,7 +28,10 @@ function getPlayer(players, id) {
     return players[id - 1];
 }
 function groundTraction(player) {
-    return player.body.blocked.down ? (player.traction ?? 1) : 1;
+    if (player.body.blocked.down) {
+        return player.traction ?? 1;
+    }
+    return 1;
 }
 
 function decelerate(player) {
@@ -78,7 +81,10 @@ function steer(player, direction) {
 
 function jumpVelocity(player) {
     const speed = JUMP_SPEED * (player.jumpScale ?? 1);
-    return player.keepsMomentum ? Math.min(player.body.velocity.y, -speed) : -speed;
+    if (player.keepsMomentum) {
+        return Math.min(player.body.velocity.y, -speed);
+    }
+    return -speed;
 }
 
 export function executeStateCommand(scene, players, command) {
@@ -117,7 +123,13 @@ export function executeStateCommand(scene, players, command) {
             attacker.downslamming = true;
             attacker.downslamFx = true;
             attacker.afterimage = true;
-            attacker.setVelocityY(attacker.keepsMomentum ? Math.max(attacker.body.velocity.y, DOWNSLAM_SPEED) : DOWNSLAM_SPEED);
+            let velocityY;
+            if (attacker.keepsMomentum) {
+                velocityY = Math.max(attacker.body.velocity.y, DOWNSLAM_SPEED);
+            } else {
+                velocityY = DOWNSLAM_SPEED;
+            }
+            attacker.setVelocityY(velocityY);
             break;
         case Commands.NONE:
             attacker.horizontalMovementActive = false;

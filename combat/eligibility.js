@@ -36,7 +36,13 @@ function isFacingTarget(direction, dx, dy, distance, allowTargetBelow) {
     const dot = (dx / distance) * direction.x + (dy / distance) * direction.y;
     const isFacingUp = direction.y < -0.9 && Math.abs(direction.x) < 0.2;
     const isFacingDown = direction.y > 0.9 && Math.abs(direction.x) < 0.2;
-    const isTargetAbove = dy < (isFacingUp || isFacingDown ? -25 : -10) && Math.abs(dy) <= 135;
+    let isTargetAbovePart;
+    if (isFacingUp || isFacingDown) {
+        isTargetAbovePart = -25;
+    } else {
+        isTargetAbovePart = -10;
+    }
+    const isTargetAbove = dy < isTargetAbovePart && Math.abs(dy) <= 135;
     const isTargetBelow = dy > 25;
     if ((!allowTargetBelow && isTargetBelow && isFacingUp) ||
         (isFacingDown && isTargetAbove)) return false;
@@ -88,9 +94,14 @@ function checkEligibility(attacker, target, range, bypassOptions) {
     if (!silent) target.flash();
 
     const aim = direction ?? attacker.lastDir;
-    const eligible = ignoreFacing || (minDot !== null
-        ? distance > 0 && (dx * aim.x + dy * aim.y) / distance >= minDot
-        : isFacingTarget(aim, dx, dy, distance, allowTargetBelow));
+    let eligible = ignoreFacing;
+    if (!eligible) {
+        if (minDot !== null) {
+            eligible = distance > 0 && (dx * aim.x + dy * aim.y) / distance >= minDot;
+        } else {
+            eligible = isFacingTarget(aim, dx, dy, distance, allowTargetBelow);
+        }
+    }
     if (eligible && !silent && ignoreCanAttack) attacker.attackBypassesHitstun = true;
     return eligible;
 }

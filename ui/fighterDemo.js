@@ -22,7 +22,13 @@ function opaqueBounds(scene, textureKey) {
     const texture = scene.textures.get(textureKey);
     const source = texture.getSourceImage();
     const frames = texture.getFrameNames();
-    const list = (frames.length ? frames : ['__BASE']).map(name => texture.get(name));
+    let listPart;
+    if (frames.length) {
+        listPart = frames;
+    } else {
+        listPart = ['__BASE'];
+    }
+    const list = listPart.map(name => texture.get(name));
     const fallback = { left: -list[0].width / 2, right: list[0].width / 2, top: -list[0].height / 2, bottom: list[0].height / 2 };
     let bounds = null;
     try {
@@ -61,9 +67,12 @@ function demoSetup(scene, character, variant) {
     const props = (script.variantDemoProps?.[variant.name] ?? script.demoProps ?? [])
         .filter(prop => scene.textures.exists(prop.texture));
     const animations = (script.variantDemoAnimations?.[variant.name] ?? script.demoAnimations ?? [])
-        .filter(entry => typeof entry === 'string'
-            ? scene.anims.exists(entry)
-            : props.some(prop => prop.texture === entry.prop));
+        .filter(entry => {
+            if (typeof entry === 'string') {
+                return scene.anims.exists(entry);
+            }
+            return props.some(prop => prop.texture === entry.prop);
+        });
     const idle = script.variantDemoIdle?.[variant.name] ?? script.demoIdle ?? null;
     const anchor = script.variantDemoAnchors?.[variant.name] ?? script.demoAnchor ?? null;
     const scale = script.variantAttackSpriteScales?.[variant.name] ?? 1;
@@ -72,10 +81,16 @@ function demoSetup(scene, character, variant) {
     const placement = (textureKey, animKey = textureKey) => {
         if (anchor) return { x: anchor.x, y: anchor.y, flip: !anchor.facesRight };
         const offset = getAttackSpriteOffset(fake, textureKey);
+        let flipValue;
+        if (animKey === 'scytheatktilt') {
+            flipValue = false;
+        } else {
+            flipValue = getAttackSpriteFlipX(fake, textureKey);
+        }
         return {
             x: BASE_ANCHOR.x + offset.x,
             y: BASE_ANCHOR.y + offset.y,
-            flip: animKey === 'scytheatktilt' ? false : getAttackSpriteFlipX(fake, textureKey)
+            flip: flipValue
         };
     };
     return { animations, idle, scale, scaleOf, props, textureOf, placement };
@@ -87,8 +102,18 @@ function fitBounds(scene, bodyKey, setup) {
         if (!scene.textures.exists(textureKey)) return;
         const bounds = opaqueBounds(scene, textureKey);
         const { x, y, flip } = setup.placement(textureKey, animKey);
-        const left = flip ? -bounds.right : bounds.left;
-        const right = flip ? -bounds.left : bounds.right;
+        let left;
+        if (flip) {
+            left = -bounds.right;
+        } else {
+            left = bounds.left;
+        }
+        let right;
+        if (flip) {
+            right = -bounds.left;
+        } else {
+            right = bounds.right;
+        }
         const scale = setup.scaleOf(textureKey);
         total.left = Math.min(total.left, x + left * scale);
         total.right = Math.max(total.right, x + right * scale);

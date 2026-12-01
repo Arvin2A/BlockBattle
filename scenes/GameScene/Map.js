@@ -190,7 +190,10 @@ export class Map {
     }
 
     getRespawnX(scorer) {
-        return this.infinite && scorer?.active ? scorer.x : 1000;
+        if (this.infinite && scorer?.active) {
+            return scorer.x;
+        }
+        return 1000;
     }
 
     cloneBelow(source, count) {

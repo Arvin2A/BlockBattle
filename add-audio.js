@@ -50,14 +50,24 @@ if (newLines.length === 0) {
 
 // Insert just before the closing brace of `export function preload()`.
 const fnStart = src.indexOf('export function preload(');
-const fnEnd = fnStart === -1 ? -1 : src.indexOf('\n}', fnStart);
+let fnEnd;
+if (fnStart === -1) {
+    fnEnd = -1;
+} else {
+    fnEnd = src.indexOf('\n}', fnStart);
+}
 if (fnEnd === -1) {
     console.error('Could not find the end of preload() in preload.js');
     process.exit(1);
 }
 
 const before = src.slice(0, fnEnd).replace(/\s*$/, '\n');
-const header = src.includes(SECTION_HEADER) ? '' : '\n' + SECTION_HEADER + '\n';
+let header;
+if (src.includes(SECTION_HEADER)) {
+    header = '';
+} else {
+    header = '\n' + SECTION_HEADER + '\n';
+}
 src = before + header + newLines.join('\n') + '\n' + src.slice(fnEnd);
 
 console.log(newLines.map(l => l.trim()).join('\n'));

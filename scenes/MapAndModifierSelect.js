@@ -26,7 +26,10 @@ export function setSelectedMap(definition) {
 
 export function getMatchMapDefinition() {
 	if (modifierOptions.INFINITE_BRIDGE.enabled) return SECRET_MAPS.BRIDGE;
-	return selectedMapIsRandom ? getRandomMap() : selectedMapDefinition;
+	if (selectedMapIsRandom) {
+	    return getRandomMap();
+	}
+	return selectedMapDefinition;
 }
 
 export function getActiveKillZones(map) {
@@ -42,12 +45,18 @@ export function getActiveKillZones(map) {
 
 export function getSelectedButtonTint() {
 	if (modifierOptions.INFINITE_BRIDGE.enabled) return SECRET_MAPS.BRIDGE.buttonTint ?? null;
-	return selectedMapIsRandom ? null : selectedMapDefinition.buttonTint ?? null;
+	if (selectedMapIsRandom) {
+	    return null;
+	}
+	return selectedMapDefinition.buttonTint ?? null;
 }
 
 export function getSelectedMapPreview() {
 	if (modifierOptions.INFINITE_BRIDGE.enabled) return SECRET_MAPS.BRIDGE.preview;
-	return selectedMapIsRandom ? 'randompreview' : selectedMapDefinition.preview;
+	if (selectedMapIsRandom) {
+	    return 'randompreview';
+	}
+	return selectedMapDefinition.preview;
 }
 
 export function addMapBackdrop(scene, textureKey) {
@@ -127,7 +136,11 @@ export class MapAndModifierSelectScene extends Phaser.Scene {
 		this.cameras.main.fadeIn(200, 0, 0, 0);
 		this.settingsButton = setSettingsButtonTint(this, addSettingsButton(this), getSelectedButtonTint());
 		this.cameras.main.setBackgroundColor('#1b1b1b');
-		this.page = data.page === 'modifiers' ? 'modifiers' : 'maps';
+		if (data.page === 'modifiers') {
+		    this.page = 'modifiers';
+		} else {
+		    this.page = 'maps';
+		}
 
 		currentControllers = getConnectedControllers(this);
 		primaryController = currentControllers[0] ?? null;
@@ -143,7 +156,11 @@ export class MapAndModifierSelectScene extends Phaser.Scene {
 			modifiers: this.createModifierPage(this.createButtons(PAGE_HEIGHT))
 		};
 		this.cameras.main.setBounds(0, 0, 1000, PAGE_HEIGHT * 2);
-		this.cameras.main.scrollY = this.page === 'modifiers' ? PAGE_HEIGHT : 0;
+		if (this.page === 'modifiers') {
+		    this.cameras.main.scrollY = PAGE_HEIGHT;
+		} else {
+		    this.cameras.main.scrollY = 0;
+		}
 		layout = this.layouts[this.page];
 	}
 
@@ -155,9 +172,15 @@ export class MapAndModifierSelectScene extends Phaser.Scene {
 		selectedIndex = 0;
 		if (navBox) moveNavigationBox(this, navBox, layout[0].button);
 		this.sound.play('hover2');
+		let scrollYValue;
+		if (page === 'modifiers') {
+		    scrollYValue = PAGE_HEIGHT;
+		} else {
+		    scrollYValue = 0;
+		}
 		this.tweens.add({
 			targets: this.cameras.main,
-			scrollY: page === 'modifiers' ? PAGE_HEIGHT : 0,
+			scrollY: scrollYValue,
 			duration: SWIPE_MS,
 			ease: 'Cubic.InOut',
 			onComplete: () => { this.swiping = false; }
@@ -282,9 +305,11 @@ export class MapAndModifierSelectScene extends Phaser.Scene {
 			return { card, preview, name, previewScaleX: preview.scaleX, previewScaleY: preview.scaleY };
 		});
 
-		this.selectedMapIndex = selectedMapIsRandom
-			? maps.findIndex(map => map.random)
-			: maps.findIndex(map => map.definition === selectedMapDefinition);
+		if (selectedMapIsRandom) {
+		    this.selectedMapIndex = maps.findIndex(map => map.random);
+		} else {
+		    this.selectedMapIndex = maps.findIndex(map => map.definition === selectedMapDefinition);
+		}
 		if (this.selectedMapIndex < 0) {
 			this.selectedMapIndex = 0;
 			selectedMapIsRandom = false;
@@ -303,13 +328,42 @@ export class MapAndModifierSelectScene extends Phaser.Scene {
 				if (offset > count / 2) offset -= count;
 				const selected = offset === 0;
 				const shown = Math.abs(offset) <= 1;
-				const targetY = shown ? WHEEL.y + offset * WHEEL.spacing : WHEEL.y + Math.sign(offset) * WHEEL.hiddenOffset;
-				const scale = selected ? 1 : WHEEL.neighborScale;
-				const alpha = selected ? 1 : shown ? WHEEL.neighborAlpha : 0;
+				let targetY;
+				if (shown) {
+				    targetY = WHEEL.y + offset * WHEEL.spacing;
+				} else {
+				    targetY = WHEEL.y + Math.sign(offset) * WHEEL.hiddenOffset;
+				}
+				let scale;
+				if (selected) {
+				    scale = 1;
+				} else {
+				    scale = WHEEL.neighborScale;
+				}
+				let alpha;
+				if (selected) {
+				    alpha = 1;
+				} else if (shown) {
+				    alpha = WHEEL.neighborAlpha;
+				} else {
+				    alpha = 0;
+				}
 				const nameY = targetY + (WHEEL.cardHeight / 2 + 16) * scale;
 
-				mapCard.card.setStrokeStyle(4, selected ? HEX.highlight : HEX.border);
-				mapCard.name.setColor(selected ? COLORS.text : '#888888');
+				let strokeStyle;
+				if (selected) {
+				    strokeStyle = HEX.highlight;
+				} else {
+				    strokeStyle = HEX.border;
+				}
+				mapCard.card.setStrokeStyle(4, strokeStyle);
+				let colorValue;
+				if (selected) {
+				    colorValue = COLORS.text;
+				} else {
+				    colorValue = '#888888';
+				}
+				mapCard.name.setColor(colorValue);
 				mapCard.card.input.enabled = shown;
 				mapCard.preview.input.enabled = shown;
 				const objects = [
@@ -318,7 +372,15 @@ export class MapAndModifierSelectScene extends Phaser.Scene {
 					{ gameObject: mapCard.name, y: nameY, scaleX: scale, scaleY: scale }
 				];
 				objects.forEach(({ gameObject, y, scaleX, scaleY }) => {
-					gameObject.setDepth(selected ? 2 : shown ? 1 : 0);
+					let depthValue;
+					if (selected) {
+					    depthValue = 2;
+					} else if (shown) {
+					    depthValue = 1;
+					} else {
+					    depthValue = 0;
+					}
+					gameObject.setDepth(depthValue);
 					this.tweens.killTweensOf(gameObject);
 					if (animate) {
 						this.tweens.add({
@@ -366,7 +428,15 @@ export class MapAndModifierSelectScene extends Phaser.Scene {
 			return this.createValueBoxRow(
 				name,
 				COLLISION_FIELD_WIDTH,
-				() => `COLLISION ${modifier.collisions ? 'ON' : 'OFF'}`,
+				() => {
+				    let textValue;
+				    if (modifier.collisions) {
+				        textValue = 'ON';
+				    } else {
+				        textValue = 'OFF';
+				    }
+				    return `COLLISION ${textValue}`;
+				},
 				() => { modifier.collisions = !modifier.collisions; }
 			);
 		}
@@ -378,7 +448,11 @@ export class MapAndModifierSelectScene extends Phaser.Scene {
 			() => formatModifierValue(modifier),
 			() => {
 				const next = Math.round((modifier.value + step) * 10) / 10;
-				modifier.value = next > step * steps + 0.001 ? step : next;
+				if (next > step * steps + 0.001) {
+				    modifier.value = step;
+				} else {
+				    modifier.value = next;
+				}
 			}
 		);
 	}
@@ -512,11 +586,41 @@ export class MapAndModifierSelectScene extends Phaser.Scene {
 		this.updateModifierSelection = () => {
 			this.modifierCards.forEach(modifierCard => {
 				const enabled = modifierOptions[modifierCard.modifierKey].enabled;
+				let fillStyle;
+				if (enabled) {
+				    fillStyle = 0.3;
+				} else {
+				    fillStyle = 0.08;
+				}
+				let strokeStyleValue;
+				if (enabled) {
+				    strokeStyleValue = 4;
+				} else {
+				    strokeStyleValue = 3;
+				}
+				let darkenArg;
+				if (enabled) {
+				    darkenArg = 0.45;
+				} else {
+				    darkenArg = 0.65;
+				}
 				modifierCard.background
-					.setFillStyle(modifierCard.tier.hex, enabled ? 0.3 : 0.08)
-					.setStrokeStyle(enabled ? 4 : 3, darken(modifierCard.tier.hex, enabled ? 0.45 : 0.65));
-				modifierCard.name.setAlpha(enabled ? 1 : 0.6);
-				modifierCard.description.setColor(enabled ? COLORS.text : '#888888');
+					.setFillStyle(modifierCard.tier.hex, fillStyle)
+					.setStrokeStyle(strokeStyleValue, darken(modifierCard.tier.hex, darkenArg));
+				let alphaValue;
+				if (enabled) {
+				    alphaValue = 1;
+				} else {
+				    alphaValue = 0.6;
+				}
+				modifierCard.name.setAlpha(alphaValue);
+				let colorValue2;
+				if (enabled) {
+				    colorValue2 = COLORS.text;
+				} else {
+				    colorValue2 = '#888888';
+				}
+				modifierCard.description.setColor(colorValue2);
 			});
 		};
 		this.updateModifierSelection();
@@ -554,7 +658,13 @@ export class MapAndModifierSelectScene extends Phaser.Scene {
 		const onMapWheel = layout[selectedIndex].type === 'map';
 
 		if (onMapWheel && (justPressed('up') || justPressed('down'))) {
-			this.selectMap(this.selectedMapIndex + (justPressed('up') ? -1 : 1));
+			let selectMapArg;
+			if (justPressed('up')) {
+			    selectMapArg = -1;
+			} else {
+			    selectMapArg = 1;
+			}
+			this.selectMap(this.selectedMapIndex + selectMapArg);
 		} else {
 			let direction = 0;
 			if (justPressed('left') || justPressed('up')) direction = -1;

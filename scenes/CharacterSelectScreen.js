@@ -81,14 +81,26 @@ export class CharacterSelectScene extends Phaser.Scene {
         this.lastMover = 2;
         this.starting = false;
 
+        let makeSlotArg;
+        if (botMode) {
+            makeSlotArg = Phaser.Math.Between(0, this.characters.length - 1);
+        } else {
+            makeSlotArg = 0;
+        }
         this.slots = {
             1: this.makeSlot(1, 1),
-            2: this.makeSlot(2, botMode ? Phaser.Math.Between(0, this.characters.length - 1) : 0)
+            2: this.makeSlot(2, makeSlotArg)
         };
 
-        this.add.text(500, TITLE_Y, simulationMode
-            ? 'SELECT BOTH CPUS'
-            : botMode ? 'SELECT PLAYER AND CPU' : 'SELECT PLAYER 1 AND PLAYER 2',
+        let textArg;
+        if (simulationMode) {
+            textArg = 'SELECT BOTH CPUS';
+        } else if (botMode) {
+            textArg = 'SELECT PLAYER AND CPU';
+        } else {
+            textArg = 'SELECT PLAYER 1 AND PLAYER 2';
+        }
+        this.add.text(500, TITLE_Y, textArg,
         textStyle('body', { fontSize: '32px', stroke: COLORS.stroke, strokeThickness: 6 })).setOrigin(0.5);
 
         makeButton(this, 868, 32, 100, 34, 'BACK', () => this.goBack(), 18);
@@ -125,21 +137,29 @@ export class CharacterSelectScene extends Phaser.Scene {
     }
 
     makeSlot(player, index) {
-        const colors = player === 1
-            ? simulationMode
-                ? { fill: HEX.simCpu1, hover: 0x333333, text: COLORS.text, label: 'CPU 1' }
-                : { fill: HEX.p1, hover: 0xff6666, text: COLORS.text, label: 'P1' }
-            : simulationMode
-                ? { fill: HEX.simCpu2, hover: 0xdddddd, text: COLORS.stroke, label: 'CPU 2' }
-                : botMode
-                    ? { fill: HEX.cpu, hover: 0x888888, text: COLORS.text, label: 'CPU' }
-                    : { fill: HEX.p2, hover: 0x5aa0ff, text: COLORS.text, label: 'P2' };
+        let colors;
+        if (player === 1) {
+            if (simulationMode) {
+                colors = { fill: HEX.simCpu1, hover: 0x333333, text: COLORS.text, label: 'CPU 1' };
+            } else {
+                colors = { fill: HEX.p1, hover: 0xff6666, text: COLORS.text, label: 'P1' };
+            }
+        } else if (simulationMode) {
+            colors = { fill: HEX.simCpu2, hover: 0xdddddd, text: COLORS.stroke, label: 'CPU 2' };
+        } else if (botMode) {
+            colors = { fill: HEX.cpu, hover: 0x888888, text: COLORS.text, label: 'CPU' };
+        } else {
+            colors = { fill: HEX.p2, hover: 0x5aa0ff, text: COLORS.text, label: 'P2' };
+        }
         const isCpu = simulationMode || (botMode && player === 2);
         return { player, index, variant: 0, locked: false, colors, isCpu, card: null, cursor: null };
     }
 
     get gridCell() {
-        return this.characters.length > GRID.columns ? GRID.smallCell : GRID.cell;
+        if (this.characters.length > GRID.columns) {
+            return GRID.smallCell;
+        }
+        return GRID.cell;
     }
 
     tilePosition(index) {
@@ -194,7 +214,12 @@ export class CharacterSelectScene extends Phaser.Scene {
 
     buildBanner() {
         const y = (this.gridBottom + this.cardTop - TAB.height / 2) / 2;
-        const hint = this.isTouch ? 'TAP TO START' : 'PRESS E / SHIFT / ENTER OR CLICK';
+        let hint;
+        if (this.isTouch) {
+            hint = 'TAP TO START';
+        } else {
+            hint = 'PRESS E / SHIFT / ENTER OR CLICK';
+        }
         const box = this.add.rectangle(0, 0, 1000, BANNER_HEIGHT, BANNER_COLORS.normal, 0.95)
             .setInteractive({ useHandCursor: true });
         const title = this.add.text(-150, 0, 'READY TO FIGHT!', textStyle('title', {
@@ -213,7 +238,15 @@ export class CharacterSelectScene extends Phaser.Scene {
         box.on('pointerdown', () => {
             box.setFillStyle(BANNER_COLORS.pressed, 0.95);
             this.time.delayedCall(120, () => {
-                if (box.active) box.setFillStyle(hovered ? BANNER_COLORS.hover : BANNER_COLORS.normal, 0.95);
+                if (box.active) {
+                    let fillStyle;
+                    if (hovered) {
+                        fillStyle = BANNER_COLORS.hover;
+                    } else {
+                        fillStyle = BANNER_COLORS.normal;
+                    }
+                    box.setFillStyle(fillStyle, 0.95);
+                }
             });
             this.startMatch();
         });
@@ -237,8 +270,14 @@ export class CharacterSelectScene extends Phaser.Scene {
         const previewWidth = 210;
         const previewHeight = height - 42;
 
+        let strokeStyle;
+        if (slot.colors.fill === HEX.simCpu1) {
+            strokeStyle = 0x444444;
+        } else {
+            strokeStyle = slot.colors.fill;
+        }
         this.add.rectangle(centerX, top + height / 2, CARD.width, height, HEX.panel, 0.95)
-            .setStrokeStyle(4, slot.colors.fill === HEX.simCpu1 ? 0x444444 : slot.colors.fill);
+            .setStrokeStyle(4, strokeStyle);
 
         this.add.rectangle(previewX, previewY, previewWidth, previewHeight, 0x0d0d0d, 0.9).setStrokeStyle(2, 0x333333);
         const demo = createFighterDemo(this, { x: previewX, y: previewY, width: previewWidth - 16, height: previewHeight - 30 });
@@ -253,7 +292,13 @@ export class CharacterSelectScene extends Phaser.Scene {
         const name = this.add.text(columnX, top + 172, '', textStyle('title', { fontSize: '26px', strokeThickness: 4 })).setOrigin(0.5);
         const variantText = this.add.text(columnX, top + 204, '', textStyle('body', { fontSize: '18px' })).setOrigin(0.5);
         const variantArrows = [-1, 1].map(direction => {
-            const arrow = this.add.text(columnX + direction * 92, top + 204, direction < 0 ? '<' : '>', textStyle('body', {
+            let textArg2;
+            if (direction < 0) {
+                textArg2 = '<';
+            } else {
+                textArg2 = '>';
+            }
+            const arrow = this.add.text(columnX + direction * 92, top + 204, textArg2, textStyle('body', {
                 fontSize: '28px', fill: COLORS.muted
             })).setOrigin(0.5).setInteractive({ useHandCursor: true });
             arrow.on('pointerover', () => arrow.setColor(COLORS.text));
@@ -263,9 +308,18 @@ export class CharacterSelectScene extends Phaser.Scene {
         });
 
         if (slot.isCpu) this.buildDifficulty(player, columnX, top + 244, top + 148);
-        const masteryText = slot.isCpu || !this.tracksProgress ? null
-            : this.add.text(columnX, top + 148, '', textStyle('body', { fontSize: '13px', fill: COLORS.mastery })).setOrigin(0.5);
-        const goldToggle = slot.isCpu ? null : makeButton(this, columnX, top + 254, GOLD_TOGGLE.width, GOLD_TOGGLE.height, '', () => this.toggleGold(player), 15);
+        let masteryText;
+        if (slot.isCpu || !this.tracksProgress) {
+            masteryText = null;
+        } else {
+            masteryText = this.add.text(columnX, top + 148, '', textStyle('body', { fontSize: '13px', fill: COLORS.mastery })).setOrigin(0.5);
+        }
+        let goldToggle;
+        if (slot.isCpu) {
+            goldToggle = null;
+        } else {
+            goldToggle = makeButton(this, columnX, top + 254, GOLD_TOGGLE.width, GOLD_TOGGLE.height, '', () => this.toggleGold(player), 15);
+        }
         const lockNote = this.add.text(columnX, top + 228, 'LOCKED - SEE ACHIEVEMENTS', textStyle('body', {
             fontSize: '14px', fill: COLORS.error
         })).setOrigin(0.5).setVisible(false);
@@ -295,14 +349,50 @@ export class CharacterSelectScene extends Phaser.Scene {
         readyBox.on('pointerdown', () => this.toggleLock(player));
         const greyedOut = () => slot.locked || this.isVariantLocked(player);
         readyBox.on('pointerover', () => {
-            if (!this.isVariantLocked(player)) readyBox.setFillStyle(slot.locked ? 0x888888 : slot.colors.hover);
+            if (!this.isVariantLocked(player)) {
+                let fillStyleValue;
+                if (slot.locked) {
+                    fillStyleValue = 0x888888;
+                } else {
+                    fillStyleValue = slot.colors.hover;
+                }
+                readyBox.setFillStyle(fillStyleValue);
+            }
         });
-        readyBox.on('pointerout', () => readyBox.setFillStyle(greyedOut() ? HEX.cpu : slot.colors.fill));
+        readyBox.on('pointerout', () => {
+            let fillStyleValue2;
+            if (greyedOut()) {
+                fillStyleValue2 = HEX.cpu;
+            } else {
+                fillStyleValue2 = slot.colors.fill;
+            }
+            return readyBox.setFillStyle(fillStyleValue2);
+        });
         const refreshReady = () => {
             const variantLocked = this.isVariantLocked(player);
-            readyBox.setFillStyle(greyedOut() ? HEX.cpu : slot.colors.fill);
-            readyText.setText(slot.locked ? 'UNREADY' : variantLocked ? 'LOCKED' : 'READY')
-                .setColor(greyedOut() ? COLORS.text : slot.colors.text);
+            let fillStyleValue3;
+            if (greyedOut()) {
+                fillStyleValue3 = HEX.cpu;
+            } else {
+                fillStyleValue3 = slot.colors.fill;
+            }
+            readyBox.setFillStyle(fillStyleValue3);
+            let textValue;
+            if (slot.locked) {
+                textValue = 'UNREADY';
+            } else if (variantLocked) {
+                textValue = 'LOCKED';
+            } else {
+                textValue = 'READY';
+            }
+            let colorValue4;
+            if (greyedOut()) {
+                colorValue4 = COLORS.text;
+            } else {
+                colorValue4 = slot.colors.text;
+            }
+            readyText.setText(textValue)
+                .setColor(colorValue4);
         };
 
         const tabX = left + 22 + TAB.width / 2;
@@ -320,7 +410,13 @@ export class CharacterSelectScene extends Phaser.Scene {
             const box = this.add.rectangle(bx, by, PAD_BUTTON, PAD_BUTTON, slot.colors.fill, 0.9)
                 .setStrokeStyle(2, HEX.border)
                 .setInteractive({ useHandCursor: true });
-            this.add.text(bx, by, label, textStyle('body', { fontSize: label.length > 1 ? '16px' : '24px', fill: slot.colors.text }))
+            let fontSizeValue;
+            if (label.length > 1) {
+                fontSizeValue = '16px';
+            } else {
+                fontSizeValue = '24px';
+            }
+            this.add.text(bx, by, label, textStyle('body', { fontSize: fontSizeValue, fill: slot.colors.text }))
                 .setOrigin(0.5);
             box.on('pointerdown', () => {
                 box.setAlpha(0.6);
@@ -351,14 +447,30 @@ export class CharacterSelectScene extends Phaser.Scene {
                 this.refreshBotWins();
                 return;
             }
-            progress.setText(achievement && isAchievementDone(achievement)
-                ? `${achievement.name} COMPLETE`
-                : `${achievement?.name ?? 'BOT MASTER'}: ${beaten} / ${achievement?.goal ?? beaten} BEATEN`)
-                .setColor(achievement && isAchievementDone(achievement) ? COLORS.accent : COLORS.muted);
+            let textValue2;
+            if (achievement && isAchievementDone(achievement)) {
+                textValue2 = `${achievement.name} COMPLETE`;
+            } else {
+                textValue2 = `${achievement?.name ?? 'BOT MASTER'}: ${beaten} / ${achievement?.goal ?? beaten} BEATEN`;
+            }
+            let colorValue5;
+            if (achievement && isAchievementDone(achievement)) {
+                colorValue5 = COLORS.accent;
+            } else {
+                colorValue5 = COLORS.muted;
+            }
+            progress.setText(textValue2)
+                .setColor(colorValue5);
             this.refreshBotWins();
         };
         [-1, 1].forEach(direction => {
-            const arrow = this.add.text(x + direction * 92, y, direction < 0 ? '<' : '>', textStyle('body', {
+            let textArg3;
+            if (direction < 0) {
+                textArg3 = '<';
+            } else {
+                textArg3 = '>';
+            }
+            const arrow = this.add.text(x + direction * 92, y, textArg3, textStyle('body', {
                 fontSize: '26px', fill: COLORS.cpu
             })).setOrigin(0.5).setInteractive({ useHandCursor: true });
             arrow.on('pointerover', () => arrow.setColor(COLORS.text));
@@ -390,7 +502,13 @@ export class CharacterSelectScene extends Phaser.Scene {
     }
 
     beatenCharacters() {
-        return new Set(this.tracksProgress ? getBotWins(botDifficulty[2]) : []);
+        let SetArg;
+        if (this.tracksProgress) {
+            SetArg = getBotWins(botDifficulty[2]);
+        } else {
+            SetArg = [];
+        }
+        return new Set(SetArg);
     }
 
     activeMastery() {
@@ -402,9 +520,20 @@ export class CharacterSelectScene extends Phaser.Scene {
 
     refreshMastery() {
         const masteryText = this.slots[1].card?.masteryText;
-        const achievement = this.tracksProgress ? getMasteryAchievement(this.characters[this.slots[1].index].key) : null;
+        let achievement;
+        if (this.tracksProgress) {
+            achievement = getMasteryAchievement(this.characters[this.slots[1].index].key);
+        } else {
+            achievement = null;
+        }
         const active = this.activeMastery();
-        const wins = new Set(active ? getMasteryWins(active.masteryOf) : []);
+        let SetArg2;
+        if (active) {
+            SetArg2 = getMasteryWins(active.masteryOf);
+        } else {
+            SetArg2 = [];
+        }
+        const wins = new Set(SetArg2);
         this.tiles.forEach((tile, index) => {
             const character = this.characters[index];
             tile.masteryCheck.setVisible(Boolean(active)
@@ -420,8 +549,20 @@ export class CharacterSelectScene extends Phaser.Scene {
         if (!active) return masteryText.setText(`${achievement.name} LOCKED`).setColor(COLORS.cpu);
         const { wins: count, targets } = getMasteryProgress(achievement);
         const counts = isMasteryDifficulty(botDifficulty[2]);
-        masteryText.setText(`${achievement.name}: ${count} / ${targets}${counts ? ' BEATEN' : ' (HARD+)'}`)
-            .setColor(counts ? COLORS.mastery : COLORS.cpu);
+        let textValue3;
+        if (counts) {
+            textValue3 = ' BEATEN';
+        } else {
+            textValue3 = ' (HARD+)';
+        }
+        let colorValue;
+        if (counts) {
+            colorValue = COLORS.mastery;
+        } else {
+            colorValue = COLORS.cpu;
+        }
+        masteryText.setText(`${achievement.name}: ${count} / ${targets}${textValue3}`)
+            .setColor(colorValue);
     }
 
     refreshBotWins() {
@@ -440,7 +581,12 @@ export class CharacterSelectScene extends Phaser.Scene {
     }
 
     pickFromGrid(index, wantsP2) {
-        const player = wantsP2 || this.slots[1].locked ? 2 : 1;
+        let player;
+        if (wantsP2 || this.slots[1].locked) {
+            player = 2;
+        } else {
+            player = 1;
+        }
         const slot = this.slots[player];
         if (slot.locked) return;
         this.sound.play('hover');
@@ -509,7 +655,13 @@ export class CharacterSelectScene extends Phaser.Scene {
         this.sound.play('hover2');
         slot.card.lockShade.setVisible(locked);
         slot.card.readyImage.setVisible(locked);
-        slot.cursor.frame.setFillStyle(slot.colors.fill, locked ? 0.3 : 0);
+        let fillStyleValue4;
+        if (locked) {
+            fillStyleValue4 = 0.3;
+        } else {
+            fillStyleValue4 = 0;
+        }
+        slot.cursor.frame.setFillStyle(slot.colors.fill, fillStyleValue4);
         slot.card.refreshReady();
         this.refreshBanner();
     }
@@ -519,11 +671,29 @@ export class CharacterSelectScene extends Phaser.Scene {
         if (show === this.bannerShown) return;
         this.bannerShown = show;
         this.tweens.killTweensOf(this.banner);
+        let xValue;
+        if (show) {
+            xValue = 500;
+        } else {
+            xValue = -1000;
+        }
+        let durationValue;
+        if (show) {
+            durationValue = 260;
+        } else {
+            durationValue = 180;
+        }
+        let easeValue;
+        if (show) {
+            easeValue = 'Back.easeOut';
+        } else {
+            easeValue = 'Quad.easeIn';
+        }
         this.tweens.add({
             targets: this.banner,
-            x: show ? 500 : -1000,
-            duration: show ? 260 : 180,
-            ease: show ? 'Back.easeOut' : 'Quad.easeIn'
+            x: xValue,
+            duration: durationValue,
+            ease: easeValue
         });
     }
 
@@ -542,25 +712,54 @@ export class CharacterSelectScene extends Phaser.Scene {
         name.setFontSize(26).setText(character.name).setColor(variant.color ?? COLORS.text);
         if (name.width > 180) name.setFontSize(Math.floor(26 * 180 / name.width));
         const multiple = character.variants.length > 1;
-        variantText.setText(variant.name).setColor(multiple && !variantLocked ? variant.color ?? COLORS.text : COLORS.cpu);
+        let colorValue2;
+        if (multiple && !variantLocked) {
+            colorValue2 = variant.color ?? COLORS.text;
+        } else {
+            colorValue2 = COLORS.cpu;
+        }
+        variantText.setText(variant.name).setColor(colorValue2);
         lockNote.setVisible(variantLocked);
         variantArrows.forEach(arrow => arrow.setVisible(multiple));
         demo.show(slot.index, slot.variant);
         this.refreshGold(player);
 
         const cell = this.gridCell;
-        const other = this.slots[player === 1 ? 2 : 1];
+        let otherPart;
+        if (player === 1) {
+            otherPart = 2;
+        } else {
+            otherPart = 1;
+        }
+        const other = this.slots[otherPart];
         const shared = other.index === slot.index;
         [1, 2].forEach(each => {
             const eachSlot = this.slots[each];
             const eachTile = this.tiles[eachSlot.index];
             const inset = shared && each === 2;
-            const size = inset ? cell - 8 : cell + 6;
+            let size;
+            if (inset) {
+                size = cell - 8;
+            } else {
+                size = cell + 6;
+            }
             const { frame, tag, tagText } = eachSlot.cursor;
             frame.setSize(size, size);
             this.tweens.killTweensOf(frame);
-            this.tweens.add({ targets: frame, x: eachTile.x, y: eachTile.y, duration: each === player ? 90 : 0, ease: 'Quad.easeOut' });
-            const tagX = eachTile.x + (each === 1 ? -1 : 1) * (cell / 2 - tag.width / 2 - 2);
+            let durationValue2;
+            if (each === player) {
+                durationValue2 = 90;
+            } else {
+                durationValue2 = 0;
+            }
+            this.tweens.add({ targets: frame, x: eachTile.x, y: eachTile.y, duration: durationValue2, ease: 'Quad.easeOut' });
+            let tagXPart;
+            if (each === 1) {
+                tagXPart = -1;
+            } else {
+                tagXPart = 1;
+            }
+            const tagX = eachTile.x + tagXPart * (cell / 2 - tag.width / 2 - 2);
             const tagY = eachTile.y - cell / 2 - 2;
             tag.setPosition(tagX, tagY);
             tagText.setPosition(tagX, tagY);
@@ -580,19 +779,58 @@ export class CharacterSelectScene extends Phaser.Scene {
         const slot = this.slots[player];
         const character = this.characters[slot.index];
         const { goldToggle, demo } = slot.card;
-        demo.setSkin(slot.isCpu ? null : chosenSkin(character.key));
+        let skin;
+        if (slot.isCpu) {
+            skin = null;
+        } else {
+            skin = chosenSkin(character.key);
+        }
+        demo.setSkin(skin);
         if (!goldToggle) return;
         const owned = isGoldSkinUnlocked(character.key);
         const unlocked = owned && !this.isVariantLocked(player);
         const enabled = unlocked && isGoldSkinEnabled(character.key);
-        [goldToggle.box, goldToggle.text].forEach(part => part.setVisible(true).setAlpha(unlocked ? 1 : 0.4));
-        goldToggle.text.setText(!owned ? 'GOLD: NONE' : enabled ? 'GOLD: ON' : 'GOLD: OFF').setColor(enabled ? COLORS.accent : COLORS.muted);
-        goldToggle.box.setStrokeStyle(4, enabled ? HEX.accent : HEX.border);
+        [goldToggle.box, goldToggle.text].forEach(part => {
+            let alpha;
+            if (unlocked) {
+                alpha = 1;
+            } else {
+                alpha = 0.4;
+            }
+            return part.setVisible(true).setAlpha(alpha);
+        });
+        let textValue4;
+        if (!owned) {
+            textValue4 = 'GOLD: NONE';
+        } else if (enabled) {
+            textValue4 = 'GOLD: ON';
+        } else {
+            textValue4 = 'GOLD: OFF';
+        }
+        let colorValue3;
+        if (enabled) {
+            colorValue3 = COLORS.accent;
+        } else {
+            colorValue3 = COLORS.muted;
+        }
+        goldToggle.text.setText(textValue4).setColor(colorValue3);
+        let strokeStyleValue;
+        if (enabled) {
+            strokeStyleValue = HEX.accent;
+        } else {
+            strokeStyleValue = HEX.border;
+        }
+        goldToggle.box.setStrokeStyle(4, strokeStyleValue);
     }
 
     refreshGrid() {
         this.tiles.forEach((tile, index) => tile.icon.setTexture(this.characters[index].key));
-        const order = this.lastMover === 1 ? [2, 1] : [1, 2];
+        let order;
+        if (this.lastMover === 1) {
+            order = [2, 1];
+        } else {
+            order = [1, 2];
+        }
         order.forEach(player => {
             const slot = this.slots[player];
             const character = this.characters[slot.index];

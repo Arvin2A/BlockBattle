@@ -98,7 +98,15 @@ export class QuickChat {
             .setDepth(MENU_DEPTH);
         const row = { box, label, active: false };
         box.on('pointerover', () => box.setFillStyle(ROW_HOVER_COLOR, 0.95));
-        box.on('pointerout', () => box.setFillStyle(row.active ? ROW_ACTIVE_COLOR : ROW_COLOR, 0.9));
+        box.on('pointerout', () => {
+            let fillStyle;
+            if (row.active) {
+                fillStyle = ROW_ACTIVE_COLOR;
+            } else {
+                fillStyle = ROW_COLOR;
+            }
+            return box.setFillStyle(fillStyle, 0.9);
+        });
         box.on('pointerdown', onSelect);
         return row;
     }
@@ -146,7 +154,13 @@ export class QuickChat {
     refreshHints() {
         for (const row of this.phraseRows) {
             const digit = this.keyFor(row.phrase);
-            row.hint.setText(digit === null ? '' : `[${digit}]`);
+            let textValue;
+            if (digit === null) {
+                textValue = '';
+            } else {
+                textValue = `[${digit}]`;
+            }
+            row.hint.setText(textValue);
         }
     }
 
@@ -225,8 +239,19 @@ export class QuickChat {
 
     update() {
         const wait = this.limiter.waitFor(Date.now());
-        this.toggleRow.label.setText(wait > 0 ? `open chat -  ${Math.ceil(wait / 1000)}s` : 'open chat - t');
-        const alpha = wait > 0 ? 0.4 : 1;
+        let textValue2;
+        if (wait > 0) {
+            textValue2 = `open chat -  ${Math.ceil(wait / 1000)}s`;
+        } else {
+            textValue2 = 'open chat - t';
+        }
+        this.toggleRow.label.setText(textValue2);
+        let alpha;
+        if (wait > 0) {
+            alpha = 0.4;
+        } else {
+            alpha = 1;
+        }
         for (const row of this.phraseRows) {
             row.label.setAlpha(alpha);
             row.hint.setAlpha(alpha);

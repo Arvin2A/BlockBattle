@@ -87,7 +87,12 @@ export function createAccounts(dataDir, log) {
         account.tokens = [];
     };
 
-    const findByToken = token => (typeof token === 'string' && token.length <= 100 ? byToken.get(tokenHash(token)) ?? null : null);
+    const findByToken = token => {
+        if (typeof token === 'string' && token.length <= 100) {
+            return byToken.get(tokenHash(token)) ?? null;
+        }
+        return null;
+    };
 
     const mergeInto = (account, saveText) => {
         if (typeof saveText !== 'string' || saveText.length > SAVE_TRANSFER.maxSaveBytes) return;
@@ -148,8 +153,18 @@ export function createAccounts(dataDir, log) {
     async function logout(request, address) {
         if (!allow('account', address)) return [429, { error: 'too_many' }];
         const body = await readJson(request, MAX_BODY_BYTES);
-        const hash = typeof body?.token === 'string' ? tokenHash(body.token) : null;
-        const account = hash ? byToken.get(hash) : null;
+        let hash;
+        if (typeof body?.token === 'string') {
+            hash = tokenHash(body.token);
+        } else {
+            hash = null;
+        }
+        let account;
+        if (hash) {
+            account = byToken.get(hash);
+        } else {
+            account = null;
+        }
         if (account) {
             account.tokens = account.tokens.filter(each => each !== hash);
             byToken.delete(hash);
@@ -178,7 +193,12 @@ export function createAccounts(dataDir, log) {
         if (!allow('profile', address)) return [429, { error: 'too_many' }];
         const body = await readJson(request, 1024);
         const name = cleanAccountName(body?.name);
-        const account = name ? accounts.get(nameKey(name)) : null;
+        let account;
+        if (name) {
+            account = accounts.get(nameKey(name));
+        } else {
+            account = null;
+        }
         if (!account) return [404, { error: 'not_found' }];
         return [200, { name: account.name, save: account.save }];
     }

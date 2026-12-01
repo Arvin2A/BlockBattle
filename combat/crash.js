@@ -25,7 +25,16 @@ function isExempt(player) {
 
 function impactSpeed(velocity, hitPositive, hitNegative) {
     if (Math.abs(velocity) <= CRASH.minSpeed) return 0;
-    return (velocity > 0 ? hitPositive : hitNegative) ? velocity : 0;
+    let choice;
+    if (velocity > 0) {
+        choice = hitPositive;
+    } else {
+        choice = hitNegative;
+    }
+    if (choice) {
+        return velocity;
+    }
+    return 0;
 }
 
 function reboundFrom(impact, resistance) {
@@ -66,7 +75,13 @@ function applyBounce(scene, player, vx, vy, sideways) {
     player.hitstunUntil = Math.max(player.hitstunUntil ?? 0, now) + PLANK_BOUNCE.extraStunMs;
     player.willDecelerate = false;
     scheduleDecelerate(scene, player, player.hitstunUntil - now);
-    kickSquash(player, sideways ? SQUASH.limit : -SQUASH.limit, CRASH.holdMs);
+    let kickSquashArg;
+    if (sideways) {
+        kickSquashArg = SQUASH.limit;
+    } else {
+        kickSquashArg = -SQUASH.limit;
+    }
+    kickSquash(player, kickSquashArg, CRASH.holdMs);
 }
 
 export function bounceOffPlank(scene, player) {
@@ -76,8 +91,18 @@ export function bounceOffPlank(scene, player) {
     const hitX = (touching.left && last.x < 0) || (touching.right && last.x > 0);
     const hitY = (touching.up && last.y < 0) || (touching.down && last.y > 0);
     const rebound = speed => -Math.sign(speed) * Math.min(Math.abs(speed) * PLANK_BOUNCE.rebound, PLANK_BOUNCE.maxRebound);
-    const vx = hitX && Math.abs(last.x) >= PLANK_BOUNCE.minSpeed ? rebound(last.x) : null;
-    const vy = hitY && Math.abs(last.y) >= PLANK_BOUNCE.minSpeed ? rebound(last.y) : null;
+    let vx;
+    if (hitX && Math.abs(last.x) >= PLANK_BOUNCE.minSpeed) {
+        vx = rebound(last.x);
+    } else {
+        vx = null;
+    }
+    let vy;
+    if (hitY && Math.abs(last.y) >= PLANK_BOUNCE.minSpeed) {
+        vy = rebound(last.y);
+    } else {
+        vy = null;
+    }
     if (vx === null && vy === null) return;
     applyBounce(scene, player, vx ?? player.body.velocity.x, vy ?? player.body.velocity.y, vx !== null);
 }

@@ -13,9 +13,20 @@ function basicAttack(api, scene, attacker, victim) {
 }
 
 function tilt(api, scene, attacker, victim, xMul, yMul, kbTime) {
-    const trapperSheet = harpoonsLeft(attacker) > 0 ? 'harpoonatk' : 'harpoonlessatk';
+    let trapperSheet;
+    if (harpoonsLeft(attacker) > 0) {
+        trapperSheet = 'harpoonatk';
+    } else {
+        trapperSheet = 'harpoonlessatk';
+    }
+    let animKeyValue;
+    if (attacker.variant === 'TRAPPER') {
+        animKeyValue = trapperSheet;
+    } else {
+        animKeyValue = 'rodatk';
+    }
     api.tiltAttack(scene, attacker, victim, {
-        animKey: attacker.variant === 'TRAPPER' ? trapperSheet : 'rodatk', kb: 0.035, xMul, yMul,
+        animKey: animKeyValue, kb: 0.035, xMul, yMul,
         range: 150, freeze: 80, sfx: 'swosh', kbTime
     });
 }
@@ -98,7 +109,11 @@ function updateFishRack(scene, player) {
     const now = scene.time.now;
     if (player.nextFishAt && now >= player.nextFishAt) {
         player.fish = Math.min(FISH_AMMO.max, fishLeft(player) + 1);
-        player.nextFishAt = player.fish < FISH_AMMO.max ? now + FISH_AMMO.regenMs : 0;
+        if (player.fish < FISH_AMMO.max) {
+            player.nextFishAt = now + FISH_AMMO.regenMs;
+        } else {
+            player.nextFishAt = 0;
+        }
     }
     const count = fishLeft(player);
     const facing = player.fishFacing ?? 1;
@@ -111,10 +126,27 @@ function updateFishRack(scene, player) {
         const upcoming = count - 1 - i;
         fish.setTexture(`fish${((player.fishType ?? 0) + upcoming) % FISH_THROW.types + 1}`);
         const out = FISH_AMMO.outAngle + (middle - i) * FISH_AMMO.fan;
-        const angle = flip ? 180 - out : out;
+        let angle;
+        if (flip) {
+            angle = 180 - out;
+        } else {
+            angle = out;
+        }
         fish.setFlipX(flip);
-        fish.setOrigin(flip ? 1 - FISH_AMMO.tail.x : FISH_AMMO.tail.x, FISH_AMMO.tail.y);
-        fish.setRotation(Phaser.Math.DegToRad(angle - (flip ? 45 : 135)));
+        let origin;
+        if (flip) {
+            origin = 1 - FISH_AMMO.tail.x;
+        } else {
+            origin = FISH_AMMO.tail.x;
+        }
+        fish.setOrigin(origin, FISH_AMMO.tail.y);
+        let DegToRadArg;
+        if (flip) {
+            DegToRadArg = 45;
+        } else {
+            DegToRadArg = 135;
+        }
+        fish.setRotation(Phaser.Math.DegToRad(angle - DegToRadArg));
         fish.setPosition(backX, player.y + FISH_AMMO.top + i * FISH_AMMO.gap);
     });
 }
@@ -129,7 +161,12 @@ function handPose(atk, frame) {
     const [hx, hy] = FISH_THROW.hands[index];
     const [sx, sy] = FISH_THROW.shoulders[index];
     const half = FISH_THROW.frameSize / 2;
-    const mirror = atk.flipX ? -1 : 1;
+    let mirror;
+    if (atk.flipX) {
+        mirror = -1;
+    } else {
+        mirror = 1;
+    }
     const scale = Math.abs(atk.scaleX);
     const local = { x: (hx - half) * scale * mirror, y: (hy - half) * scale };
     const cos = Math.cos(atk.rotation);
@@ -144,7 +181,13 @@ function handPose(atk, frame) {
 
 function poseFish(fish, pose, facing) {
     fish.setFlipX(facing < 0);
-    fish.setOrigin(facing < 0 ? 1 - FISH_THROW.tail.x : FISH_THROW.tail.x, FISH_THROW.tail.y);
+    let originValue;
+    if (facing < 0) {
+        originValue = 1 - FISH_THROW.tail.x;
+    } else {
+        originValue = FISH_THROW.tail.x;
+    }
+    fish.setOrigin(originValue, FISH_THROW.tail.y);
     fish.setPosition(pose.x, pose.y);
     fish.setRotation(pose.angle + facing * FISH_THROW.axis);
 }
@@ -308,7 +351,12 @@ function updateAngler(api, scene, player) {
     if (!player.heldFish && player.atk.anims.timeScale !== 1) player.atk.anims.timeScale = 1;
     updateFishRack(scene, player);
     if (!player.thrownFish?.length) return;
-    const delta = scene.hitFreezeUntil > now ? 0 : scene.game.loop.delta;
+    let delta;
+    if (scene.hitFreezeUntil > now) {
+        delta = 0;
+    } else {
+        delta = scene.game.loop.delta;
+    }
     for (const fish of player.thrownFish) {
         if (!fish.sprite.active) fish.phase = 'gone';
         if (fish.phase === 'flying' || fish.phase === 'flung' || fish.phase === 'reflected') updateFishFlight(api, scene, player, fish, delta / 1000);
@@ -419,7 +467,12 @@ function harpoonAttack(api, scene, attacker, victim) {
     if (!attacker.canAttack || attacker.hitstun || attacker.shoveDashing || attacker.harpoonSpecial) return;
 
     const armed = harpoonsLeft(attacker) > 0;
-    const sheet = armed ? 'harpoonatk' : 'harpoonlessatk';
+    let sheet;
+    if (armed) {
+        sheet = 'harpoonatk';
+    } else {
+        sheet = 'harpoonlessatk';
+    }
     if (api.tryAerial(scene, attacker, victim, sheet)) return;
     if (armed && attacker.combo < 2 && !api.aimsDown(attacker) && api.isChargedAttack(attacker)) {
         api.spendChargeAsMove(attacker);
@@ -427,8 +480,18 @@ function harpoonAttack(api, scene, attacker, victim) {
         attacker.nextAttackTime = scene.time.now + HARPOON_LUNGE.dashMs;
         return;
     }
-    const range = armed ? HARPOON_REACH : api.STANDARD_HITS.jab.range;
-    const damage = armed ? { damage: HARPOON_DAMAGE } : {};
+    let range;
+    if (armed) {
+        range = HARPOON_REACH;
+    } else {
+        range = api.STANDARD_HITS.jab.range;
+    }
+    let damage;
+    if (armed) {
+        damage = { damage: HARPOON_DAMAGE };
+    } else {
+        damage = {};
+    }
 
     if (attacker.combo >= 2 && !armed) {
         api.thirdAttack(scene, attacker, victim, 'harpoonlessatkthird', { ...EMPTY_HANDED_FINISHER, range });
@@ -439,11 +502,20 @@ function harpoonAttack(api, scene, attacker, victim) {
                 stickHarpoon(api, scene, victim, Math.atan2(victim.y - attacker.y, victim.x - attacker.x), attacker.skin));
         }
     } else if (api.aimsDown(attacker)) {
-        api.spikeAttack(scene, attacker, victim, sheet, armed ? { hit: { damage: HARPOON_DAMAGE, sound: 'axeslash2' } } : {});
+        let spikeAttackArg;
+        if (armed) {
+            spikeAttackArg = { hit: { damage: HARPOON_DAMAGE, sound: 'axeslash2' } };
+        } else {
+            spikeAttackArg = {};
+        }
+        api.spikeAttack(scene, attacker, victim, sheet, spikeAttackArg);
     } else {
-        const hit = api.wantsPush(attacker)
-            ? api.pushAttack(scene, attacker, victim, sheet, { range, sound: 'axeslash2', ...damage })
-            : api.attack(scene, attacker, victim, sheet, { range, ...damage });
+        let hit;
+        if (api.wantsPush(attacker)) {
+            hit = api.pushAttack(scene, attacker, victim, sheet, { range, sound: 'axeslash2', ...damage });
+        } else {
+            hit = api.attack(scene, attacker, victim, sheet, { range, ...damage });
+        }
         if (armed && hit) {
             useHarpoon(scene, attacker);
             leaveHarpoonBehind(scene, attacker, 'harpoonatk', () =>
@@ -723,7 +795,13 @@ function harpoonFlurry(api, scene, player, foe, held, aim, onDone, onBreak) {
     let lastHitAt = null;
     const stopAiming = () => {
         player.atkAngleOverride = null;
-        player.lastDir = { x: player.lastDir.x >= 0 ? 1 : -1, y: 0 };
+        let xValue;
+        if (player.lastDir.x >= 0) {
+            xValue = 1;
+        } else {
+            xValue = -1;
+        }
+        player.lastDir = { x: xValue, y: 0 };
     };
     const stab = () => {
         const broken = !player.active || player.hitstun || !foe.active || api.isInvincible(foe) ||
@@ -798,7 +876,12 @@ function harpoonDive(api, scene, player, currentTime) {
 
     const launch = foe => {
         const grounded = isOnFloor(api, scene, foe);
-        const direction = grounded ? { x: aim.x, y: -aim.y } : aim;
+        let direction;
+        if (grounded) {
+            direction = { x: aim.x, y: -aim.y };
+        } else {
+            direction = aim;
+        }
         if (foe.body) foe.body.setAllowGravity(true);
         const hit = api.landHit(scene, player, foe, { ...HARPOON_DIVE.launch, special: true, direction });
         if (hit) {
@@ -1049,7 +1132,12 @@ function throwNet(api, scene, player, target, direction, currentTime) {
     if (currentTime - player.lastTap[direction] < dtapDelay || player.isBot) {
         player.activeNetCleanup?.();
 
-        const facing = direction === 'left' ? -1 : 1;
+        let facing;
+        if (direction === 'left') {
+            facing = -1;
+        } else {
+            facing = 1;
+        }
         player.lastDir = { x: facing, y: 0 };
         api.setAttackSprite(player, 'netthrow');
         scene.sound.play('whoosh');
@@ -1144,8 +1232,18 @@ function throwNet(api, scene, player, target, direction, currentTime) {
                 const body = solid.body;
                 if (!solid.active || !body?.enable) continue;
                 if (body.top >= bottom || body.bottom <= top) continue;
-                const near = facing > 0 ? body.left : body.right;
-                const ahead = facing > 0 ? near >= player.x && near < right : near <= player.x && near > left;
+                let near;
+                if (facing > 0) {
+                    near = body.left;
+                } else {
+                    near = body.right;
+                }
+                let ahead;
+                if (facing > 0) {
+                    ahead = near >= player.x && near < right;
+                } else {
+                    ahead = near <= player.x && near > left;
+                }
                 if (ahead && (nearest === null || Math.abs(near - player.x) < Math.abs(nearest - player.x))) nearest = near;
             }
             return nearest;
@@ -1158,7 +1256,13 @@ function throwNet(api, scene, player, target, direction, currentTime) {
             if (wall === null) {
                 net.setVelocity(facing * NET_LAUNCH.x, NET_LAUNCH.y);
             } else {
-                net.x += wall - (facing > 0 ? net.body.right : net.body.left);
+                let xPart;
+                if (facing > 0) {
+                    xPart = net.body.right;
+                } else {
+                    xPart = net.body.left;
+                }
+                net.x += wall - xPart;
                 net.body.reset(net.x, net.y);
                 crashed = true;
             }
@@ -1249,7 +1353,12 @@ function getRodTip(player) {
     const tips = ROD_TIPS[rod?.texture.key];
     if (!rod?.visible || !tips) return { x: player.x, y: player.y };
     const rodTip = tips[rod.frame.name] ?? tips[0];
-    const facing = rod.flipX ? -1 : 1;
+    let facing;
+    if (rod.flipX) {
+        facing = -1;
+    } else {
+        facing = 1;
+    }
     const localX = (rodTip.x - rod.width / 2) * rod.scaleX * facing;
     const localY = (rodTip.y - rod.height / 2) * rod.scaleY;
     const cos = Math.cos(rod.rotation);
@@ -1282,7 +1391,14 @@ function tryPull(api, scene, player, target, direction, currentTime) {
         player.hasHitSideSpecial = false;
 
         const vertical = direction === 'up' || direction === 'down';
-        const facing = direction === 'left' ? -1 : direction === 'right' ? 1 : (player.lastDir.x || player.facingX || 1);
+        let facing;
+        if (direction === 'left') {
+            facing = -1;
+        } else if (direction === 'right') {
+            facing = 1;
+        } else {
+            facing = player.lastDir.x || player.facingX || 1;
+        }
         player.lastDir = { x: facing, y: 0 };
         const cast = HOOK_CASTS[direction] ?? HOOK_CASTS.side;
 
@@ -1505,7 +1621,18 @@ function tryPull(api, scene, player, target, direction, currentTime) {
             player.setVelocity(towardX * PULL_SPEED, towardY * PULL_SPEED);
         };
 
-        const floorUnderCast = cast.latches ? null : api.getGroundedPlatform(scene, player);
+        let floorUnderCast;
+        if (cast.latches) {
+            floorUnderCast = null;
+        } else {
+            floorUnderCast = api.getGroundedPlatform(scene, player);
+        }
+        let overlapArg;
+        if (cast.latches) {
+            overlapArg = latchToPlatform;
+        } else {
+            overlapArg = () => cleanup();
+        }
         colliders.push(
             ...api.overlapEnemies(scene, hook, player, target => {
                 if (cleanedUp || player.hasHitSideSpecial || pullingToPlatform || api.isInvincible(target)) return;
@@ -1521,15 +1648,27 @@ function tryPull(api, scene, player, target, direction, currentTime) {
                 const pullStrength = 900;
                 const anchored = getCharacterStat(target, 'anchorsGrapple', null)?.(target) ?? false;
 
+                let damagePart;
+                if (vertical) {
+                    damagePart = 1;
+                } else {
+                    damagePart = SIDE_SPECIAL_POWER;
+                }
+                let knockbackValue;
+                if (anchored) {
+                    knockbackValue = null;
+                } else {
+                    knockbackValue = () => ({ x: (dx / dist) * pullStrength, y: (dy / dist) * pullStrength });
+                }
                 api.landHit(scene, player, target, {
                     special: true,
                     ranged: true,
-                    damage: 0.22 * (vertical ? 1 : SIDE_SPECIAL_POWER),
+                    damage: 0.22 * damagePart,
                     plankDamage: 0,
                     hitstun: 550,
                     hitstunGrowth: false,
                     sound: 'anyhit',
-                    knockback: anchored ? null : () => ({ x: (dx / dist) * pullStrength, y: (dy / dist) * pullStrength }),
+                    knockback: knockbackValue,
                     ignoreResistance: true,
                     noDeathRay: true,
                     decelerateAfter: 550,
@@ -1549,9 +1688,14 @@ function tryPull(api, scene, player, target, direction, currentTime) {
             scene.physics.add.overlap(
                 hook,
                 api.getMapPlatforms(scene).filter(platform => platform !== floorUnderCast),
-                cast.latches ? latchToPlatform : () => cleanup()
+                overlapArg
             ),
-            scene.physics.add.overlap(hook, scene.planks, () => cast.latches ? latchToPlatform() : cleanup())
+            scene.physics.add.overlap(hook, scene.planks, () => {
+                if (cast.latches) {
+                    return latchToPlatform();
+                }
+                return cleanup();
+            })
         );
 
         removeRopeUpdate = api.addSceneUpdateListener(scene, () => {
@@ -1582,7 +1726,12 @@ function tryPull(api, scene, player, target, direction, currentTime) {
             const midY = (tip.y + hook.y) / 2;
             const ropeLength = Math.hypot(hook.x - tip.x, hook.y - tip.y);
             const straightenTime = 400;
-            const bendLeft = cast.straightRope ? 0 : Math.max(0, 1 - (scene.time.now - castTime) / straightenTime);
+            let bendLeft;
+            if (cast.straightRope) {
+                bendLeft = 0;
+            } else {
+                bendLeft = Math.max(0, 1 - (scene.time.now - castTime) / straightenTime);
+            }
             const ropeBend = Math.min(60, ropeLength * 0.2) * bendLeft;
             const ctrlX = midX;
             const ctrlY = midY - ropeBend * 2;
@@ -1631,11 +1780,19 @@ function updateTrapper(api, scene, player) {
     const now = scene.time.now;
     if (player.nextHarpoonAt && now >= player.nextHarpoonAt) {
         player.harpoons = Math.min(MAX_HARPOONS, harpoonsLeft(player) + 1);
-        player.nextHarpoonAt = player.harpoons < MAX_HARPOONS ? now + HARPOON_REGEN_MS : 0;
+        if (player.harpoons < MAX_HARPOONS) {
+            player.nextHarpoonAt = now + HARPOON_REGEN_MS;
+        } else {
+            player.nextHarpoonAt = 0;
+        }
     }
     const harpoons = harpoonsLeft(player);
     // With none left he holds out an empty hand.
-    player.idleWeaponTexture = harpoons > 0 ? null : 'harpoonlessatk';
+    if (harpoons > 0) {
+        player.idleWeaponTexture = null;
+    } else {
+        player.idleWeaponTexture = 'harpoonlessatk';
+    }
 
     if (player.lastDir.x !== 0) player.rackFacing = player.lastDir.x;
     const facing = player.rackFacing ?? 1;
@@ -1649,7 +1806,15 @@ function updateTrapper(api, scene, player) {
 }
 
 export default {
-    spikeAnimation: attacker => attacker.variant !== 'TRAPPER' ? 'rodatk' : harpoonsLeft(attacker) > 0 ? 'harpoonatk' : 'harpoonlessatk',
+    spikeAnimation: attacker => {
+        if (attacker.variant !== 'TRAPPER') {
+            return 'rodatk';
+        }
+        if (harpoonsLeft(attacker) > 0) {
+            return 'harpoonatk';
+        }
+        return 'harpoonlessatk';
+    },
     variantAttackSpriteScales: { ANGLER: 0.6 },
     variantDemoAnimations: {
         ANGLER: ['rodatk', 'rodatkthird'],

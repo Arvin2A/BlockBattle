@@ -68,7 +68,13 @@ function cancelSpike(player) {
 function spikeCrowbar(api, scene, player) {
     if (crowbarOut(player)) return;
     if (player.hitstun || player.freeze || player.activeGrab || player.grabbedBy || player.isUsingSideSpecial) return;
-    const facing = player.lastDir.x || (player.flipX ? -1 : 1);
+    let facingPart;
+    if (player.flipX) {
+        facingPart = -1;
+    } else {
+        facingPart = 1;
+    }
+    const facing = player.lastDir.x || facingPart;
     const length = Math.hypot(SPIKE.aim.x, SPIKE.aim.y);
     const dir  = { x: facing * SPIKE.aim.x / length, y: SPIKE.aim.y / length };
     const sprite = scene.add.image(player.x + dir.x * SPIKE.spawn, player.y + dir.y * SPIKE.spawn, 'lilcrowbar') .setScale(SPIKE.scale).setRotation(Math.atan2(dir.y, dir.x) + SPIKE.spriteAngle);
@@ -85,7 +91,12 @@ function spikeCrowbar(api, scene, player) {
         facing
     };
     
-    const recoilScale = isGrounded(player) || overAnyPlatform(scene, player) ? 1 : SPIKE.voidRecoilScale;
+    let recoilScale;
+    if (isGrounded(player) || overAnyPlatform(scene, player)) {
+        recoilScale = 1;
+    } else {
+        recoilScale = SPIKE.voidRecoilScale;
+    }
     player.setVelocityX(-dir.x * SPIKE.recoil.push * recoilScale);
     player.setVelocityY(Math.min(player.body.velocity.y, -dir.y * SPIKE.recoil.lift * recoilScale));
     player.ignoreJumpRelease = true;
@@ -155,7 +166,12 @@ function updateSpike(api, scene, player) {
         cancelSpike(player);
         return;
     }
-    const change = scene.hitFreezeUntil > scene.time.now ? 0 : scene.game.loop.delta;
+    let change;
+    if (scene.hitFreezeUntil > scene.time.now) {
+        change = 0;
+    } else {
+        change = scene.game.loop.delta;
+    }
     const seconds = change / 1000;
     spike.outFor += change;
     if (spike.phase !== 'returning' && spike.outFor >= SPIKE.returnAfterMs) recallSpike(scene, spike);
@@ -176,12 +192,24 @@ function neutralSpecial(api, scene, player) {
         return;
     }
     if (crowbarOut(player)) return;
-    const facing = player.lastDir.x || (player.flipX ? -1 : 1);
+    let facingPart2;
+    if (player.flipX) {
+        facingPart2 = -1;
+    } else {
+        facingPart2 = 1;
+    }
+    const facing = player.lastDir.x || facingPart2;
     const base = { x: player.x + facing * VAULT.plantAhead, y: player.body.bottom + VAULT.sink };
+    let origin;
+    if (facing > 0) {
+        origin = 1;
+    } else {
+        origin = 0;
+    }
     const pole = scene.add.image(base.x, base.y, 'lilcrowbar')
         .setScale(VAULT.scale)
         .setFlipX(facing < 0)
-        .setOrigin(facing > 0 ? 1 : 0, VAULT.originY)
+        .setOrigin(origin, VAULT.originY)
         .setRotation(facing * VAULT.plantAngle)
         .setDepth((player.depth ?? 5) + VAULT.depthOffset);
     applySkin(pole, player.skin);
@@ -280,8 +308,22 @@ function tryGrab(api, scene, attacker, target, direction, currentTime, animKey =
     if (currentTime < attacker.nextSideSpecialTime) return;
 
     if (currentTime - attacker.lastTap[direction] < dtapDelay || attacker.isBot) {
-        const mode = direction === 'up' || direction === 'down' ? direction : 'side';
-        const facing = mode === 'side' ? (direction === 'left' ? -1 : 1) : (attacker.lastDir.x || attacker.facingX || 1);
+        let mode;
+        if (direction === 'up' || direction === 'down') {
+            mode = direction;
+        } else {
+            mode = 'side';
+        }
+        let facing;
+        if (mode === 'side') {
+            if (direction === 'left') {
+                facing = -1;
+            } else {
+                facing = 1;
+            }
+        } else {
+            facing = attacker.lastDir.x || attacker.facingX || 1;
+        }
         const reach = GRAB_REACH[mode];
 
         api.setAttackSprite(attacker, animKey);
@@ -321,9 +363,12 @@ function tryGrab(api, scene, attacker, target, direction, currentTime, animKey =
             api.damagePlanksInAttack(attacker, 0.03 * api.getAttackDamageScale(attacker));
             if (grabLands) {
                 const side = Math.sign(target.x - attacker.x) || facing;
-                const grabOffset = mode === 'side'
-                    ? { x: side * 150, y: Math.min(target.y - attacker.y, 0) }
-                    : { x: side * reach.hold.x, y: reach.hold.y };
+                let grabOffset;
+                if (mode === 'side') {
+                    grabOffset = { x: side * 150, y: Math.min(target.y - attacker.y, 0) };
+                } else {
+                    grabOffset = { x: side * reach.hold.x, y: reach.hold.y };
+                }
                 target.hitstunUntil = 3000 + scene.time.now;
                 target.willDecelerate = false;
                 target.freezeUntil = scene.time.now - 1;
@@ -483,17 +528,34 @@ function followGrabSpin(api, scene, attacker) {
     atk.setPosition(attacker.x, attacker.y);
     const frame = Phaser.Math.Clamp(Number(atk.frame.name) || 0, 0, GRAB_SPIN.hooks.length - 1);
     const [hookX, hookY] = GRAB_SPIN.hooks[frame];
-    const offsetX = (spin.flip ? 200 - hookX : hookX) - 100;
+    let offsetXPart;
+    if (spin.flip) {
+        offsetXPart = 200 - hookX;
+    } else {
+        offsetXPart = hookX;
+    }
+    const offsetX = offsetXPart - 100;
     target.setPosition(attacker.x + offsetX, attacker.y + hookY - 100);
     target.setVelocity(0, 0);
     target.body.allowGravity = false;
-    target.setDepth(attacker.depth + (GRAB_SPIN.behindFrames.includes(frame) ? -0.01 : 0.01));
+    let setDepthArg;
+    if (GRAB_SPIN.behindFrames.includes(frame)) {
+        setDepthArg = -0.01;
+    } else {
+        setDepthArg = 0.01;
+    }
+    target.setDepth(attacker.depth + setDepthArg);
     if (frame >= GRAB_SPIN.launchFrame || now - spin.startedAt > GRAB_SPIN.maxMs) launchFromSpin(api, scene, attacker);
 }
 
 function launchFromSpin(api, scene, attacker) {
     const grab = attacker.activeGrab;
-    const side = grab.spin.flip ? 1 : -1;
+    let side;
+    if (grab.spin.flip) {
+        side = 1;
+    } else {
+        side = -1;
+    }
     const mode = grab.mode ?? 'side';
     const target = dropGrab(api, scene, attacker, scene.time.now, false);
     attacker.atk.once('animationcomplete-crowbargrabspin', () => api.hideAttackSprite(attacker));
@@ -511,14 +573,32 @@ function launchFromSpin(api, scene, attacker) {
     target.flungAt = scene.time.now;
     const hit = GRAB_SPIN.hit;
     const growth = 1 + GRAB_SPIN.growthAt100 * Math.max(0, target.KBmultiplier - 1);
-    const base = mode === 'side' ? hit.knockback : GRAB_SPIN.verticalKnockback;
+    let base;
+    if (mode === 'side') {
+        base = hit.knockback;
+    } else {
+        base = GRAB_SPIN.verticalKnockback;
+    }
     const knockback = { ...base, x: base.x * growth, y: base.y * growth };
-    const flingY = mode === 'up' ? 1 : mode === 'down' ? -1 : 0;
+    let flingY;
+    if (mode === 'up') {
+        flingY = 1;
+    } else if (mode === 'down') {
+        flingY = -1;
+    } else {
+        flingY = 0;
+    }
+    let powerValue;
+    if (mode === 'side') {
+        powerValue = SIDE_SPECIAL_POWER;
+    } else {
+        powerValue = 1;
+    }
     api.landHit(scene, attacker, target, {
         special: true,
         ...hit,
         knockback,
-        power: mode === 'side' ? SIDE_SPECIAL_POWER : 1,
+        power: powerValue,
         direction: { x: flingDirection, y: flingY }
     });
 }
@@ -526,9 +606,12 @@ function launchFromSpin(api, scene, attacker) {
 const isDemolitionist = player => player.variant === 'DEMOLITIONIST';
 
 function byVariant(hooker, demolitionist) {
-    return (api, scene, player, ...rest) => isDemolitionist(player)
-        ? demolitionist(api, scene, player, ...rest)
-        : hooker(api, scene, player, ...rest);
+    return (api, scene, player, ...rest) => {
+        if (isDemolitionist(player)) {
+            return demolitionist(api, scene, player, ...rest);
+        }
+        return hooker(api, scene, player, ...rest);
+    };
 }
 
 export default {
@@ -565,8 +648,13 @@ export default {
             if (player.respawnFalling && !player.spikeRespawnSeen) cancelSpike(player);
             player.spikeRespawnSeen = player.respawnFalling;
             if (!player.vault) {
-                player.moveSpeedScale = player.grabWindingUp ? GRAB_WINDUP_SPEED_SCALE
-                    : player.activeGrab ? GRAB_MOVE_SPEED_SCALE : 1;
+                if (player.grabWindingUp) {
+                    player.moveSpeedScale = GRAB_WINDUP_SPEED_SCALE;
+                } else if (player.activeGrab) {
+                    player.moveSpeedScale = GRAB_MOVE_SPEED_SCALE;
+                } else {
+                    player.moveSpeedScale = 1;
+                }
             }
             updateVault(scene, player);
             updateSpike(api, scene, player);

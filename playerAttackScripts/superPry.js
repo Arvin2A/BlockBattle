@@ -79,7 +79,12 @@ function opaqueEdges(scene, visual, row) {
             right = column;
         }
     }
-    const edges = left === null ? null : { left, right };
+    let edges;
+    if (left === null) {
+        edges = null;
+    } else {
+        edges = { left, right };
+    }
     alphaCache.set(key, edges);
     return edges;
 }
@@ -427,7 +432,14 @@ function hitUnderneath(api, scene, player, flight, contactY) {
             if (flight.deflected) return;
             continue;
         }
-        const side = Math.sign(foe.x - visual.x) || (Math.random() < 0.5 ? -1 : 1);
+        let side = Math.sign(foe.x - visual.x);
+        if (!side) {
+            if (Math.random() < 0.5) {
+                side = -1;
+            } else {
+                side = 1;
+            }
+        }
         const hit = api.landHit(scene, player, foe, {
             special: true,
             damage: FLIGHT.hit.damage,

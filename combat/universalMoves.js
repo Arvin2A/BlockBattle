@@ -97,7 +97,13 @@ function ensureArm(scene, player) {
     const arm = scene.add.sprite(player.x, player.y, 'uni-slam', 11)
         .setDepth((player.depth ?? 5) + 1)
         .setVisible(false);
-    arm.setTint(player.skin === 'gold' ? GOLD_ARM_COLOR : getCharacterStat(player, 'armColor', 0xffffff));
+    let tint;
+    if (player.skin === 'gold') {
+        tint = GOLD_ARM_COLOR;
+    } else {
+        tint = getCharacterStat(player, 'armColor', 0xffffff);
+    }
+    arm.setTint(tint);
     scene.objs?.add(arm);
     player.once('destroy', () => arm.destroy());
     player.armFx = arm;
@@ -138,7 +144,12 @@ export function smackDown(scene, attacker, target) {
     if (!canSmackDown(scene, attacker, target)) return false;
     const dir = Math.sign(target.x - attacker.x) || attacker.lastDir.x || 1;
     const platform = platformUnder(scene, attacker);
-    const groundTop = platform ? platform.body.top : attacker.body.bottom;
+    let groundTop;
+    if (platform) {
+        groundTop = platform.body.top;
+    } else {
+        groundTop = attacker.body.bottom;
+    }
     const halfWidth = target.body.width / 2;
     let holdX = attacker.x + dir * SMACK.reach;
     if (platform) {
@@ -374,7 +385,12 @@ export function getFlatSquash(player, now) {
 function findLedge(scene, player) {
     const body = player.body;
     const map = scene.gameState.map;
-    const centerX = map.infinite ? null : map.ground?.x ?? null;
+    let centerX;
+    if (map.infinite) {
+        centerX = null;
+    } else {
+        centerX = map.ground?.x ?? null;
+    }
     let best = null;
     for (const platform of getMapPlatforms(scene)) {
         const top = platform.body.top;
@@ -579,6 +595,12 @@ export function updateUniversalMoves(scene, player, opponent, input) {
     if (player.ledge) stepLedge(scene, player, opponent, input, dt);
     if (player.ledgeSlide) stepLedgeSlide(scene, player, opponent, dt);
 
-    updateBlock(scene, player, input ? Boolean(input.block) : Boolean(player.botWantsBlock), input);
+    let updateBlockArg;
+    if (input) {
+        updateBlockArg = Boolean(input.block);
+    } else {
+        updateBlockArg = Boolean(player.botWantsBlock);
+    }
+    updateBlock(scene, player, updateBlockArg, input);
     syncArm(player);
 }

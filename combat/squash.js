@@ -37,7 +37,11 @@ export function kickSquash(player, amount, holdMs = 0) {
     const squash = getSquash(player);
     squash.value = amount;
     squash.speed = 0;
-    squash.holdUntil = holdMs > 0 ? player.scene.time.now + holdMs : 0;
+    if (holdMs > 0) {
+        squash.holdUntil = player.scene.time.now + holdMs;
+    } else {
+        squash.holdUntil = 0;
+    }
     squash.nextChopAt = 0;
 }
 
@@ -48,7 +52,12 @@ function stepSpeedStretch(squash, player, dt) {
     const t = Phaser.Math.Clamp((speed - SPEED_STRETCH.speedMin) / (SPEED_STRETCH.speedMax - SPEED_STRETCH.speedMin), 0, 1);
     const body = player.body;
     const grounded = Boolean(body) && (body.blocked.down || body.touching.down || player.onRamp);
-    const target = player.noSpeedStretch || !grounded ? 0 : Math.pow(t, SPEED_STRETCH.curve) * SPEED_STRETCH.amount;
+    let target;
+    if (player.noSpeedStretch || !grounded) {
+        target = 0;
+    } else {
+        target = Math.pow(t, SPEED_STRETCH.curve) * SPEED_STRETCH.amount;
+    }
     squash.motion += (target - squash.motion) * (1 - Math.exp(-dt * SPEED_STRETCH.response));
 }
 
@@ -98,11 +107,37 @@ export function applySquash(scene, players) {
             continue;
         }
         const horizontal = squash.motionHorizontal;
-        const motionX = stretching ? 1 + squash.motion * (horizontal - (1 - horizontal) * SPEED_STRETCH.thinPerStretch) : 1;
-        const motionY = stretching ? 1 + squash.motion * ((1 - horizontal) - horizontal * SPEED_STRETCH.thinPerStretch) : 1;
+        let motionX;
+        if (stretching) {
+            motionX = 1 + squash.motion * (horizontal - (1 - horizontal) * SPEED_STRETCH.thinPerStretch);
+        } else {
+            motionX = 1;
+        }
+        let motionY;
+        if (stretching) {
+            motionY = 1 + squash.motion * ((1 - horizontal) - horizontal * SPEED_STRETCH.thinPerStretch);
+        } else {
+            motionY = 1;
+        }
         if ((!held || squash.shownY === undefined) && scene.time.now >= (squash.nextChopAt ?? 0)) {
-            squash.shownY = (flat > 0 ? 1 - FLAT_SQUASH.height * flat : squashed ? 1 + squash.value : 1) * motionY;
-            squash.shownX = (flat > 0 ? 1 + FLAT_SQUASH.width * flat : squashed ? 1 - squash.value * SQUASH.widthPerStretch : 1) * motionX;
+            let shownYPart;
+            if (flat > 0) {
+                shownYPart = 1 - FLAT_SQUASH.height * flat;
+            } else if (squashed) {
+                shownYPart = 1 + squash.value;
+            } else {
+                shownYPart = 1;
+            }
+            squash.shownY = shownYPart * motionY;
+            let shownXPart;
+            if (flat > 0) {
+                shownXPart = 1 + FLAT_SQUASH.width * flat;
+            } else if (squashed) {
+                shownXPart = 1 - squash.value * SQUASH.widthPerStretch;
+            } else {
+                shownXPart = 1;
+            }
+            squash.shownX = shownXPart * motionX;
             squash.nextChopAt = scene.time.now + SQUASH.chopMs;
         }
         const scaleY = squash.shownY;

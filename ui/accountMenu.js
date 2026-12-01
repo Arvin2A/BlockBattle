@@ -108,7 +108,11 @@ export class AccountScene extends Phaser.Scene {
         const element = document.createElement('input');
         element.type = type;
         element.maxLength = maxLength;
-        element.autocomplete = type === 'password' ? 'current-password' : 'username';
+        if (type === 'password') {
+            element.autocomplete = 'current-password';
+        } else {
+            element.autocomplete = 'username';
+        }
         element.spellcheck = false;
         Object.assign(element.style, {
             position: 'fixed',
@@ -146,7 +150,13 @@ export class AccountScene extends Phaser.Scene {
     }
 
     say(message, error = false) {
-        this.status.setText(message).setColor(error ? COLORS.error : COLORS.accent);
+        let colorValue;
+        if (error) {
+            colorValue = COLORS.error;
+        } else {
+            colorValue = COLORS.accent;
+        }
+        this.status.setText(message).setColor(colorValue);
     }
 
     run(promise, onSuccess) {
@@ -187,7 +197,13 @@ export class AccountScene extends Phaser.Scene {
             const signingUp = action === signUp;
             this.run(action(cleanName, password.value), () => {
                 this.showMain();
-                this.say(signingUp ? 'ACCOUNT MADE. YOUR PROGRESS IS ON IT NOW.' : 'SIGNED IN. PROGRESS FROM BOTH SAVES WAS COMBINED.');
+                let sayArg;
+                if (signingUp) {
+                    sayArg = 'ACCOUNT MADE. YOUR PROGRESS IS ON IT NOW.';
+                } else {
+                    sayArg = 'SIGNED IN. PROGRESS FROM BOTH SAVES WAS COMBINED.';
+                }
+                this.say(sayArg);
             });
         };
         this.button(PANEL.x - 80, TOP + 338, 150, 'LOG IN', () => submit(logIn));
