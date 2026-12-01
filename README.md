@@ -10,8 +10,6 @@ it says mohsina007 for the edits, but its just me, idk how to change it anymore.
 
 EDIT: This game while originally for a class project, is now developing as a passion project. 
 
-CLAUDE was used for serious changes under very quick succession (like multiplayer setup for what was a singleplayer game in the span of one day) bug fixes, sprite setup and making concepts. Characters, maps, and assets are always made by me, hand drawn and animated.
-I have only started using CLAUDE from october 11 2026, the game was made back in april.
 
 ## How to play
 
