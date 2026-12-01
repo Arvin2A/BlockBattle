@@ -11,9 +11,11 @@
 // Character-exclusive moves live in playerAttackScripts/ and get everything
 // through the `api` object at the bottom of this file.
 import { getEnemies, nearestEnemy, overlapEnemies } from './combat/targets.js';
-import { getCharacterScript, getAttackCooldown, getAttackDamageScale, getHeatStat, isSuppressed } from './combat/characterStats.js';
+import { getCharacterScript, getCharacterStat, getAttackCooldown, getAttackDamageScale, getHeatStat, isSuppressed } from './combat/characterStats.js';
+import { kickSquash } from './combat/squash.js';
 import {
     addSceneUpdateListener,
+    spawnSlashEffect,
     spawnDirtBurst,
     spawnCrater,
     spawnExplosion,
@@ -66,6 +68,7 @@ import {
     scheduleDecelerate,
     recoverAfterAttack,
     afterWindup,
+    afterCharge,
     lockAimDuringWindup,
     playHitSound
 } from './combat/blueprints.js';
@@ -202,7 +205,7 @@ export function attack(scene, attacker, target, animKey, overrides = {}) {
         missCombo(attacker);
         scene.sound.play('miss');
     }
-    if (attacker.combo >= 3) attacker.combo = 0;
+    if (attacker.combo >= getCharacterStat(attacker, 'comboLength', 3)) attacker.combo = 0;
 
     attacker.canAttack = false;
     scene.time.delayedCall(150, () => {
@@ -252,9 +255,10 @@ function isUpTilt(xMul, yMul) {
 }
 
 export const SPIKE = {
-    windupMs: 300,
-    windBackDegrees: -10,
-    windBackShare: 1 / 3,
+    chargeMs: 600,
+    maxHoldMs: 1500,
+    chargePower: 0.5,
+    chargeLeanDegrees: -20,
     leanDegrees: 35,
     weaponExtraDegrees: 25,
     launchDegrees: 65,
@@ -280,6 +284,124 @@ export const SPIKE = {
     }
 };
 
+export const AERIALS = {
+    neutral: { range: 95, damage: 0.04, hitstun: 300, launch: { x: 0.6, y: -0.8, speed: 260, growth: 0.3 }, landingLagMs: 100, spin: true },
+    forward: { range: 115, damage: 0.05, hitstun: 380, launch: { x: 0.8, y: -0.6, speed: 380, growth: 0.5 }, landingLagMs: 170 },
+    back: { range: 105, damage: 0.07, hitstun: 420, launch: { x: 1, y: -0.35, speed: 480, growth: 0.9 }, landingLagMs: 200 },
+    up: { range: 105, damage: 0.045, hitstun: 360, launch: { x: 0.15, y: -1, speed: 420, growth: 0.3 }, landingLagMs: 130 }
+};
+const AERIAL = { minMs: 220, recoveryMs: 350, hitFreeze: 60, landingSpeedScale: 0.4, landingSquash: -0.2 };
+
+export function hasAerials(attacker) {
+    return Boolean(getCharacterScript(attacker)?.aerialVariants?.includes(attacker.variant));
+}
+
+export function isAirborne(attacker) {
+    const body = attacker.body;
+    return Boolean(body) && !body.blocked.down && !body.touching.down && !attacker.onRamp;
+}
+
+export function airLockedAim(player, aim) {
+    if (!aim?.x || player.ledge || !hasAerials(player) || !isAirborne(player)) return aim;
+    return { x: player.facingX || aim.x, y: 0 };
+}
+
+function aerialLaunch(launch, sideOf) {
+    return ({ target, kb, damageScale }) => {
+        const power = launch.speed * damageScale * (1 + (kb - 1) * launch.growth);
+        return { x: sideOf(target) * launch.x * power, y: launch.y * power };
+    };
+}
+
+function aerialKind(scene, attacker) {
+    const input = attacker.isBot ? null : scene.playerInputs?.[attacker.slot];
+    const up = input ? input.up : attacker.lastDir.y < 0;
+    const horizontal = input ? (input.right && !input.left ? 1 : input.left && !input.right ? -1 : 0) : Math.sign(attacker.lastDir.x);
+    if (up) return 'up';
+    if (!horizontal) return 'neutral';
+    return horizontal === (attacker.facingX || 1) ? 'forward' : 'back';
+}
+
+export function aerialAttack(scene, attacker, target, animKey, kind) {
+    const spec = { ...AERIALS[kind], ...getCharacterStat(attacker, 'aerials', null)?.[kind] };
+    const facing = attacker.facingX || 1;
+    const aim = kind === 'back' ? { x: -facing, y: 0 } : kind === 'up' ? { x: 0, y: -1 } : { x: facing, y: 0 };
+    const sideOf = {
+        neutral: foe => Math.sign(foe.x - attacker.x) || facing,
+        forward: () => facing,
+        back: () => -facing,
+        up: () => facing
+    }[kind];
+    const durationMs = Math.max(AERIAL.minMs, scene.anims.get(animKey)?.duration ?? 0);
+    attacker.aerialActive = true;
+    attacker.aimLock = aim;
+    attacker.lastDir = { ...aim };
+    setAttackSprite(attacker, animKey);
+    let spinTween = null;
+    if (spec.spin) {
+        attacker.atkAngleOverride = 0;
+        spinTween = scene.tweens.add({
+            targets: attacker,
+            atkAngleOverride: 360 * facing,
+            duration: durationMs,
+            onUpdate: () => attacker.active && attacker.atk.setAngle(attacker.atkAngleOverride)
+        });
+    }
+    strike(scene, attacker, target, {
+        range: spec.range,
+        damage: spec.damage,
+        hitstun: spec.hitstun,
+        hitstunGrowth: false,
+        hitFreeze: AERIAL.hitFreeze,
+        sound: 'light',
+        missSound: 'miss',
+        resetCombo: false,
+        decelerateAfter: spec.hitstun,
+        bypass: kind === 'neutral' ? { ignoreFacing: true } : {},
+        direction: aim,
+        knockback: aerialLaunch(spec.launch, sideOf),
+        ...(spec.onHit ? { onHit: spec.onHit } : {})
+    });
+    recoverAfterAttack(scene, attacker, { recovery: spec.recoveryMs ?? AERIAL.recoveryMs });
+    const startedAt = scene.time.now;
+    let finished = false;
+    let removeCheck = () => { };
+    const finish = landed => {
+        if (finished) return;
+        finished = true;
+        removeCheck();
+        spinTween?.stop();
+        attacker.aerialActive = false;
+        if (!attacker.active) return;
+        if (spec.spin) attacker.atkAngleOverride = null;
+        if (attacker.aimLock === aim) attacker.aimLock = null;
+        attacker.lastDir = { x: facing, y: 0 };
+        if (!landed) return;
+        hideAttackSprite(attacker);
+        attacker.nextAttackTime = Math.max(attacker.nextAttackTime ?? 0, scene.time.now + spec.landingLagMs);
+        slowWhileAttacking(scene, attacker, AERIAL.landingSpeedScale, spec.landingLagMs);
+        kickSquash(attacker, AERIAL.landingSquash, spec.landingLagMs);
+    };
+    removeCheck = addSceneUpdateListener(scene, () => {
+        if (!attacker.active || attacker.hitstun) return finish(false);
+        if (!isAirborne(attacker)) return finish(true);
+        if (scene.time.now - startedAt >= durationMs) finish(false);
+    });
+}
+
+export function tryAerial(scene, attacker, target, animKey) {
+    if (!hasAerials(attacker) || !isAirborne(attacker) || aimsDown(attacker)) return false;
+    aerialAttack(scene, attacker, target, animKey, aerialKind(scene, attacker));
+    attacker.nextAttackTime = scene.time.now + getAttackCooldown(attacker);
+    return true;
+}
+
+export function wantsPush(attacker) {
+    const body = attacker.body;
+    const airborne = Boolean(body) && !body.blocked.down && !body.touching.down && !attacker.onRamp;
+    return Boolean(attacker.horizontalMovementActive) || airborne;
+}
+
 export function aimsDown(attacker) {
     return attacker.lastDir.y > 0 || Boolean(attacker.scene?.playerInputs?.[attacker.slot]?.down);
 }
@@ -298,10 +420,13 @@ function spikeLaunch(facing, speed, growth) {
     };
 }
 
+function isHoldingAttack(scene, attacker) {
+    return !attacker.isBot && Boolean(scene.playerInputs?.[attacker.slot]?.attack);
+}
+
 export function spikeAttack(scene, attacker, target, animKey, options = {}) {
     if (!attacker.canAttack || attacker.hitstun) return false;
     const {
-        windupMs = SPIKE.windupMs,
         windupLean = 0,
         launchSpeed = SPIKE.launchSpeed,
         launchGrowth = false,
@@ -309,6 +434,7 @@ export function spikeAttack(scene, attacker, target, animKey, options = {}) {
         animScale = 1,
         windupSound = null,
         hitstunScale = SPIKE.hitstunScale,
+        chargeable = true,
         hit = {}
     } = options;
     const facing = attacker.facingX || Math.sign(attacker.lastDir.x) || 1;
@@ -322,7 +448,7 @@ export function spikeAttack(scene, attacker, target, animKey, options = {}) {
     attacker.lastDir = { ...aim };
     attacker.combo = 0;
     attacker.canAttack = false;
-    attacker.nextAttackTime = scene.time.now + windupMs + recoveryMs;
+    attacker.nextAttackTime = scene.time.now + recoveryMs;
     const firstFrame = scene.anims.get(animKey)?.frames[0];
     attacker.atk.stop();
     if (firstFrame) attacker.atk.setTexture(firstFrame.textureKey, firstFrame.textureFrame);
@@ -356,7 +482,7 @@ export function spikeAttack(scene, attacker, target, animKey, options = {}) {
     };
     const pose = { degrees: 0 };
     let poseTween = null;
-    const tweenLean = (degrees, duration, ease, then = null) => {
+    const tweenLean = (degrees, duration, ease) => {
         poseTween?.stop();
         poseTween = scene.tweens.add({
             targets: pose,
@@ -364,25 +490,9 @@ export function spikeAttack(scene, attacker, target, animKey, options = {}) {
             duration,
             ease,
             onUpdate: () => attacker.active && lean(pose.degrees),
-            onComplete: () => {
-                if (!attacker.active) return;
-                lean(degrees);
-                then?.();
-            }
+            onComplete: () => attacker.active && lean(degrees)
         });
     };
-    lean(0);
-    if (windupLean) tweenLean(windupLean, windupMs, 'Sine.easeOut');
-    else {
-        const backMs = windupMs * SPIKE.windBackShare;
-        tweenLean(SPIKE.windBackDegrees, backMs, 'Sine.easeOut', () => {
-            swing();
-            tweenLean(SPIKE.leanDegrees, windupMs - backMs, 'Quad.easeIn');
-        });
-    }
-    if (windupSound) scene.time.delayedCall(Math.max(0, windupMs - 50), () => {
-        if (attacker.active && !attacker.hitstun) scene.sound.play(windupSound);
-    });
     const resetPose = () => {
         spiking = false;
         endDive();
@@ -398,24 +508,22 @@ export function spikeAttack(scene, attacker, target, animKey, options = {}) {
         if (attacker.aimLock === aim) attacker.aimLock = null;
         if (!attacker.activeGrab) attacker.atk.setAngle(getAttackSpriteAngle(attacker));
     };
-    afterWindup(scene, attacker, windupMs, () => {
+    const release = heldMs => {
         if (!attacker.active) return;
-        if (windupLean) {
-            swing();
-            tweenLean(SPIKE.leanDegrees, SPIKE.smashMs, 'Quad.easeIn');
-        } else {
-            poseTween?.stop();
-            lean(SPIKE.leanDegrees);
-        }
+        const power = 1 + SPIKE.chargePower * Phaser.Math.Clamp(heldMs / SPIKE.chargeMs, 0, 1);
+        swing();
+        tweenLean(SPIKE.leanDegrees, SPIKE.smashMs, 'Quad.easeIn');
+        if (windupSound) scene.sound.play(windupSound);
         attacker.canAttack = true;
         endDive();
         const landed = strike(scene, attacker, target, {
             ...SPIKE.hit,
             ...hit,
+            damage: (hit.damage ?? SPIKE.hit.damage) * power,
             range: hit.range ?? SPIKE.range,
             bypass: { verticalReach: SPIKE.verticalReach, minDot: SPIKE.minDot },
             direction: aim,
-            knockback: spikeLaunch(facing, launchSpeed, launchGrowth)
+            knockback: spikeLaunch(facing, launchSpeed * power, launchGrowth)
         });
         if (!landed) attacker.combo = 0;
         if (landed && hitstunScale !== 1) {
@@ -424,22 +532,35 @@ export function spikeAttack(scene, attacker, target, animKey, options = {}) {
                 .filter(foe => foe.lastHitAt === now && foe.hitstunUntil > now)
                 .forEach(foe => stretchHitstun(scene, foe, hitstunScale));
         }
+        attacker.nextAttackTime = scene.time.now + recoveryMs;
         recoverAfterAttack(scene, attacker, { recovery: recoveryMs });
         clearQueuedStunTimers(scene, attacker, target);
-        scene.time.delayedCall(SPIKE.poseHoldMs + (windupLean ? SPIKE.smashMs : 0), resetPose);
-    }, {
-        interruptible: true,
-        onInterrupt: () => {
-            resetPose();
-            attacker.isAttacking = false;
-            attacker.canAttack = true;
-            hideAttackSprite(attacker);
+        scene.time.delayedCall(SPIKE.poseHoldMs + SPIKE.smashMs, resetPose);
+    };
+    lean(0);
+    if (chargeable && isHoldingAttack(scene, attacker)) {
+        tweenLean(windupLean || SPIKE.chargeLeanDegrees, SPIKE.chargeMs, 'Sine.easeOut');
+        afterCharge(scene, attacker, { isHeld: () => isHoldingAttack(scene, attacker), maxHoldMs: SPIKE.maxHoldMs }, release, {
+            onInterrupt: () => {
+                resetPose();
+                attacker.isAttacking = false;
+                attacker.canAttack = true;
+                hideAttackSprite(attacker);
+            }
+        });
+    } else {
+        const unlockAim = lockAimDuringWindup(attacker);
+        try {
+            release(0);
+        } finally {
+            unlockAim();
         }
-    });
+    }
     return true;
 }
 
 const UP_TILT_AIM = { degrees: 65, holdMs: 300, extraStunMs: 400 };
+const TILT_FEEL = { squash: -0.18, speedScale: 0.6, fallbackMs: 300 };
 
 function aimUpTilt(scene, attacker) {
     const facing = attacker.facingX || Math.sign(attacker.lastDir.x) || 1;
@@ -473,11 +594,15 @@ export function tiltAttack(scene, attacker, target, {
 }) {
     if (scene.time.now < attacker.nextAttackTime) return;
     if (!attacker.canAttack || attacker.hitstun) return;
+    const spikeAnim = getCharacterScript(attacker)?.spikeAnimation?.(attacker) ?? animKey;
+    const tiltMs = scene.anims.get(isDownTilt(xMul, yMul) ? spikeAnim : animKey)?.duration ?? TILT_FEEL.fallbackMs;
+    kickSquash(attacker, TILT_FEEL.squash, tiltMs);
+    slowWhileAttacking(scene, attacker, TILT_FEEL.speedScale, tiltMs);
     if (isDownTilt(xMul, yMul)) {
         onUse?.(scene);
-        const spikeAnim = getCharacterScript(attacker)?.spikeAnimation?.(attacker) ?? animKey;
         return spikeAttack(scene, attacker, target, spikeAnim, {
             launchGrowth: false,
+            chargeable: false,
             hit: { damage: kb, sound: sfx, hitFreeze: freeze, hitstun: kbTime + 300, decelerateAfter: kbTime, onHit }
         });
     }
@@ -526,13 +651,14 @@ export function tiltAttack(scene, attacker, target, {
 export function tryAttack(scene, attacker, target, animKey, thirdAnimKey) {
     if (scene.time.now < attacker.nextAttackTime) return;
     if (!attacker.canAttack || attacker.hitstun) return;
+    if (tryAerial(scene, attacker, target, animKey)) return;
 
     if (attacker.combo >= 2) {
         thirdAttack(scene, attacker, target, thirdAnimKey);
     } else if (aimsDown(attacker)) {
         spikeAttack(scene, attacker, target, animKey);
     } else {
-        if (attacker.horizontalMovementActive) {
+        if (wantsPush(attacker)) {
             pushAttack(scene, attacker, target, animKey);
         } else {
             attack(scene, attacker, target, animKey);
@@ -576,7 +702,78 @@ function startDashTrail(player, ms) {
     player.dashTrail = { until: player.scene.time.now + ms + DASH_TRAIL.lingerMs, everyMs: DASH_TRAIL.everyMs };
 }
 
+export function shoveDash(scene, attacker, foe, dash) {
+    const facing = attacker.lastDir.x || attacker.facingX || 1;
+    attacker.lastDir = { x: facing, y: 0 };
+    attacker.shoveDashing = true;
+    foe.body.setAllowGravity(false);
+    foe.setVelocity(0, 0);
+    foe.willDecelerate = false;
+    foe.hitstunUntil = Math.max(foe.hitstunUntil ?? 0, scene.time.now + dash.holdMs);
+    const shoveTo = foe.x + facing * dash.shove;
+    scene.tweens.add({
+        targets: foe,
+        x: shoveTo,
+        duration: dash.shoveMs,
+        ease: 'Cubic.easeOut',
+        onUpdate: () => foe.setVelocity(0, 0),
+        onComplete: () => {
+            if (foe.body) foe.body.setAllowGravity(true);
+        }
+    });
+
+    const startedAt = scene.time.now;
+    const startX = attacker.x;
+    let finished = false;
+    const finish = () => {
+        if (finished) return;
+        finished = true;
+        removeUpdate();
+        attacker.body.setAllowGravity(true);
+        attacker.afterimage = false;
+        attacker.shoveDashing = false;
+        attacker.isUsingSideSpecial = wasUsingSpecial;
+        if (!attacker.hitstun) attacker.setVelocityX(attacker.body.velocity.x / dash.endSlowdown);
+    };
+    const wasUsingSpecial = attacker.isUsingSideSpecial;
+    attacker.isUsingSideSpecial = true;
+    attacker.hasHitSideSpecial = true;
+    attacker.freezeUntil = scene.time.now - 1;
+    attacker.afterimage = true;
+    startDashTrail(attacker, dash.maxMs / 2);
+    attacker.body.setAllowGravity(false);
+    const dashSound = dash.sound ?? 'swosh';
+    scene.sound.play(Array.isArray(dashSound) ? Phaser.Utils.Array.GetRandom(dashSound) : dashSound);
+    const update = () => {
+        if (!attacker.active || attacker.hitstun || scene.time.now - startedAt > dash.maxMs) {
+            finish();
+            return;
+        }
+        const foeX = foe.active ? foe.x : shoveTo;
+        const fullStopAt = (facing > 0 ? Math.max(foeX, shoveTo) : Math.min(foeX, shoveTo)) - facing * dash.gap;
+        const stopAt = startX + (fullStopAt - startX) * dash.distanceScale;
+        const left = (stopAt - attacker.x) * facing;
+        if (left <= dash.arriveSlop) {
+            attacker.setVelocity(0, 0);
+            finish();
+            return;
+        }
+        const frameSeconds = Math.max(scene.game.loop.delta, 1) / 1000;
+        attacker.freezeUntil = scene.time.now - 1;
+        attacker.setVelocity(facing * Math.min(dash.speed, left / frameSeconds), 0);
+    };
+    const removeUpdate = addSceneUpdateListener(scene, update);
+}
+
+export function slowWhileAttacking(scene, player, scale, ms) {
+    player.attackSlowScale = scale;
+    player.attackSlowUntil = scene.time.now + ms;
+}
+
 const sharedAttackHelpers = {
+    shoveDash,
+    tryAerial,
+    slowWhileAttacking,
     startDashTrail,
     lethalKnockbackScale,
     NET_IMMUNITY_MS,
@@ -600,6 +797,7 @@ const sharedAttackHelpers = {
     thirdAttack,
     tiltAttack,
     aimsDown,
+    wantsPush,
     spikeAttack,
     applyStun,
     stretchHitstun,
@@ -624,6 +822,7 @@ const sharedAttackHelpers = {
     hideAttackSprite,
     hitFreeze,
     startSideSpecialCooldown,
+    spawnSlashEffect,
     spawnDirtBurst,
     spawnCrater,
     spawnExplosion,

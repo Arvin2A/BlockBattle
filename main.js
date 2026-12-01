@@ -4,7 +4,7 @@
 
 import Phaser from 'phaser';
 import './assetVersions.js';
-import {handleAttack, handleMatchEnd, tryExtraJump, handleDirSpecial, handleNeutralSpecial, hasUpSpecial, hasDownSpecial, handleDirSpecialAttack, handleHorizantalTilt, handleDownTilt, handleUpTilt, downslamAttack, updateScythemanGrass, updateChainsawWood, updateCharacter, handleMisc, hasMiscButton, usesToggleAttack, getSpecialMeter, tryQuickslamJump, positionAttackSprite, hasIdleAttackSprite, getAttackSpriteOffset, getAttackSpriteAngle, getAttackSpriteFlipX, getAttackSpriteScale, triggerScreenShake, spawnDirtBurst, spawnExplosion} from './attacks.js';
+import {hasAerials, isAirborne, airLockedAim, handleAttack, handleMatchEnd, tryExtraJump, handleDirSpecial, handleNeutralSpecial, hasUpSpecial, hasDownSpecial, handleDirSpecialAttack, handleHorizantalTilt, handleDownTilt, handleUpTilt, downslamAttack, updateScythemanGrass, updateChainsawWood, updateCharacter, handleMisc, hasMiscButton, usesToggleAttack, getSpecialMeter, tryQuickslamJump, positionAttackSprite, hasIdleAttackSprite, getAttackSpriteOffset, getAttackSpriteAngle, getAttackSpriteFlipX, getAttackSpriteScale, triggerScreenShake, spawnDirtBurst, spawnExplosion} from './attacks.js';
 import { COLORS, FONTS, HEX, makePanel, textStyle } from './ui/theme.js';
 import { PLAYER_COLORS, buildRoster, isTeamMode } from './matchModes.js';
 import { isAlive, nearestEnemy } from './combat/targets.js';
@@ -24,7 +24,8 @@ import { createPerspectiveSwitch, updatePerspective } from './ui/perspective.js'
 import { MAX_WOOD_COUNT, CHAINSAW_COOLDOWN_MS } from './playerAttackScripts/axeman.js';
 import { initiatePlayers, updateCombo } from './players.js';
 import { Commands, executeStateCommand} from './commands.js';
-import { applySquash, cancelDownslamFx, restoreSquash, squashOnLanding } from './combat/squash.js';
+import { applySquash, cancelDownslamFx, kickSquash, restoreSquash, squashOnLanding } from './combat/squash.js';
+import { resetHitPose, updateHitPose } from './combat/hitPose.js';
 import { bounceOffPlank, updateCrashes } from './combat/crash.js';
 import { KILLZONE, attachKillzoneWalls } from './combat/borders.js';
 import { INFINITE_SPAN } from './scenes/GameScene/MapDefinitions.js';
@@ -32,7 +33,7 @@ import { updateUniversalMoves, isUniversalBusy, tryLedgeGrab, hideWeaponsForUniv
 import { clearStun } from './combat/stun.js';
 import { getAttackPose } from './combat/attackSprite.js';
 import { updateLaunchArc, updateLandingHitstun, isInvincible, applyVictimShakes, restoreVictimShakes, isVictimShaking } from './combat/knockback.js';
-import { isAirDodgePhasing } from './combat/block.js';
+import { clearShieldBreak, isAirDodgePhasing } from './combat/block.js';
 import { applySkin } from './combat/skins.js';
 import { MenuScene } from './scenes/MenuScene.js';
 import { fadeOutTo } from './scenes/transitions.js';
@@ -217,6 +218,7 @@ class GameScene extends Phaser.Scene {
         update.call(this);
         settleNoGravity(this);
         updateCrashes(this, Object.values(this.gameState.players ?? {}));
+        updateHitPose(this, Object.values(this.gameState.players ?? {}));
         applySquash(this, Object.values(this.gameState.players ?? {}));
         applyVictimShakes(this, Object.values(this.gameState.players ?? {}));
         hideWeaponsForUniversalMoves(Object.values(this.gameState.players ?? {}));
@@ -1446,6 +1448,29 @@ function startMatchSequence(scene) {
     });
 }
 
+function clearStatusEffects(player) {
+    clearShieldBreak(player);
+    clearStun(player);
+    resetHitPose(player);
+    player.plungeEvent?.remove(false);
+    player.plungeEvent = null;
+    Object.assign(player, {
+        hitstunUntil: 0,
+        freezeUntil: 0,
+        choppedUntil: 0,
+        chopped: false,
+        nettedUntil: 0,
+        netted: false,
+        nettedBy: null,
+        clippedUntil: 0,
+        suppressedUntil: 0,
+        plunged: false,
+        jitterUntil: 0,
+        victimShake: 0,
+        attackSlowUntil: 0
+    });
+}
+
 function teleportBackToArena(player, x = 1000) {
     player.activeHookCleanup?.();
     player.nettedUntil = 0;
@@ -2191,6 +2216,7 @@ function updateKB(scene) {
         if (clipped) speedScaling *= CLIPPED_SPEED_SCALE;
         if (isSuppressed(player)) speedScaling *= SUPPRESSED_SPEED_SCALE;
         speedScaling *= player.moveSpeedScale ?? 1;
+        if (scene.time.now < (player.attackSlowUntil ?? 0)) speedScaling *= player.attackSlowScale ?? 1;
         speedScaling *= weather?.speedScale ?? 1;
         damageScale *= weather?.damageScale ?? 1;
         updateWeatherEffects(player, weather);
@@ -2475,7 +2501,7 @@ function handleAttackInput(scene, player, input, victim) {
         dimMobileButtons(scene, player.slot);
     }
     if (player.canAttack && now >= (player.nextAttackTime ?? 0)) aimFromInput(player, input);
-    if (toggleAttack) {
+    if (toggleAttack || (hasAerials(player) && isAirborne(player))) {
         handleAttack(scene, player, victim);
     } else if (now - player.lastInput.up < tiltThreshold) {
         handleUpTilt(scene, player, victim);
@@ -2572,18 +2598,30 @@ function inputAim(input) {
 
 function aimFromInput(player, input) {
     if (player.isBot || player.aimLock || player.moveDirLock || player.isUsingSideSpecial) return;
-    const aim = inputAim(input);
+    const aim = airLockedAim(player, inputAim(input));
     if (!aim) return;
     player.lastDir = aim;
     player.facingX = aim.x || player.facingX;
+}
+
+const BODY_TURN = { squash: 0.18 };
+
+function faceBody(player) {
+    const left = (player.facingX ?? 1) < 0;
+    if (player.bodyFacesLeft === left) return;
+    const turning = player.bodyFacesLeft !== undefined;
+    player.bodyFacesLeft = left;
+    player.setFlipX(left);
+    if (turning) kickSquash(player, BODY_TURN.squash);
 }
 
 function updateFacing(player, input) {
     const pose = getAttackPose(player);
     if (player.aimLock) player.lastDir = { ...player.aimLock };
     else if (player.moveDirLock) player.lastDir = { x: player.moveDirLock, y: 0 };
-    else if (!pose && !player.isUsingSideSpecial) player.lastDir = inputAim(input) ?? player.lastDir;
-    if (player.lastDir.x) player.facingX = Math.sign(player.lastDir.x);
+    else if (!pose && !player.isUsingSideSpecial) player.lastDir = airLockedAim(player, inputAim(input)) ?? player.lastDir;
+    if (player.lastDir.x && !player.aerialActive) player.facingX = Math.sign(player.lastDir.x);
+    faceBody(player);
     if (player.activeGrab) return;
     if (pose && typeof player.atkAngleOverride !== 'number') {
         player.atk.setAngle(pose.angle).setFlipX(pose.flipX);
@@ -2845,6 +2883,7 @@ function creditScorer(scene, loser) {
 function knockOut(scene, loser) {
     loser.koLockedUntil = scene.time.now + KO_LOCK_MS;
     loser.lives -= 1;
+    clearStatusEffects(loser);
     updateLifeBar(loser);
     loser.KBmultiplier = modifierOptions.SUDDEN_DEATH.enabled ? 4.00 : 1.00;
     loser.statsLastKB = loser.KBmultiplier;

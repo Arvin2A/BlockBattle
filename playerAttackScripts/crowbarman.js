@@ -552,6 +552,7 @@ export default {
             api.tryAttack(scene, attacker, victim, 'crowbaratk', 'crowbaratk');
         }
     }, demolitionist.handleAttack),
+    aerialVariants: ['HOOKER'],
     upSpecialVariants: ['HOOKER', 'DEMOLITIONIST'],
     downSpecialVariants: ['HOOKER', 'DEMOLITIONIST'],
     handleDirSpecial: byVariant((api, scene, attacker, direction, currentTime, victim) =>

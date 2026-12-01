@@ -11,6 +11,7 @@ import { isBlockedByWall } from './planks.js';
 import { spawnDirtBurst, triggerScreenShake } from './effects.js';
 import { updateBlock, blocksHit, canBreakGrab, raiseBlock } from './block.js';
 import { consumePress } from '../input.js';
+import { resetHitPose } from './hitPose.js';
 
 export const SMACK = {
     range: 125,
@@ -423,6 +424,7 @@ export function tryLedgeGrab(scene, player, opponent) {
     player.downslamming = false;
     player.isAttacking = false;
     player.lastDir = { x: ledge.toward, y: 0 };
+    resetHitPose(player);
     player.body.allowGravity = false;
     player.setVelocity(0, 0);
     player.setPosition(hangX, hangY);

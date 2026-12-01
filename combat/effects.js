@@ -6,6 +6,13 @@ import { nearestEnemy } from './targets.js';
 import { hitParticlesEnabled } from '../ui/settings.js';
 // Visual and screen feedback shared by every attack. Nothing here changes game state.
 
+export function spawnSlashEffect(scene, target, scale = 1.5) {
+    const slash = scene.add.image(target.x, target.y, 'slasheffect').setScale(scale).setDepth(9)
+        .setRotation(Phaser.Math.FloatBetween(0, Math.PI * 2));
+    scene.objs.add(slash);
+    scene.tweens.add({ targets: slash, alpha: 0, duration: 100, onComplete: () => slash.destroy() });
+}
+
 export function addSceneUpdateListener(scene, listener) {
     const removeListener = () => {
         scene.events.off('update', listener);

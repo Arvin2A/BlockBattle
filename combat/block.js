@@ -15,7 +15,7 @@ export const BLOCK = {
     maxHitCost: 0.5,
     regrowPerSec: 0.25,
     regrowDelayMs: 500,
-    breakStunMs: 1500,
+    breakStunMs: 1500 * 1.65,
     breakOverflowStunScale: 1.5,
     breakRefill: 0.3,
     blockstunMs: 120,
@@ -132,13 +132,16 @@ function breakStunMs(player) {
     return BLOCK.breakStunMs * (1 + BLOCK.breakOverflowStunScale * overflow);
 }
 
+const BREAK_HOLD = { stepMs: 50, groundFriction: 0.8 };
+
 function breakShield(scene, player) {
     const now = scene.time.now;
     const stunMs = breakStunMs(player);
     player.blocking = false;
     player.shield = BLOCK.breakRefill;
+    player.breakStunLeft = stunMs;
     player.shieldRegrowAt = now + stunMs;
-    player.hitstunUntil = Math.max(player.hitstunUntil ?? 0, now + stunMs);
+    player.hitstunUntil = Math.max(player.hitstunUntil ?? 0, now + BREAK_HOLD.stepMs);
     player.willDecelerate = true;
     player.setVelocityX(0);
     scene.sound.play('glassbreak');
@@ -146,6 +149,25 @@ function breakShield(scene, player) {
     const mark = getBreakMark(scene, player);
     mark.setScale(1.6);
     scene.tweens.add({ targets: mark, scale: 1, duration: 180, ease: 'Back.Out' });
+}
+
+export function clearShieldBreak(player) {
+    player.breakStunLeft = 0;
+    player.shieldBrokenUntil = 0;
+}
+
+function holdShieldBreak(scene, player, dtMs) {
+    if (!(player.breakStunLeft > 0)) return;
+    const now = scene.time.now;
+    const hitStunned = (player.hitstunUntil ?? 0) > now + BREAK_HOLD.stepMs;
+    if (!hitStunned) {
+        player.breakStunLeft = Math.max(0, player.breakStunLeft - dtMs);
+        if (player.breakStunLeft > 0) player.hitstunUntil = now + BREAK_HOLD.stepMs;
+        if (isGrounded(player)) player.setVelocityX(player.body.velocity.x * BREAK_HOLD.groundFriction);
+    }
+    const resumesAt = hitStunned ? player.hitstunUntil : now;
+    player.shieldBrokenUntil = resumesAt + player.breakStunLeft;
+    player.shieldRegrowAt = player.shieldBrokenUntil;
 }
 
 function getBreakMark(scene, player) {
@@ -230,6 +252,7 @@ export function updateBlock(scene, player, wantsBlock, input = null) {
     if (isGrounded(player) || player.ledge) player.airDodgeUsed = false;
     if (!isFrozen(scene)) {
         const dt = Math.min(scene.game.loop.delta, 50) / 1000;
+        holdShieldBreak(scene, player, dt * 1000);
         const grounded = isGrounded(player);
         if (player.blocking && (!wantsBlock || !canHoldBlock(player))) {
             stopBlock(scene, player);

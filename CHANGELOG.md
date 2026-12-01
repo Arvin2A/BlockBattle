@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-11-30
+
+### Added
+- Aerials for every fighter with the standard combo (LONGSWORD, DAGGER, LUMBERER, ANGLER, TRAPPER, LANDSCAPER, SLATE, HOOKER). In the air, attack picks one by the held direction: neutral air spins the weapon around you (4%, hits both sides), forward air swings ahead (5%, diagonal launch), back air swings behind (7%, strongest launch growth), up air pops them up (4.5%), and down air is the spike. Facing stays locked in the air for these fighters, so holding back gives a back air, and quick tilt inputs don't fire in the air. Landing while an aerial is still out adds 100-200ms of landing lag (slower, squashed). Tuning lives in AERIALS in attacks.js, overridable per fighter with an aerials stat.
+
+### Changed
+- LUMBERER's dash follow-up plays his axe slash sounds instead of the swoosh.
+- Shield breaks stun 1.65x longer: about 2.5s at minimum (was 1.5s), still longer when the breaking hit overflows the shield.
+- CHAINSAW's explosion hits at full strength: 25% and 585px/s (was 18.75% and 439px/s), and side RAMPAGE no longer takes the side-special 0.75x on its explosion or grind, so a rampage explosion does 35% at about 731px/s.
+- SPIKES have no windup anymore. Tapping attack while aiming down spikes right away at normal strength. Holding attack charges it (leaning back) for up to 0.6s, scaling damage and launch up to 1.5x, and it fires when you let go (or after 1.5s held). SLEDGEHAMMER's spike charges the same way, keeping its lean and whoosh. Down tilts lose their windup but don't charge. CPUs spike instantly at normal strength.
+- Regular attacks in the air are always a push for fighters without aerials (MALLET, SLEDGEHAMMER, CHAINSAW, LAWNMOWER, DEMOLITIONIST, CRAZER).
+- Tournament rooms hold 6 spectators (was 4).
+- LUMBERER's attack is a 2-hit combo: the first chop shoves them forward and he dashes after them (the same follow-up as TRAPPER's armed jab), then the finisher. SWORDMAN and the others keep 3 hits.
+- LANDSCAPER's attack is a 4-hit combo (3 swings, then the finisher). His scythe is 1.35x bigger with 135px reach, every swing, push and finisher shows the slash effect on hit, and the trade-off is a slower swing (550ms, was 400ms) and moving at 35% speed while swinging. Each swing steps him 20px forward, his slash effect is 1.3x bigger, and the combo's swings play a lower-pitched slash sound that varies each time.
+- Tilts squash the fighter and slow them to 60% speed until the tilt's animation ends.
+- The combo window after a hit is at least 250ms longer than the fighter's attack cooldown (still at least 600ms), so slower attackers can keep combos going.
+- Fighters face the way they're going: the fighter icon mirrors when facing left, with a quick squish as it turns. While in hitstun it tilts away from the hit (up to 18°), and it tumbles end over end when launched at 900px/s or faster, easing back upright once hitstun ends.
+
+### Fixed
+- A shield-broken fighter no longer slides around frictionless when pushed. They stay put on the ground for the whole break.
+- Getting hit while shield-broken no longer eats the break stun. The hit's stun plays out, then the rest of the break stun picks up where it left off. A KO clears the break.
+- Losing a life clears every status effect: shield break, CHOPPED, NETTED, PLUNGED, CLIPPED, SUPPRESSED, leftover hitstun and stun, hit shakes, attack slows and tumbling. Burn already cleared on respawn.
+- After a CLEAVE or POWER SWING that missed, LUMBERER can block again right away. Before, blocking stayed off until his next attack.
+
 ## 2026-11-29
 
 ### Added

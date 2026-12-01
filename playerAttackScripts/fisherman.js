@@ -370,74 +370,13 @@ const EMPTY_HANDED_FINISHER = {
 
 const HARPOON_DASH = { distanceScale: 5 / 8, shove: 100, shoveMs: 110, speed: 1600, gap: 80, arriveSlop: 3, maxMs: 300, endSlowdown: 5, holdMs: 450 };
 
-function harpoonShoveDash(api, scene, attacker, foe) {
-    const facing = attacker.lastDir.x || attacker.facingX || 1;
-    attacker.lastDir = { x: facing, y: 0 };
-    attacker.harpoonDashing = true;
-    foe.body.setAllowGravity(false);
-    foe.setVelocity(0, 0);
-    foe.willDecelerate = false;
-    foe.hitstunUntil = Math.max(foe.hitstunUntil ?? 0, scene.time.now + HARPOON_DASH.holdMs);
-    const shoveTo = foe.x + facing * HARPOON_DASH.shove;
-    scene.tweens.add({
-        targets: foe,
-        x: shoveTo,
-        duration: HARPOON_DASH.shoveMs,
-        ease: 'Cubic.easeOut',
-        onUpdate: () => foe.setVelocity(0, 0),
-        onComplete: () => {
-            if (foe.body) foe.body.setAllowGravity(true);
-        }
-    });
-
-    const startedAt = scene.time.now;
-    const startX = attacker.x;
-    let finished = false;
-    const finish = () => {
-        if (finished) return;
-        finished = true;
-        removeUpdate();
-        attacker.body.setAllowGravity(true);
-        attacker.afterimage = false;
-        attacker.harpoonDashing = false;
-        attacker.isUsingSideSpecial = wasUsingSpecial;
-        if (!attacker.hitstun) attacker.setVelocityX(attacker.body.velocity.x / HARPOON_DASH.endSlowdown);
-    };
-    const wasUsingSpecial = attacker.isUsingSideSpecial;
-    attacker.isUsingSideSpecial = true;
-    attacker.hasHitSideSpecial = true;
-    attacker.freezeUntil = scene.time.now - 1;
-    attacker.afterimage = true;
-    api.startDashTrail(attacker, HARPOON_DASH.maxMs / 2);
-    attacker.body.setAllowGravity(false);
-    scene.sound.play('swosh');
-    const update = () => {
-        if (!attacker.active || attacker.hitstun || scene.time.now - startedAt > HARPOON_DASH.maxMs) {
-            finish();
-            return;
-        }
-        const foeX = foe.active ? foe.x : shoveTo;
-        const fullStopAt = (facing > 0 ? Math.max(foeX, shoveTo) : Math.min(foeX, shoveTo)) - facing * HARPOON_DASH.gap;
-        const stopAt = startX + (fullStopAt - startX) * HARPOON_DASH.distanceScale;
-        const left = (stopAt - attacker.x) * facing;
-        if (left <= HARPOON_DASH.arriveSlop) {
-            attacker.setVelocity(0, 0);
-            finish();
-            return;
-        }
-        const frameSeconds = Math.max(scene.game.loop.delta, 1) / 1000;
-        attacker.freezeUntil = scene.time.now - 1;
-        attacker.setVelocity(facing * Math.min(HARPOON_DASH.speed, left / frameSeconds), 0);
-    };
-    const removeUpdate = api.addSceneUpdateListener(scene, update);
-}
-
 function harpoonAttack(api, scene, attacker, victim) {
     if (scene.time.now < attacker.nextAttackTime) return;
-    if (!attacker.canAttack || attacker.hitstun || attacker.harpoonDashing || attacker.harpoonSpecial) return;
+    if (!attacker.canAttack || attacker.hitstun || attacker.shoveDashing || attacker.harpoonSpecial) return;
 
     const armed = harpoonsLeft(attacker) > 0;
     const sheet = armed ? 'harpoonatk' : 'harpoonlessatk';
+    if (api.tryAerial(scene, attacker, victim, sheet)) return;
     const range = armed ? HARPOON_REACH : api.STANDARD_HITS.jab.range;
     const damage = armed ? { damage: HARPOON_DAMAGE } : {};
 
@@ -452,14 +391,14 @@ function harpoonAttack(api, scene, attacker, victim) {
     } else if (api.aimsDown(attacker)) {
         api.spikeAttack(scene, attacker, victim, sheet, armed ? { hit: { damage: HARPOON_DAMAGE, sound: 'axeslash2' } } : {});
     } else {
-        const hit = attacker.horizontalMovementActive
+        const hit = api.wantsPush(attacker)
             ? api.pushAttack(scene, attacker, victim, sheet, { range, sound: 'axeslash2', ...damage })
             : api.attack(scene, attacker, victim, sheet, { range, ...damage });
         if (armed && hit) {
             useHarpoon(scene, attacker);
             leaveHarpoonBehind(scene, attacker, 'harpoonatk', () =>
                 stickHarpoon(api, scene, victim, Math.atan2(victim.y - attacker.y, victim.x - attacker.x), attacker.skin));
-            harpoonShoveDash(api, scene, attacker, victim);
+            api.shoveDash(scene, attacker, victim, HARPOON_DASH);
         }
     }
     attacker.nextAttackTime = scene.time.now + api.getAttackCooldown(attacker);
@@ -724,12 +663,6 @@ function spearfish(api, scene, player, currentTime) {
     });
 }
 
-function slashEffect(scene, target) {
-    const slash = scene.add.image(target.x, target.y, 'slasheffect').setScale(1.5).setDepth(9)
-        .setRotation(Phaser.Math.FloatBetween(0, Math.PI * 2));
-    scene.objs.add(slash);
-    scene.tweens.add({ targets: slash, alpha: 0, duration: 100, onComplete: () => slash.destroy() });
-}
 
 function harpoonFlurry(api, scene, player, foe, held, aim, onDone, onBreak) {
     const facing = Math.sign(aim.x) || player.facingX || 1;
@@ -783,7 +716,7 @@ function harpoonFlurry(api, scene, player, foe, held, aim, onDone, onBreak) {
         foe.body.setAllowGravity(false);
         foe.setVelocity(0, 0);
         foe.willDecelerate = false;
-        slashEffect(scene, foe);
+        api.spawnSlashEffect(scene, foe);
         scene.sound.play('slash');
         stabs += 1;
         scene.time.delayedCall(HARPOON_FLURRY.stabMs, stab);
@@ -1695,6 +1628,7 @@ export default {
         updateTrapper(api, scene, player);
         updateAngler(api, scene, player);
     },
+    aerialVariants: ['ANGLER', 'TRAPPER'],
     upSpecialVariants: ['ANGLER', 'TRAPPER'],
     downSpecialVariants: ['ANGLER', 'TRAPPER'],
     handleDirSpecial: (api, scene, attacker, direction, currentTime, victim) => {

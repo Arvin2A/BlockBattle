@@ -408,6 +408,7 @@ export default {
     handleAttack: unlessPlunging((api, scene, attacker, victim) =>
         api.tryAttack(scene, attacker, victim,
             attacker.combo === 1 ? 'slateatksecond' : 'slateatk', 'slateatkthird')),
+    aerialVariants: ['SLATE'],
     upSpecialVariants: ['SLATE'],
     downSpecialVariants: ['SLATE'],
     handleDirSpecial: (api, scene, attacker, direction, currentTime, victim) =>

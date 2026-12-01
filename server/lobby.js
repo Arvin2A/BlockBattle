@@ -36,7 +36,7 @@ const SILENT_LIMIT_MS = 15000;
 const SILENT_AWAY_LIMIT_MS = 90000;
 const SILENCE_CHECK_MS = 5000;
 const SAME_DEVICE_MESSAGE = 'You are already hosting or playing in another tab. Only one match per device at a time.';
-const TOURNAMENT = { players: 2, spectators: 4, matchCost: 2, maxCodeLength: 64 };
+const TOURNAMENT = { players: 2, spectators: 6, matchCost: 2, maxCodeLength: 64 };
 const TOURNAMENT_NAME_SUFFIX = "'s Tournament Match";
 
 const isNameBlocked = loadNameFilter();

@@ -56,7 +56,7 @@ const SUB_SCREENS = ['create', 'stage', 'modifiers', 'browse', 'invite'];
 const ROOM = { infoY: 210, playerYs: [242, 288], rowHeight: 38, bansY: 320, stageY: 352, viewersY: 392, closeArmMs: 2500 };
 const ROOM_STAGE_BUTTON = { width: 120, height: 26 };
 const ROOM_VIEWERS_BUTTON = { width: 200, height: 30 };
-const VIEWER_ROWS = { top: 236, gap: 42, height: 36 };
+const VIEWER_ROWS = { top: 232, gap: 36, height: 32, count: 6 };
 const VIEWER_CONTROLS = { play: { offset: 150, width: 80 }, kick: { offset: 55, width: 80 } };
 const TOURNAMENT_ROW = { fill: 0x3d300a, stroke: HEX.accent };
 const ROOM_CONTROLS = { map: { offset: 182, width: 56 }, swap: { offset: 108, width: 80 }, kick: { offset: 34, width: 56 }, tagOffset: 220 };
@@ -930,7 +930,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
             fontSize: '11px', fill: COLORS.muted
         }).setOrigin(0.5));
         this.viewerRows = [];
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < VIEWER_ROWS.count; i++) {
             const y = VIEWER_ROWS.top + i * VIEWER_ROWS.gap;
             const row = { viewer: null };
             row.box = this.add.rectangle(PANEL.x, y, ROW_WIDTH, VIEWER_ROWS.height, HEX.panel).setStrokeStyle(2, HEX.border);

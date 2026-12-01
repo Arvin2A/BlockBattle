@@ -1,0 +1,94 @@
+// BlockBattle — Copyright (C) 2026 Arvin Zaman
+// Original source: https://github.com/Arvin2A/BlockBattle
+// Licensed under the GNU GPL v3 only. See LICENSE.
+
+import { kickSquash } from './squash.js';
+
+export const HIT_POSE = {
+    maxTilt: 18,
+    tiltSpeedForMax: 600,
+    tumbleMinSpeed: 900,
+    tumbleDegreesPerSec: 720,
+    response: 14,
+    settle: 0.5,
+    spinDecayPerSec: 1.2,
+    spinStopSpeed: 60,
+    crashSquash: -0.45,
+    crashHoldMs: 90,
+    crashRebound: 170
+};
+
+function isGrounded(player) {
+    const body = player.body;
+    return body.blocked.down || body.touching.down || Boolean(player.onRamp);
+}
+
+function crashLand(player) {
+    player.spinSpeed = 0;
+    player.hitPosed = false;
+    player.setAngle(0);
+    kickSquash(player, HIT_POSE.crashSquash, HIT_POSE.crashHoldMs);
+    player.setVelocityY(-HIT_POSE.crashRebound);
+}
+
+export function resetHitPose(player) {
+    if (!player?.hitPosed && !player?.spinSpeed) return;
+    player.spinSpeed = 0;
+    player.hitPosed = false;
+    player.setAngle(0);
+}
+
+function leaningIntoAttack(player) {
+    return typeof player.atkAngleOverride === 'number' && player.isAttacking;
+}
+
+export function updateHitPose(scene, players) {
+    if (scene.gamePaused || scene.hitFreezeUntil > scene.time.now) return;
+    const dt = Math.min(scene.game.loop.delta, 50) / 1000;
+    const blend = 1 - Math.exp(-dt * HIT_POSE.response);
+    for (const player of players) {
+        if (!player?.active || !player.body) continue;
+        if (leaningIntoAttack(player)) {
+            player.hitPosed = false;
+            player.spinSpeed = 0;
+            continue;
+        }
+        const { x: vx, y: vy } = player.body.velocity;
+        const grounded = isGrounded(player);
+        if (player.spinSpeed && grounded) {
+            crashLand(player);
+            continue;
+        }
+        if (player.hitstun) {
+            player.hitPosed = true;
+            if (!grounded && Math.hypot(vx, vy) >= HIT_POSE.tumbleMinSpeed) {
+                player.spinSpeed = Math.sign(vx || 1) * HIT_POSE.tumbleDegreesPerSec;
+                player.setAngle(player.angle + player.spinSpeed * dt);
+                continue;
+            }
+            if (player.spinSpeed) {
+                player.setAngle(player.angle + player.spinSpeed * dt);
+                player.spinSpeed *= Math.exp(-dt * HIT_POSE.spinDecayPerSec);
+                if (Math.abs(player.spinSpeed) < HIT_POSE.spinStopSpeed) player.spinSpeed = 0;
+                continue;
+            }
+            const target = Phaser.Math.Clamp(vx / HIT_POSE.tiltSpeedForMax, -1, 1) * HIT_POSE.maxTilt;
+            player.setAngle(player.angle + Phaser.Math.Angle.ShortestBetween(player.angle, target) * blend);
+            continue;
+        }
+        if (!player.hitPosed) continue;
+        if (player.spinSpeed) {
+            player.setAngle(player.angle + player.spinSpeed * dt);
+            player.spinSpeed *= Math.exp(-dt * HIT_POSE.spinDecayPerSec);
+            if (Math.abs(player.spinSpeed) < HIT_POSE.spinStopSpeed) player.spinSpeed = 0;
+            continue;
+        }
+        const next = player.angle + Phaser.Math.Angle.ShortestBetween(player.angle, 0) * blend;
+        if (Math.abs(next) < HIT_POSE.settle) {
+            player.setAngle(0);
+            player.hitPosed = false;
+        } else {
+            player.setAngle(next);
+        }
+    }
+}

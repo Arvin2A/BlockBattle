@@ -13,7 +13,6 @@ const WOOD_PER_TICK = 10;
 export const CHAINSAW_COOLDOWN_MS = 4000;
 const CHAINSAW_UPWARD_REACH = 1;
 const CHAINSAW_CHIP_DAMAGE = 0.005;
-const CHAINSAW_EXPLOSION_SCALE = 0.75;
 const CHAINSAW_EXPLOSION_KNOCKBACK_BOOST = 1.3;
 const VERTICAL_RAMPAGE = {
     grindMs: { up: 390, downAir: 390 },
@@ -150,7 +149,6 @@ function startRampage(api, scene, attacker, victim, mode = 'side') {
     attacker.rampageExplosionUntil = attacker.rampageUntil + RAMPAGE_EXPLOSION_GRACE_MS;
     attacker.rampageCooldownUntil = attacker.rampageUntil;
     attacker.rampageMode = mode;
-    attacker.rampageExplosionMode = mode;
     attacker.rampageContact = 0;
     attacker.chainsawHitInterval = mode === 'side' ? 25 : VERTICAL_RAMPAGE.hitInterval;
     attacker.chainsawSFX.setRate(1.2);
@@ -207,12 +205,11 @@ function explodeChainsaw(api, scene, attacker, victim, options = {}) {
     attacker.chainsawCooldownUntil = scene.time.now + (attacker.noAbilityCooldown ? MIN_ABILITY_COOLDOWN_MS : CHAINSAW_COOLDOWN_MS);
     const rampaging = scene.time.now < (attacker.rampageExplosionUntil ?? 0);
     attacker.rampageExplosionUntil = 0;
-    const sidePower = rampaging && attacker.rampageExplosionMode === 'side' ? SIDE_SPECIAL_POWER : 1;
-    const force = (options.explosionKnockback ?? 450) * CHAINSAW_EXPLOSION_SCALE * CHAINSAW_EXPLOSION_KNOCKBACK_BOOST *
-        (rampaging ? RAMPAGE_EXPLOSION_KNOCKBACK_SCALE : 1) * sidePower;
+    const force = (options.explosionKnockback ?? 450) * CHAINSAW_EXPLOSION_KNOCKBACK_BOOST *
+        (rampaging ? RAMPAGE_EXPLOSION_KNOCKBACK_SCALE : 1);
     grindExplosion(api, scene, attacker, victim, {
         special: rampaging,
-        damage: (options.explosionDamage ?? 0.25) * CHAINSAW_EXPLOSION_SCALE * (rampaging ? RAMPAGE_EXPLOSION_DAMAGE_SCALE : 1) * sidePower,
+        damage: (options.explosionDamage ?? 0.25) * (rampaging ? RAMPAGE_EXPLOSION_DAMAGE_SCALE : 1),
         force,
         hitstun: options.explosionHitstun ?? 400,
         hitFreeze: options.hitFreezeDuration ?? 60,
@@ -341,8 +338,7 @@ function updateChainsaw(api, scene, attacker, victim, options = {}) {
         range: options.range ?? api.STANDARD_HITS.jab.range,
         extraReach: attacker.sawExtension ?? 0,
         upwardScale: rampaging && attacker.rampageMode === 'up' ? 1 : CHAINSAW_UPWARD_REACH,
-        chipDamage: (options.chipDamage ?? CHAINSAW_CHIP_DAMAGE) * (grinding ? VERTICAL_RAMPAGE.chipScale[attacker.rampageMode] : 1) *
-            (rampaging && attacker.rampageMode === 'side' ? SIDE_SPECIAL_POWER : 1),
+        chipDamage: (options.chipDamage ?? CHAINSAW_CHIP_DAMAGE) * (grinding ? VERTICAL_RAMPAGE.chipScale[attacker.rampageMode] : 1),
         hitstun: options.hitstunDuration,
         freeze: options.freezeDuration,
         reboundOnBlock: rampaging,
@@ -799,9 +795,27 @@ function keepChainsawRunning(api, scene, attacker, victim) {
     activateChainsaw(api, scene, attacker, victim);
 }
 
+const AXE_DASH = { sound: ['axeslash1', 'axeslash2'], distanceScale: 5 / 8, shove: 110, shoveMs: 120, speed: 1500, gap: 85, arriveSlop: 3, maxMs: 300, endSlowdown: 5, holdMs: 480 };
+
+function lumbererAttack(api, scene, attacker, victim) {
+    if (scene.time.now < attacker.nextAttackTime) return;
+    if (!attacker.canAttack || attacker.hitstun || attacker.shoveDashing) return;
+    if (api.tryAerial(scene, attacker, victim, 'axeatk')) return;
+    if (attacker.combo >= 1) {
+        api.thirdAttack(scene, attacker, victim, 'axeatkthird');
+    } else if (api.aimsDown(attacker)) {
+        api.spikeAttack(scene, attacker, victim, 'axeatk');
+    } else if (api.wantsPush(attacker)) {
+        api.pushAttack(scene, attacker, victim, 'axeatk');
+    } else if (api.attack(scene, attacker, victim, 'axeatk')) {
+        api.shoveDash(scene, attacker, victim, AXE_DASH);
+    }
+    attacker.nextAttackTime = scene.time.now + api.getAttackCooldown(attacker);
+}
+
 function handleAttack(api, scene, attacker, victim) {
     if (attacker.variant !== 'CHAINSAW') {
-        return api.tryAttack(scene, attacker, victim, 'axeatk', 'axeatkthird');
+        return lumbererAttack(api, scene, attacker, victim);
     }
     if (!attacker.chainsawMode) {
         if (attacker.plankBlocked) return;
@@ -1186,6 +1200,7 @@ function tryDiagonalPowerSwing(api, scene, player, direction, currentTime) {
         }
         scene.time.delayedCall(DIAGONAL_POWER_SWING.recoverMs, () => {
             player.isUsingSideSpecial = false;
+            if (!player.atk.anims.isPlaying) player.isAttacking = false;
             if (player.powerSwingAim === aim) player.powerSwingAim = null;
         });
     });
@@ -1222,6 +1237,7 @@ function tryCleave(api, scene, player, direction, currentTime) {
         scene.time.delayedCall(140, () => {
             scene.time.delayedCall(350, () => {
                 player.isUsingSideSpecial = false;
+                if (!player.atk.anims.isPlaying) player.isAttacking = false;
             });
             player.setVelocityX(player.body.velocity.x / 5);
             player.afterimage = false;
@@ -1272,6 +1288,7 @@ export default {
     toggleAttackVariants: ['CHAINSAW'],
     handleMisc: (api, scene, attacker) => toggleChainsawMode(scene, attacker),
     handleDirSpecial: unlessAxeOut(handleDirSpecial),
+    aerialVariants: ['LUMBERER'],
     upSpecialVariants: ['CHAINSAW', 'LUMBERER'],
     downSpecialVariants: ['CHAINSAW', 'LUMBERER'],
     variantNeutralSpecials: {

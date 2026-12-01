@@ -213,6 +213,7 @@ function tryDaggerAttack(api, scene, attacker, target, animKey, thirdAnimKey) {
     //such as checking if the attack is on cooldown, and whether to use the third attack or not
     if (scene.time.now < attacker.nextAttackTime) return;
     if (!attacker.canAttack || attacker.hitstun) return;
+    if (api.tryAerial(scene, attacker, target, animKey)) return;
 
     if (attacker.combo >= 5) {
         //three more hits for dagger
@@ -220,7 +221,7 @@ function tryDaggerAttack(api, scene, attacker, target, animKey, thirdAnimKey) {
     } else if (api.aimsDown(attacker)) {
         api.spikeAttack(scene, attacker, target, animKey);
     } else {
-        if (attacker.horizontalMovementActive) {
+        if (api.wantsPush(attacker)) {
             api.pushAttack(scene, attacker, target, animKey);
         } else {
             daggerattack(api, scene, attacker, target, animKey);
@@ -818,6 +819,7 @@ export default {
     update: updateSheathe,
     handleAttack: unlessSheathed((api, scene, attacker, victim) =>
         attack(api, scene, attacker, victim)),
+    aerialVariants: ['LONGSWORD', 'DAGGER'],
     upSpecialVariants: ['DAGGER', 'LONGSWORD'],
     downSpecialVariants: ['DAGGER', 'LONGSWORD'],
     handleDirSpecial: (api, scene, attacker, direction, currentTime, victim) => {

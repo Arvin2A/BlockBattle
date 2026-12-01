@@ -6,6 +6,7 @@ import { spawnDirtBurst } from './attacks.js';
 import { SQUASH, kickSquash } from './combat/squash.js';
 import { isAirDodging } from './combat/block.js';
 import { getCharacterScript, isSuppressed } from './combat/characterStats.js';
+import { resetHitPose } from './combat/hitPose.js';
 function cannotGroundJump(attacker) {
     return isSuppressed(attacker) || Boolean(getCharacterScript(attacker)?.blocksGroundJump?.(attacker));
 }
@@ -94,6 +95,7 @@ export function executeStateCommand(scene, players, command) {
 
         case Commands.UP:
             if (cannotGroundJump(attacker)) break;
+            resetHitPose(attacker);
             attacker.setVelocityY(jumpVelocity(attacker));
             kickSquash(attacker, SQUASH.jump);
             
@@ -101,6 +103,7 @@ export function executeStateCommand(scene, players, command) {
 
         case Commands.DOUBLE_UP:
             if (isSuppressed(attacker)) break;
+            resetHitPose(attacker);
             attacker.setVelocityY(jumpVelocity(attacker));
             attacker.doubleJumpEffect.setAlpha(1);
             attacker.hasDoubleJumped = true;

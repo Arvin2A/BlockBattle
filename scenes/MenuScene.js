@@ -20,7 +20,7 @@ var navBox = null;
 var layout = []
 var selectedIndex = 0;
 var previousInput = {};
-const CHANGELOG_VERSION = "2026-11-29-2";
+const CHANGELOG_VERSION = "2026-11-30-3";
 const ONLINE_STATUS_REFRESH_MS = 10000;
 const MIN_VERSION_COLOR_BRIGHTNESS = 170;
 
@@ -120,6 +120,18 @@ export class MenuScene extends Phaser.Scene {
                     {
                         title: "FOREVER PLANKS",
                         body: "New orange modifier. With FOREVER PLANKS on, every plank and wall stays up until somebody breaks it, CHAINSAW's planks and MALLET's and SLEDGEHAMMER's steel walls alike. Build a fortress and keep it."
+                    },
+                    {
+                        title: "AERIALS",
+                        body: "Most fighters have real air attacks now. In the air, attack with no direction to spin your weapon around you, forward to swing ahead, back to swing behind for the hardest hit, up to pop them upward, or down to spike. Your fighter keeps facing the same way in the air, so you can turn around and back air.\n Land while a swing is still out and you'll take a short landing lag, so time them. MALLET, SLEDGEHAMMER, CHAINSAW, LAWNMOWER, DEMOLITIONIST and CRAZER keep their own kits."
+                    },
+                    {
+                        title: "COMBOS SHAKE UP",
+                        body: "Not every fighter combos the same anymore. LUMBERER's combo is 2 hits now: his first chop shoves you forward and he dashes right after you, then the finisher.\n LANDSCAPER swings a bigger scythe with more reach, steps into every swing, slashes on every hit and gets a 4-hit combo. The trade-off is he swings slower and barely moves while swinging, so you can't just hold attack.\n Tilts also squash your fighter and slow you down until the swing is done."
+                    },
+                    {
+                        title: "CHARGED SPIKES",
+                        body: "Spikes don't wind up anymore. Tap attack while aiming down and you spike right away. Hold attack instead and your fighter leans back to charge it, up to 1.5x the damage and launch, and it fires the moment you let go. Tournament rooms also fit 6 spectators instead of 4.\n Fighters also turn to face the way they're going now, tilt away from hits, and tumble when they get launched hard."
                     },
                     {
                         title: "LETHAL HITS",

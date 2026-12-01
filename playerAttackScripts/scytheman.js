@@ -20,25 +20,59 @@ const SLAM_FINISHER = {
     hitFreeze: 0,
     knockback: { x: 600, y: 600, onDown: 'popUp' }
 };
-function slamThirdAttack(api, scene, attacker, target, animKey) {
-    api.thirdAttack(scene, attacker, target, animKey, SLAM_FINISHER);
+const LANDSCAPER_SWING = {
+    reach: 135, comboLength: 4, attackCooldown: 550, swingSpeedScale: 0.35,
+    slashScale: 1.5 * 1.3, soundRate: { min: 0.72, max: 0.88 }, step: { distance: 20, ms: 140 }
+};
+
+function landscaperHit(api, overrides = {}) {
+    return { range: LANDSCAPER_SWING.reach, ...overrides, onHit: (hitScene, victim) => api.spawnSlashEffect(hitScene, victim, LANDSCAPER_SWING.slashScale) };
 }
+
+function landscaperSwingFeel(api, scene, attacker, { withSound, carry }) {
+    const { soundRate, step } = LANDSCAPER_SWING;
+    if (withSound) scene.sound.play('slash', { rate: Phaser.Math.FloatBetween(soundRate.min, soundRate.max) });
+    const facing = attacker.facingX || 1;
+    const now = scene.time.now;
+    const { body } = attacker;
+    const foes = api.getEnemies(scene, attacker).filter(foe => foe.active && foe.body);
+    const carried = carry ? foes.filter(foe => foe.lastHitAt === now) : [];
+    const lead = facing > 0 ? body.right : body.left;
+    const blockingGap = foes
+        .filter(foe => !carried.includes(foe) && foe.body.bottom > body.top && foe.body.top < body.bottom)
+        .map(foe => (facing > 0 ? foe.body.left - lead : lead - foe.body.right))
+        .filter(gap => gap >= 0)
+        .reduce((nearest, gap) => Math.min(nearest, gap), Infinity);
+    const distance = Math.min(step.distance, blockingGap);
+    if (distance <= 0) return;
+    [attacker, ...carried].forEach(fighter => scene.tweens.add({
+        targets: fighter,
+        x: fighter.x + facing * distance,
+        duration: step.ms,
+        ease: 'Sine.easeOut'
+    }));
+}
+
 function tryAttack2(api, scene, attacker, target, animKey, thirdAnimKey) {
     if (scene.time.now < attacker.nextAttackTime) return;
     if (!attacker.canAttack || attacker.hitstun) return;
+    if (api.tryAerial(scene, attacker, target, animKey)) return;
 
-    if (attacker.combo >= 2) {
-        slamThirdAttack(api, scene, attacker, target, thirdAnimKey);
+    if (attacker.combo >= LANDSCAPER_SWING.comboLength - 1) {
+        api.thirdAttack(scene, attacker, target, thirdAnimKey, landscaperHit(api, SLAM_FINISHER));
+        landscaperSwingFeel(api, scene, attacker, { withSound: true, carry: false });
     } else if (api.aimsDown(attacker)) {
         api.spikeAttack(scene, attacker, target, animKey);
+    } else if (api.wantsPush(attacker)) {
+        api.pushAttack(scene, attacker, target, animKey, landscaperHit(api));
+        landscaperSwingFeel(api, scene, attacker, { withSound: false, carry: true });
     } else {
-        if (attacker.horizontalMovementActive) {
-            api.pushAttack(scene, attacker, target, animKey);
-        } else {
-            api.attack(scene, attacker, target, animKey);
-        }
+        api.attack(scene, attacker, target, animKey, landscaperHit(api));
+        landscaperSwingFeel(api, scene, attacker, { withSound: true, carry: true });
     }
-    attacker.nextAttackTime = scene.time.now + 400;
+    const cooldown = api.getAttackCooldown(attacker);
+    api.slowWhileAttacking(scene, attacker, LANDSCAPER_SWING.swingSpeedScale, cooldown);
+    attacker.nextAttackTime = scene.time.now + cooldown;
 }
 const GRASS_CUT_RESISTANCE = { perCut: 0.01, max: 1 };
 
@@ -1623,7 +1657,12 @@ export default {
         finisher: 'scythethirdhitsfx'
     },
     grassCutResistance: GRASS_CUT_RESISTANCE,
-    variantStats: { LAWNMOWER: { grassCutResistance: false, armColor: 0x303b00 } },
+    variantStats: {
+        LANDSCAPER: { comboLength: LANDSCAPER_SWING.comboLength, attackCooldown: LANDSCAPER_SWING.attackCooldown },
+        LAWNMOWER: { grassCutResistance: false, armColor: 0x303b00 }
+    },
+    variantAttackSpriteScales: { LANDSCAPER: 1.35 },
+    aerialVariants: ['LANDSCAPER'],
     rightFacingAttackSprites: ['pullcord'],
     textureAttackSpriteOffsets: { pullcord: { x: 18, y: 20 } },
     toggleAttackVariants: ['LAWNMOWER'],

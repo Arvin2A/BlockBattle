@@ -9,7 +9,7 @@ import { addSceneUpdateListener } from './effects.js';
 import { damagePlanksInAttack } from './planks.js';
 import { cutGrassInSwing } from './grass.js';
 import { hideAttackSprite } from './attackSprite.js';
-import { getAttackDamageScale, getHitSound, getKnockbackResistance } from './characterStats.js';
+import { getAttackCooldown, getAttackDamageScale, getHitSound, getKnockbackResistance } from './characterStats.js';
 import { blocksHit } from './block.js';
 
 const PLUNGE_KNOCKBACK_BONUS = 1.0;
@@ -94,6 +94,31 @@ export function afterWindup(scene, attacker, delay, onRelease, { interruptible =
     return windup;
 }
 
+export function afterCharge(scene, attacker, { isHeld, maxHoldMs }, onRelease, { onInterrupt = null } = {}) {
+    const start = scene.time.now;
+    const unlockAim = lockAimDuringWindup(attacker);
+    let done = false;
+    let removeCheck = () => { };
+    const finish = callback => {
+        if (done) return;
+        done = true;
+        removeCheck();
+        try {
+            callback();
+        } finally {
+            unlockAim();
+        }
+    };
+    removeCheck = addSceneUpdateListener(scene, () => {
+        if (!attacker.active || attacker.hitstun) {
+            finish(() => onInterrupt?.());
+            return;
+        }
+        const heldMs = scene.time.now - start;
+        if (!isHeld() || heldMs >= maxHoldMs) finish(() => onRelease(heldMs));
+    });
+}
+
 export function playHitSound(scene, attacker, sound) {
     const key = sound === 'light' || sound === 'finisher'
         ? getHitSound(attacker, sound)
@@ -101,6 +126,7 @@ export function playHitSound(scene, attacker, sound) {
     if (key) scene.sound.play(key);
 }
 
+const COMBO_WINDOW = { minMs: 600, afterCooldownMs: 250 };
 const GROUNDED_DOWN_LAUNCH = { x: 500, y: 200, minDown: 0.7 };
 
 function resolveLaunch(attacker, target, knockback, direction, damageScale) {
@@ -217,7 +243,7 @@ export function landHit(scene, attacker, target, spec = {}) {
         target.willDecelerate = false;
     }
     if (netHeld) target.freezeUntil = Math.max(target.freezeUntil, heldFreezeUntil);
-    attacker.comboTimer = 600;
+    attacker.comboTimer = Math.max(COMBO_WINDOW.minMs, getAttackCooldown(attacker) + COMBO_WINDOW.afterCooldownMs);
 
     target.KBmultiplier += damage * damageScale * power;
     damagePlanksInAttack(attacker, plankDamage * damageScale);

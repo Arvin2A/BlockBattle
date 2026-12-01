@@ -156,7 +156,6 @@ const SLEDGEHAMMER_SWING = {
 };
 
 const SLEDGEHAMMER_SPIKE = {
-    windupMs: 800,
     windupLean: -25,
     animScale: 0.6,
     launchSpeed: 900,
