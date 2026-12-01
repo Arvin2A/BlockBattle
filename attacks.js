@@ -283,7 +283,7 @@ export const SPIKE = {
 };
 
 export const AERIALS = {
-    neutral: { range: 95, damage: 0.04, hitstun: 300, launch: { x: 0.6, y: -0.8, speed: 260, growth: 0.3 }, landingLagMs: 100, spin: true },
+    neutral: { range: 95, damage: 0.04, hitstun: 300, launch: { x: 0.6, y: -0.8, speed: 260, growth: 0.3 }, landingLagMs: 100 },
     forward: { range: 115, damage: 0.05, hitstun: 380, launch: { x: 0.8, y: -0.6, speed: 380, growth: 0.5 }, landingLagMs: 170 },
     back: { range: 105, damage: 0.07, hitstun: 420, launch: { x: 1, y: -0.35, speed: 480, growth: 0.9 }, landingLagMs: 200 },
     up: { range: 105, damage: 0.045, hitstun: 360, launch: { x: 0.15, y: -1, speed: 420, growth: 0.3 }, landingLagMs: 130 }
