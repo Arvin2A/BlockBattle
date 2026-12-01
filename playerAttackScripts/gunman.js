@@ -230,6 +230,20 @@ function reflectShot(api, scene, gunman, reflector, damage, isExplosion) {
     if (isExplosion) api.spawnExplosion(scene, gunman);
 }
 
+const BURST = { maxShots: 5, intervalMs: 80 };
+
+function burstShot(api, scene, attacker, victim) {
+    if (scene.time.now < attacker.nextAttackTime || !attacker.canAttack || attacker.hitstun) return;
+    const shots = 1 + Math.round((BURST.maxShots - 1) * api.chargeFraction(attacker));
+    handleShot(api, scene, attacker, victim);
+    for (let shot = 1; shot < shots; shot++) {
+        scene.time.delayedCall(shot * BURST.intervalMs, () => {
+            if (!attacker.active || attacker.hitstun || attacker.gunmanSpecialActive) return;
+            handleShot(api, scene, attacker, victim, { ignoreCooldown: true });
+        });
+    }
+}
+
 function handleShot(api, scene, attacker, victim, options = {}) {
     if ((!options.ignoreCooldown &&
         (scene.time.now < attacker.nextAttackTime || !attacker.canAttack)) || attacker.hitstun) return;
@@ -786,7 +800,8 @@ export default {
         gunmanspecial: { x: 5, y: 10 },
         shotgunfire: { x: 26, y: 10 }
     },
-    handleAttack: handleShot,
+    handleAttack: burstShot,
+    chargeStyle: 'burst',
     specialMeter: recoilMeter,
     upSpecialVariants: ['CRAZER'],
     downSpecialVariants: ['CRAZER'],

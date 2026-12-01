@@ -4,7 +4,7 @@
 
 import Phaser from 'phaser';
 import './assetVersions.js';
-import {hasAerials, isAirborne, airLockedAim, handleAttack, handleMatchEnd, tryExtraJump, handleDirSpecial, handleNeutralSpecial, hasUpSpecial, hasDownSpecial, handleDirSpecialAttack, handleHorizantalTilt, handleDownTilt, handleUpTilt, downslamAttack, updateScythemanGrass, updateChainsawWood, updateCharacter, handleMisc, hasMiscButton, usesToggleAttack, getSpecialMeter, tryQuickslamJump, positionAttackSprite, hasIdleAttackSprite, getAttackSpriteOffset, getAttackSpriteAngle, getAttackSpriteFlipX, getAttackSpriteScale, triggerScreenShake, spawnDirtBurst, spawnExplosion} from './attacks.js';
+import {CHARGE, atChargeSpeed, startAttackCharge, orbitChargingWeapon, stepAttackCharge, hasAerials, isAirborne, airLockedAim, handleAttack, handleMatchEnd, tryExtraJump, handleDirSpecial, handleNeutralSpecial, hasUpSpecial, hasDownSpecial, handleDirSpecialAttack, handleHorizantalTilt, handleDownTilt, handleUpTilt, downslamAttack, updateScythemanGrass, updateChainsawWood, updateCharacter, handleMisc, hasMiscButton, usesToggleAttack, getSpecialMeter, tryQuickslamJump, positionAttackSprite, hasIdleAttackSprite, getAttackSpriteOffset, getAttackSpriteAngle, getAttackSpriteFlipX, getAttackSpriteScale, triggerScreenShake, spawnDirtBurst, spawnExplosion} from './attacks.js';
 import { COLORS, FONTS, HEX, makePanel, textStyle } from './ui/theme.js';
 import { PLAYER_COLORS, buildRoster, isTeamMode } from './matchModes.js';
 import { isAlive, nearestEnemy } from './combat/targets.js';
@@ -34,6 +34,7 @@ import { clearStun } from './combat/stun.js';
 import { getAttackPose } from './combat/attackSprite.js';
 import { updateLaunchArc, updateLandingHitstun, isInvincible, applyVictimShakes, restoreVictimShakes, isVictimShaking } from './combat/knockback.js';
 import { clearShieldBreak, isAirDodgePhasing } from './combat/block.js';
+import { toggleHitDebug } from './combat/hitDebug.js';
 import { applySkin } from './combat/skins.js';
 import { MenuScene } from './scenes/MenuScene.js';
 import { fadeOutTo } from './scenes/transitions.js';
@@ -1205,6 +1206,7 @@ function create() {
         this.hud.add([player.statIcon, nameText, player.KBLabel, player.KBText, player.KBFlashText, player.lifeBar]);
     });
 
+    this.input.keyboard.on('keydown-F9', () => showHitDebugToggle(this, toggleHitDebug()));
     attackKey1 = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
     attackKey2 = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT);
     chainsawModeKey1 = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.Q);
@@ -1446,6 +1448,18 @@ function startMatchSequence(scene) {
         launchEntranceSlams(scene);
         runCountdown(scene, speed);
     });
+}
+
+const HIT_DEBUG_NOTE = { y: 140, holdMs: 900, fadeMs: 300 };
+
+function showHitDebugToggle(scene, on) {
+    scene.hitDebugNote?.destroy();
+    const note = scene.add.text(500, HIT_DEBUG_NOTE.y, `HIT CHECKS: ${on ? 'ON' : 'OFF'}  (F9)`,
+        textStyle('body', { fontSize: '18px', fill: on ? COLORS.accent : COLORS.muted, stroke: COLORS.stroke, strokeThickness: 4 }))
+        .setOrigin(0.5);
+    scene.hud.add(note);
+    scene.hitDebugNote = note;
+    scene.tweens.add({ targets: note, alpha: 0, delay: HIT_DEBUG_NOTE.holdMs, duration: HIT_DEBUG_NOTE.fadeMs, onComplete: () => note.destroy() });
 }
 
 function clearStatusEffects(player) {
@@ -2217,6 +2231,7 @@ function updateKB(scene) {
         if (isSuppressed(player)) speedScaling *= SUPPRESSED_SPEED_SCALE;
         speedScaling *= player.moveSpeedScale ?? 1;
         if (scene.time.now < (player.attackSlowUntil ?? 0)) speedScaling *= player.attackSlowScale ?? 1;
+        if (player.attackCharge) speedScaling *= CHARGE.moveSpeedScale;
         speedScaling *= weather?.speedScale ?? 1;
         damageScale *= weather?.damageScale ?? 1;
         updateWeatherEffects(player, weather);
@@ -2492,6 +2507,7 @@ function markKeyboardInput(scene, slot) {
 
 function handleAttackInput(scene, player, input, victim) {
     if (player.isBot) return;
+    if (stepAttackCharge(scene, player, input, victim)) return;
     const toggleAttack = usesToggleAttack(player);
     const attackPressed = toggleAttack ? input.attackPressed : input.attack || input.attackPressed;
     const ledgeGrab = input.attackPressed && tryLedgeGrab(scene, player, victim);
@@ -2501,16 +2517,20 @@ function handleAttackInput(scene, player, input, victim) {
         dimMobileButtons(scene, player.slot);
     }
     if (player.canAttack && now >= (player.nextAttackTime ?? 0)) aimFromInput(player, input);
-    if (toggleAttack || (hasAerials(player) && isAirborne(player))) {
+    const recentDirection = ['up', 'down', 'left', 'right'].find(dir => now - player.lastInput[dir] < tiltThreshold) ?? null;
+    const moving = atChargeSpeed(player);
+    if (toggleAttack) {
         handleAttack(scene, player, victim);
-    } else if (now - player.lastInput.up < tiltThreshold) {
+    } else if (moving && input.attackPressed && startAttackCharge(scene, player)) {
+        return;
+    } else if (hasAerials(player) && isAirborne(player)) {
+        handleAttack(scene, player, victim);
+    } else if (recentDirection === 'up' && !moving) {
         handleUpTilt(scene, player, victim);
-    } else if (now - player.lastInput.down < tiltThreshold) {
+    } else if (recentDirection === 'down' && !moving) {
         handleDownTilt(scene, player, victim);
-    } else if (now - player.lastInput.left < tiltThreshold) {
-        handleHorizantalTilt(scene, player, victim, 'left');
-    } else if (now - player.lastInput.right < tiltThreshold) {
-        handleHorizantalTilt(scene, player, victim, 'right');
+    } else if ((recentDirection === 'left' || recentDirection === 'right') && !moving) {
+        handleHorizantalTilt(scene, player, victim, recentDirection);
     } else {
         handleAttack(scene, player, victim);
     }
@@ -2654,6 +2674,7 @@ function positionAttachments(scene, player) {
         positionAttackSprite(player, 'activechainsaw');
         player.atk.setAlpha(player.chainsawMode && player.chainsawCooldownUntil > scene.time.now ? 0 : 1);
     }
+    orbitChargingWeapon(player);
 }
 
 function positionLabels(scene, player) {

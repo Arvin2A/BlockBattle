@@ -20,7 +20,7 @@ var navBox = null;
 var layout = []
 var selectedIndex = 0;
 var previousInput = {};
-const CHANGELOG_VERSION = "2026-11-30-3";
+const CHANGELOG_VERSION = "2026-11-30-4";
 const ONLINE_STATUS_REFRESH_MS = 10000;
 const MIN_VERSION_COLOR_BRIGHTNESS = 170;
 
@@ -130,8 +130,8 @@ export class MenuScene extends Phaser.Scene {
                         body: "Not every fighter combos the same anymore. LUMBERER's combo is 2 hits now: his first chop shoves you forward and he dashes right after you, then the finisher.\n LANDSCAPER swings a bigger scythe with more reach, steps into every swing, slashes on every hit and gets a 4-hit combo. The trade-off is he swings slower and barely moves while swinging, so you can't just hold attack.\n Tilts also squash your fighter and slow you down until the swing is done."
                     },
                     {
-                        title: "CHARGED SPIKES",
-                        body: "Spikes don't wind up anymore. Tap attack while aiming down and you spike right away. Hold attack instead and your fighter leans back to charge it, up to 1.5x the damage and launch, and it fires the moment you let go. Tournament rooms also fit 6 spectators instead of 4.\n Fighters also turn to face the way they're going now, tilt away from hits, and tumble when they get launched hard."
+                        title: "CHARGED ATTACKS",
+                        body: "Every attack can be charged now. Hold attack while running at full speed and your fighter slows down and leans back to wind up. Let go quickly and you get your normal attack. Tilts still work whenever you're not running full speed. Hold it long enough and most fighters throw a CHARGED ATTACK that hits like a finisher and launches harder the longer you held it. Standing still, attack works like before. Spikes don't wind up anymore either.\n SLEDGEHAMMER is the only one who can't charge. TRAPPER dashes far with a charged harpoon stab, DEMOLITIONIST's tape reaches further, and CRAZER fires a burst of up to 5 shots. LONGSWORD's LUNGE is quicker and passes through people.\n Tournament rooms also fit 6 spectators instead of 4.\n Fighters also turn to face the way they're going now, tilt away from hits, and tumble when they get launched hard."
                     },
                     {
                         title: "LETHAL HITS",

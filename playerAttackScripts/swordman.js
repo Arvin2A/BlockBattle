@@ -249,6 +249,8 @@ function lungePush(api, scene, attacker, target, animKey) {
     api.clearQueuedStunTimers(scene, attacker, target);
     api.recoverAfterAttack(scene, attacker);
 }
+const LUNGE = { speed: 900, dashMs: 333, hideMs: 270, endSlowdown: 3 };
+
 const QUICKSTEP = {
     vanishMs: 180,
     blinkDistance: 150,
@@ -765,22 +767,21 @@ function tryLunge(api, scene, player, direction, currentTime, animKey = 'swordat
         } else {
             player.atk.setAngle(0);
         }
-        const lspeed = 600;
-        if (direction === 'left') {
-            player.setVelocityX(-lspeed);
-        } else if (direction === 'right') {
-            player.setVelocityX(lspeed);
-        }
+        const side = direction === 'left' ? -1 : 1;
+        player.setVelocityX(side * LUNGE.speed);
+        player.clipThroughPlayers = true;
 
         api.startSideSpecialCooldown(player, currentTime, lungecd);
         scene.sound.play('lunge');
 
-        scene.time.delayedCall(500, () => {
+        scene.time.delayedCall(LUNGE.dashMs, () => {
             player.isUsingSideSpecial = false;
             player.afterimage = false;
+            player.clipThroughPlayers = false;
+            if (!player.hitstun) player.setVelocityX(player.body.velocity.x / LUNGE.endSlowdown);
         });
 
-        scene.time.delayedCall(400, () => {
+        scene.time.delayedCall(LUNGE.hideMs, () => {
             api.hideAttackSprite(player);
         });
     }

@@ -370,6 +370,50 @@ const EMPTY_HANDED_FINISHER = {
 
 const HARPOON_DASH = { distanceScale: 5 / 8, shove: 100, shoveMs: 110, speed: 1600, gap: 80, arriveSlop: 3, maxMs: 300, endSlowdown: 5, holdMs: 450 };
 
+const HARPOON_LUNGE = {
+    speed: 600,
+    dashMs: 500,
+    hideMs: 400,
+    range: 155,
+    hit: {
+        damage: 0.10,
+        plankDamage: 0.05,
+        hitstun: 350,
+        hitFreeze: 50,
+        sound: 'axeslash2',
+        knockback: { x: 250, y: 300 },
+        decelerateAfter: 700
+    }
+};
+
+function harpoonLunge(api, scene, attacker) {
+    const facing = attacker.facingX || Math.sign(attacker.lastDir.x) || 1;
+    const aim = { x: facing, y: 0 };
+    attacker.lastDir = { ...aim };
+    api.setAttackSprite(attacker, 'harpoonatk');
+    attacker.isUsingSideSpecial = true;
+    attacker.hasHitSideSpecial = true;
+    attacker.afterimage = true;
+    attacker.setVelocityX(facing * HARPOON_LUNGE.speed);
+    scene.sound.play('lunge');
+    let swung = false;
+    const removeCheck = api.addSceneUpdateListener(scene, () => {
+        if (swung || !attacker.active || attacker.hitstun) return;
+        const foe = api.getEnemies(scene, attacker).find(enemy =>
+            api.attackIsElligible(attacker, enemy, HARPOON_LUNGE.range, { ignoreCanAttack: true, silent: true, direction: aim }));
+        if (!foe) return;
+        swung = true;
+        api.strike(scene, attacker, foe, { ...HARPOON_LUNGE.hit, range: HARPOON_LUNGE.range, bypass: { ignoreCanAttack: true }, direction: aim, singleTarget: true });
+    });
+    scene.time.delayedCall(HARPOON_LUNGE.dashMs, () => {
+        removeCheck();
+        attacker.isUsingSideSpecial = false;
+        attacker.afterimage = false;
+    });
+    scene.time.delayedCall(HARPOON_LUNGE.hideMs, () => api.hideAttackSprite(attacker));
+    api.recoverAfterAttack(scene, attacker, { hideAfter: null, recovery: HARPOON_LUNGE.dashMs });
+}
+
 function harpoonAttack(api, scene, attacker, victim) {
     if (scene.time.now < attacker.nextAttackTime) return;
     if (!attacker.canAttack || attacker.hitstun || attacker.shoveDashing || attacker.harpoonSpecial) return;
@@ -377,6 +421,12 @@ function harpoonAttack(api, scene, attacker, victim) {
     const armed = harpoonsLeft(attacker) > 0;
     const sheet = armed ? 'harpoonatk' : 'harpoonlessatk';
     if (api.tryAerial(scene, attacker, victim, sheet)) return;
+    if (armed && attacker.combo < 2 && !api.aimsDown(attacker) && api.isChargedAttack(attacker)) {
+        api.spendChargeAsMove(attacker);
+        harpoonLunge(api, scene, attacker);
+        attacker.nextAttackTime = scene.time.now + HARPOON_LUNGE.dashMs;
+        return;
+    }
     const range = armed ? HARPOON_REACH : api.STANDARD_HITS.jab.range;
     const damage = armed ? { damage: HARPOON_DAMAGE } : {};
 
@@ -1610,7 +1660,7 @@ export default {
     attackCooldown: 275,
     hitSounds: { finisher: 'rodthirdhitsfx' },
     variantStats: {
-        TRAPPER: { hitSounds: { light: 'axeslash1', finisher: 'slash' }, armColor: 0x4b4d5a }
+        TRAPPER: { hitSounds: { light: 'axeslash1', finisher: 'slash' }, armColor: 0x4b4d5a, chargePose: 'tuck', chargedAttack: false }
     },
     // The rod and harpoon sheets are drawn facing right with the arms on the left of each frame.
     rightFacingAttackSprites: ['fishslap', 'rodatk', 'linelessrod', 'reelin', 'harpoonatk', 'harpoonlessatk', 'netthrow'],

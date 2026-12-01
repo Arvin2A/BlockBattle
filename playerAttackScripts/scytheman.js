@@ -1658,7 +1658,7 @@ export default {
     },
     grassCutResistance: GRASS_CUT_RESISTANCE,
     variantStats: {
-        LANDSCAPER: { comboLength: LANDSCAPER_SWING.comboLength, attackCooldown: LANDSCAPER_SWING.attackCooldown },
+        LANDSCAPER: { comboLength: LANDSCAPER_SWING.comboLength, attackCooldown: LANDSCAPER_SWING.attackCooldown, chargedHit: { range: LANDSCAPER_SWING.reach } },
         LAWNMOWER: { grassCutResistance: false, armColor: 0x303b00 }
     },
     variantAttackSpriteScales: { LANDSCAPER: 1.35 },

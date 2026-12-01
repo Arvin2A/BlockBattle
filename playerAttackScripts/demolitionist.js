@@ -42,6 +42,7 @@ const TAPE = {
 
 const PUNCH = {
     length: 250,
+    chargeReachBonus: 0.4,
     extendMs: 300,
     cycleMs: 1000,
     minRetractMs: 100,
@@ -275,7 +276,8 @@ function handleAttack(api, scene, player) {
         player.afterimage = true;
         d.lockMoveUntil = now + PUNCH.recoil.lockMs;
     }
-    d.tape = { ...d.tape, phase: 'punch', aim: PUNCH.length, dir, length: 0, startedAt: now, readyAt: now + PUNCH.cycleMs };
+    const aim = PUNCH.length * (1 + PUNCH.chargeReachBonus * api.chargeFraction(player));
+    d.tape = { ...d.tape, phase: 'punch', aim, dir, length: 0, startedAt: now, readyAt: now + PUNCH.cycleMs };
 }
 
 function lineContact(mouth, dir, point, radius, reach) {

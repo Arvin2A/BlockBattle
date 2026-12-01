@@ -6,6 +6,7 @@ import { isInvincible } from './knockback.js';
 import { isBlockedByWall } from './planks.js';
 import { isTeammate } from './targets.js';
 import { getHeatBonus } from './characterStats.js';
+import { drawEligibility, hitDebugEnabled } from './hitDebug.js';
 
 // Every check attackIsElligible makes can be skipped with one of these.
 // Pass only the ones you need: attackIsElligible(a, t, 150, { ignoreCanAttack: true }).
@@ -50,6 +51,18 @@ export function attackIsElligible(attacker, target, range = 100, bypassOptions =
             'e.g. { ignoreCanAttack: true, allowTargetBelow: true }'
         );
     }
+    const eligible = checkEligibility(attacker, target, range, bypassOptions);
+    if (hitDebugEnabled() && !bypassOptions.silent) {
+        drawEligibility(attacker, target, {
+            range: range + getHeatBonus(attacker, 'rangeBonus'),
+            options: { ...DEFAULT_BYPASS_OPTIONS, ...bypassOptions },
+            eligible
+        });
+    }
+    return eligible;
+}
+
+function checkEligibility(attacker, target, range, bypassOptions) {
     const {
         ignoreCanAttack,
         ignoreAttackerStun,

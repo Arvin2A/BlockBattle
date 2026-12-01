@@ -156,7 +156,6 @@ const SLEDGEHAMMER_SWING = {
 };
 
 const SLEDGEHAMMER_SPIKE = {
-    windupLean: -25,
     animScale: 0.6,
     launchSpeed: 900,
     launchGrowth: true,
@@ -921,7 +920,7 @@ export default {
     variantDemoIdle: { MALLET: 'hammeratk', SLEDGEHAMMER: 'sledge_idle' },
     variantDemoAnchors: { SLEDGEHAMMER: { x: 0, y: 0 } },
     armColor: 0x072900,
-    variantStats: { SLEDGEHAMMER: { armColor: 0x8a8a8a } },
+    variantStats: { SLEDGEHAMMER: { armColor: 0x8a8a8a, canChargeAttacks: false } },
     hitSounds: { light: 'hammerhit' },
     // Mallet swing sheets are drawn facing right and need their own nudge so
     // the arm sits behind the body with the handle out the front.

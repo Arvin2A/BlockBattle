@@ -94,31 +94,6 @@ export function afterWindup(scene, attacker, delay, onRelease, { interruptible =
     return windup;
 }
 
-export function afterCharge(scene, attacker, { isHeld, maxHoldMs }, onRelease, { onInterrupt = null } = {}) {
-    const start = scene.time.now;
-    const unlockAim = lockAimDuringWindup(attacker);
-    let done = false;
-    let removeCheck = () => { };
-    const finish = callback => {
-        if (done) return;
-        done = true;
-        removeCheck();
-        try {
-            callback();
-        } finally {
-            unlockAim();
-        }
-    };
-    removeCheck = addSceneUpdateListener(scene, () => {
-        if (!attacker.active || attacker.hitstun) {
-            finish(() => onInterrupt?.());
-            return;
-        }
-        const heldMs = scene.time.now - start;
-        if (!isHeld() || heldMs >= maxHoldMs) finish(() => onRelease(heldMs));
-    });
-}
-
 export function playHitSound(scene, attacker, sound) {
     const key = sound === 'light' || sound === 'finisher'
         ? getHitSound(attacker, sound)
@@ -184,6 +159,12 @@ function breakNet(target, now) {
     target.netImmuneUntil = now + NET_IMMUNITY_MS;
 }
 
+function chargeBoost(attacker, special, now) {
+    const release = attacker.chargeRelease;
+    if (special || !release || now > release.until) return 1;
+    return release.inCall || release.sequence === attacker.attackSequence ? release.power : 1;
+}
+
 export function landHit(scene, attacker, target, spec = {}) {
     const {
         damage = 0,
@@ -206,13 +187,14 @@ export function landHit(scene, attacker, target, spec = {}) {
         victimShake = 0,
         special = false,
         holdsOnLanding = false,
-        power = 1
+        power: basePower = 1
     } = spec;
     if (target.uninterruptible || target.eliminated || isTeammate(attacker, target)) return false;
     if (!unblockable && blocksHit(scene, target, attacker, damage, { ranged, shieldCost, deferCounter, special })) return false;
     const now = scene.time.now;
     const direction = spec.direction || attacker.lastDir;
     const damageScale = getAttackDamageScale(attacker);
+    const power = basePower * chargeBoost(attacker, special, now);
 
     if (target.revokeVictimStun) {
         scene.time.removeEvent(target.revokeVictimStun);

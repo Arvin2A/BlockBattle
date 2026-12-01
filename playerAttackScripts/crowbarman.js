@@ -540,7 +540,7 @@ export default {
     variantDemoIdle: { DEMOLITIONIST: 'bigcrowbarslam' },
     variantDemoAnchors: { DEMOLITIONIST: { x: 35, y: -50, facesRight: true } },
     armColor: 0x1a1a1a,
-    variantStats: { DEMOLITIONIST: { armColor: 0xbe5e00, downslamAirTime: 250 } },
+    variantStats: { DEMOLITIONIST: { armColor: 0xbe5e00, downslamAirTime: 250, chargeStyle: 'reach', chargePose: 'tuck' } },
     hitSounds: {
         light: ['crowbarclang1', 'crowbarclang2'],
         finisher: 'crowbarhit'

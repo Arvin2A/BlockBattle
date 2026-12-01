@@ -68,7 +68,6 @@ import {
     scheduleDecelerate,
     recoverAfterAttack,
     afterWindup,
-    afterCharge,
     lockAimDuringWindup,
     playHitSound
 } from './combat/blueprints.js';
@@ -194,6 +193,9 @@ export const STANDARD_HITS = Object.freeze({
     }
 });
 
+export const CHARGED_HIT = { extraLaunchX: 200 };
+
+
 export function attack(scene, attacker, target, animKey, overrides = {}) {
     if (!attacker.canAttack || attacker.hitstun) return;
 
@@ -255,10 +257,6 @@ function isUpTilt(xMul, yMul) {
 }
 
 export const SPIKE = {
-    chargeMs: 600,
-    maxHoldMs: 1500,
-    chargePower: 0.5,
-    chargeLeanDegrees: -20,
     leanDegrees: 35,
     weaponExtraDegrees: 25,
     launchDegrees: 65,
@@ -399,7 +397,7 @@ export function tryAerial(scene, attacker, target, animKey) {
 export function wantsPush(attacker) {
     const body = attacker.body;
     const airborne = Boolean(body) && !body.blocked.down && !body.touching.down && !attacker.onRamp;
-    return Boolean(attacker.horizontalMovementActive) || airborne;
+    return Boolean(attacker.horizontalMovementActive);
 }
 
 export function aimsDown(attacker) {
@@ -420,21 +418,15 @@ function spikeLaunch(facing, speed, growth) {
     };
 }
 
-function isHoldingAttack(scene, attacker) {
-    return !attacker.isBot && Boolean(scene.playerInputs?.[attacker.slot]?.attack);
-}
-
 export function spikeAttack(scene, attacker, target, animKey, options = {}) {
     if (!attacker.canAttack || attacker.hitstun) return false;
     const {
-        windupLean = 0,
         launchSpeed = SPIKE.launchSpeed,
         launchGrowth = false,
         recoveryMs = SPIKE.recoveryMs,
         animScale = 1,
         windupSound = null,
         hitstunScale = SPIKE.hitstunScale,
-        chargeable = true,
         hit = {}
     } = options;
     const facing = attacker.facingX || Math.sign(attacker.lastDir.x) || 1;
@@ -508,9 +500,8 @@ export function spikeAttack(scene, attacker, target, animKey, options = {}) {
         if (attacker.aimLock === aim) attacker.aimLock = null;
         if (!attacker.activeGrab) attacker.atk.setAngle(getAttackSpriteAngle(attacker));
     };
-    const release = heldMs => {
+    const release = () => {
         if (!attacker.active) return;
-        const power = 1 + SPIKE.chargePower * Phaser.Math.Clamp(heldMs / SPIKE.chargeMs, 0, 1);
         swing();
         tweenLean(SPIKE.leanDegrees, SPIKE.smashMs, 'Quad.easeIn');
         if (windupSound) scene.sound.play(windupSound);
@@ -519,11 +510,10 @@ export function spikeAttack(scene, attacker, target, animKey, options = {}) {
         const landed = strike(scene, attacker, target, {
             ...SPIKE.hit,
             ...hit,
-            damage: (hit.damage ?? SPIKE.hit.damage) * power,
             range: hit.range ?? SPIKE.range,
             bypass: { verticalReach: SPIKE.verticalReach, minDot: SPIKE.minDot },
             direction: aim,
-            knockback: spikeLaunch(facing, launchSpeed * power, launchGrowth)
+            knockback: spikeLaunch(facing, launchSpeed, launchGrowth)
         });
         if (!landed) attacker.combo = 0;
         if (landed && hitstunScale !== 1) {
@@ -538,23 +528,11 @@ export function spikeAttack(scene, attacker, target, animKey, options = {}) {
         scene.time.delayedCall(SPIKE.poseHoldMs + SPIKE.smashMs, resetPose);
     };
     lean(0);
-    if (chargeable && isHoldingAttack(scene, attacker)) {
-        tweenLean(windupLean || SPIKE.chargeLeanDegrees, SPIKE.chargeMs, 'Sine.easeOut');
-        afterCharge(scene, attacker, { isHeld: () => isHoldingAttack(scene, attacker), maxHoldMs: SPIKE.maxHoldMs }, release, {
-            onInterrupt: () => {
-                resetPose();
-                attacker.isAttacking = false;
-                attacker.canAttack = true;
-                hideAttackSprite(attacker);
-            }
-        });
-    } else {
-        const unlockAim = lockAimDuringWindup(attacker);
-        try {
-            release(0);
-        } finally {
-            unlockAim();
-        }
+    const unlockAim = lockAimDuringWindup(attacker);
+    try {
+        release();
+    } finally {
+        unlockAim();
     }
     return true;
 }
@@ -602,7 +580,6 @@ export function tiltAttack(scene, attacker, target, {
         onUse?.(scene);
         return spikeAttack(scene, attacker, target, spikeAnim, {
             launchGrowth: false,
-            chargeable: false,
             hit: { damage: kb, sound: sfx, hitFreeze: freeze, hitstun: kbTime + 300, decelerateAfter: kbTime, onHit }
         });
     }
@@ -765,12 +742,153 @@ export function shoveDash(scene, attacker, foe, dash) {
     const removeUpdate = addSceneUpdateListener(scene, update);
 }
 
+export const CHARGE = { fullMs: 600, maxHoldMs: 1500, moveSpeedScale: 0.5, minSpeedFraction: 0.85, validFraction: 0.4, maxBonus: 0.5, leanDegrees: -20, sidePivotDegrees: -100, tuckAmount: 0.55, applyMs: 700, chargedRecoveryMs: 450 };
+
+export function chargeFraction(attacker) {
+    return attacker.chargeRelease?.fraction ?? 0;
+}
+
+export function isChargedAttack(attacker) {
+    return Boolean(attacker.chargeRelease?.charged);
+}
+
+function usesChargedAttack(player) {
+    return hasAerials(player) && getCharacterStat(player, 'chargedAttack', true) &&
+        !isAirborne(player) && !aimsDown(player);
+}
+
+export function chargedAttack(scene, attacker, target) {
+    if (deathRayAttackLocked(scene) || attackLockedByBlock(scene, attacker) || attackLocked(scene, attacker)) return false;
+    const animKey = getCharacterScript(attacker)?.spikeAnimation?.(attacker);
+    if (animKey) setAttackSprite(attacker, animKey);
+    const fraction = spendChargeAsMove(attacker);
+    const finisher = STANDARD_HITS.finisher;
+    const hit = strike(scene, attacker, target, {
+        ...finisher,
+        damage: finisher.damage * (1 + CHARGE.maxBonus * fraction),
+        knockback: { ...finisher.knockback, x: finisher.knockback.x + CHARGED_HIT.extraLaunchX * fraction },
+        ...getCharacterStat(attacker, 'chargedHit', null),
+        missSound: 'miss'
+    });
+    attacker.combo = 0;
+    clearQueuedStunTimers(scene, attacker, target);
+    recoverAfterAttack(scene, attacker, { recovery: CHARGE.chargedRecoveryMs });
+    attacker.nextAttackTime = scene.time.now + CHARGE.chargedRecoveryMs;
+    return hit;
+}
+
+export function spendChargeAsMove(attacker) {
+    const fraction = chargeFraction(attacker);
+    if (attacker.chargeRelease) attacker.chargeRelease.power = 1;
+    return fraction;
+}
+
+export function atChargeSpeed(player) {
+    const speed = Math.abs(player.body?.velocity.x ?? 0);
+    return Boolean(player.horizontalMovementActive) && player.movementSpeed > 0 &&
+        speed >= CHARGE.minSpeedFraction * player.movementSpeed;
+}
+
+function canChargeAttack(player) {
+    return !player.isBot && atChargeSpeed(player) && !player.activeGrab && !usesToggleAttack(player) &&
+        getCharacterStat(player, 'canChargeAttacks', true) &&
+        player.canAttack && !player.hitstun && player.scene.time.now >= (player.nextAttackTime ?? 0);
+}
+
+function chargePose(player, charge, t) {
+    charge.progress = t;
+    const lean = CHARGE.leanDegrees * t;
+    player.setAngle(charge.facing * lean);
+    if (!charge.sideways || charge.tuck) return;
+    player.atkAngleOverride = charge.facing * CHARGE.sidePivotDegrees * t;
+    player.atk.setAngle(player.atkAngleOverride);
+}
+
+export function orbitChargingWeapon(player) {
+    const charge = player.attackCharge;
+    if (!charge || player.activeGrab || !charge.progress) return;
+    const dx = player.atk.x - player.x;
+    const dy = player.atk.y - player.y;
+    if (charge.tuck) {
+        const pull = 1 - CHARGE.tuckAmount * charge.progress;
+        player.atk.setPosition(player.x + dx * pull, player.y + dy * pull);
+        return;
+    }
+    if (!charge.sideways) return;
+    const radians = Phaser.Math.DegToRad(charge.facing * CHARGE.sidePivotDegrees * charge.progress);
+    const cos = Math.cos(radians);
+    const sin = Math.sin(radians);
+    player.atk.setPosition(player.x + dx * cos - dy * sin, player.y + dx * sin + dy * cos);
+}
+
+function clearChargePose(player, charge) {
+    player.setAngle(0);
+    if (charge.sideways && !charge.tuck) player.atkAngleOverride = null;
+    if (player.aimLock === charge.aim) player.aimLock = null;
+    if (!player.isAttacking) hideAttackSprite(player);
+}
+
+export function startAttackCharge(scene, player) {
+    if (!canChargeAttack(player)) return false;
+    const facing = player.facingX || Math.sign(player.lastDir.x) || 1;
+    const aim = { ...player.lastDir };
+    const charge = { startedAt: scene.time.now, facing, aim, sideways: aim.y === 0, tuck: getCharacterStat(player, 'chargePose', 'orbit') === 'tuck' };
+    player.attackCharge = charge;
+    player.aimLock = aim;
+    const animKey = getCharacterScript(player)?.spikeAnimation?.(player);
+    const firstFrame = animKey ? scene.anims.get(animKey)?.frames[0] : null;
+    if ((charge.sideways || charge.tuck) && firstFrame) {
+        player.atk.stop();
+        player.atk.setTexture(firstFrame.textureKey, firstFrame.textureFrame);
+        positionAttackSprite(player, animKey);
+        player.atk.setVisible(true);
+    }
+    return true;
+}
+
+export function stepAttackCharge(scene, player, input, victim) {
+    const charge = player.attackCharge;
+    if (!charge) return false;
+    const now = scene.time.now;
+    const interrupted = !player.active || player.hitstun || player.stunned || player.blocking ||
+        player.isUsingSideSpecial || player.ledge || player.activeGrab || player.grabbedBy;
+    if (interrupted) {
+        player.attackCharge = null;
+        clearChargePose(player, charge);
+        return true;
+    }
+    const heldMs = now - charge.startedAt;
+    if (input.attack && heldMs < CHARGE.maxHoldMs) {
+        chargePose(player, charge, Phaser.Math.Clamp(heldMs / CHARGE.fullMs, 0, 1));
+        return true;
+    }
+    player.attackCharge = null;
+    clearChargePose(player, charge);
+    const held = Phaser.Math.Clamp(heldMs / CHARGE.fullMs, 0, 1);
+    const charged = held >= CHARGE.validFraction;
+    const fraction = charged ? (held - CHARGE.validFraction) / (1 - CHARGE.validFraction) : 0;
+    const power = charged && getCharacterStat(player, 'chargeStyle', 'power') === 'power' ? 1 + CHARGE.maxBonus * fraction : 1;
+    const release = { fraction, charged, power, inCall: true, sequence: null, until: now + CHARGE.applyMs };
+    player.chargeRelease = release;
+    try {
+        if (charged && usesChargedAttack(player)) chargedAttack(scene, player, victim);
+        else handleAttack(scene, player, victim);
+    } finally {
+        release.inCall = false;
+        release.sequence = player.attackSequence;
+    }
+    return true;
+}
+
 export function slowWhileAttacking(scene, player, scale, ms) {
     player.attackSlowScale = scale;
     player.attackSlowUntil = scene.time.now + ms;
 }
 
 const sharedAttackHelpers = {
+    chargeFraction,
+    isChargedAttack,
+    spendChargeAsMove,
     shoveDash,
     tryAerial,
     slowWhileAttacking,
