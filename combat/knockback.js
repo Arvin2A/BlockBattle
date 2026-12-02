@@ -10,6 +10,7 @@ import {
 } from './effects.js';
 import { getKnockbackResistance } from './characterStats.js';
 import { getFighters as getAllFighters } from './targets.js';
+import { KILLZONE } from './borders.js';
 
 export const STRONG_KB_PERCENT = 60;
 export const HEAVY_KB_PERCENT = 100;
@@ -17,15 +18,14 @@ export const VIOLENT_KB_PERCENT = 150;
 export const ULTRA_KB_PERCENT = 200;
 const LETHAL = { minKB: 3, scale: 3 };
 const ULTRA_FREEZE_BONUS = 300;
+const DEATH_RAY_FREEZE_SCALE = 2;
 const VIOLENT_FREEZE_BONUS = 150;
 const HEAVY_FREEZE_BONUS = 80;
 const STRONG_FREEZE_SCALE = 1.25;
 const HEAVY_FREEZE_SCALE = 1.5;
 // Attacks stay locked through the death ray freeze and this long after it.
 const DEATH_RAY_ATTACK_LOCK_MS = 150;
-const DEATH_RAY_MIN_VX = 1000;
-const DEATH_RAY_FREE_LIFT = 0.35;
-const DEATH_RAY_LIFT_PENALTY = 1.5;
+const DEATH_RAY = { minSpeed: 700, minFlightMs: 300, maxFlightMs: 2000, upReachScale: 0.5, attackerSlack: 10 };
 const LAUNCH_FREEZE_MIN_SPEED = 400;
 const LAUNCH_ARC_HEIGHT = 0.08;
 const VICTIM_SHAKE = { heavyMin: 3, heavyMax: 6, heavyRamp: 16, violent: 8, ultra: 12 };
@@ -154,7 +154,8 @@ function launchDeathRay(scene, target, vx, vy) {
     } else {
         attackFreeze = 0;
     }
-    freezeUntil(scene, now + attackFreeze + ULTRA_FREEZE_BONUS, true);
+    freezeUntil(scene, now + (attackFreeze + ULTRA_FREEZE_BONUS) * DEATH_RAY_FREEZE_SCALE, true);
+    scene.sound.play('critical', { volume: 0.6 });
 
     const angle = Math.atan2(vy, vx);
     const length = 6000;
@@ -286,9 +287,27 @@ export function updateLaunchArc(player) {
     if (!player.hitstun || player.freeze || player.grabbedBy || landed || arcOver) clearLaunchArc(player);
 }
 
-function deathRayNeedsVx(vx, vy) {
-    const lift = Math.max(0, -vy) / Math.max(Math.abs(vx), 1);
-    return DEATH_RAY_MIN_VX * (1 + Math.max(0, lift - DEATH_RAY_FREE_LIFT) * DEATH_RAY_LIFT_PENALTY);
+function launchAwayFromAttacker(target, attacker, vx, vy) {
+    if (!attacker || Math.abs(vx) <= Math.abs(vy)) return true;
+    const gap = target.x - attacker.x;
+    if (Math.abs(gap) <= DEATH_RAY.attackerSlack) return true;
+    return Math.sign(vx) === Math.sign(gap);
+}
+
+function launchReachesBlastZone(scene, target, vx, vy) {
+    const zones = scene.killZones ?? { horizontal: true, vertical: true };
+    const hitstunMs = (target.hitstunUntil ?? 0) - scene.time.now;
+    const seconds = Math.min(DEATH_RAY.maxFlightMs, Math.max(DEATH_RAY.minFlightMs, hitstunMs)) / 1000;
+    const endX = target.x + vx * seconds;
+    let endY;
+    if (vy < 0) {
+        endY = target.y + vy * seconds * DEATH_RAY.upReachScale;
+    } else {
+        endY = target.y + vy * seconds;
+    }
+    if (zones.horizontal && (endX >= KILLZONE.right || endX <= KILLZONE.left)) return true;
+    if (zones.vertical && (endY <= KILLZONE.top || endY >= KILLZONE.bottom)) return true;
+    return false;
 }
 
 export function lethalKnockbackScale(target) {
@@ -299,7 +318,7 @@ export function lethalKnockbackScale(target) {
     return LETHAL.scale;
 }
 
-export function applyKnockback(scene, target, vx, vy, { noDeathRay = false, ignoreResistance = false } = {}) {
+export function applyKnockback(scene, target, vx, vy, { noDeathRay = false, ignoreResistance = false, attacker = null, fixedLaunch = false } = {}) {
     let resistance;
     if (ignoreResistance) {
         resistance = 1;
@@ -316,8 +335,9 @@ export function applyKnockback(scene, target, vx, vy, { noDeathRay = false, igno
         const strong = kbPercent >= STRONG_KB_PERCENT;
         const heavy = kbPercent >= HEAVY_KB_PERCENT;
         const violent = kbPercent >= VIOLENT_KB_PERCENT;
-        const ultra = !noDeathRay && kbPercent >= ULTRA_KB_PERCENT &&
-            Math.abs(resistantVx) >= deathRayNeedsVx(resistantVx, resistantVy);
+        const ultra = !noDeathRay && !fixedLaunch && kbPercent >= ULTRA_KB_PERCENT && speed >= DEATH_RAY.minSpeed &&
+            launchAwayFromAttacker(target, attacker, resistantVx, resistantVy) &&
+            launchReachesBlastZone(scene, target, resistantVx, resistantVy);
         if (!heavy) spawnHitParticles(scene, target, resistantVx, resistantVy);
         if (heavy) {
             target.heavyLaunch = true;

@@ -20,7 +20,7 @@ var navBox = null;
 var layout = []
 var selectedIndex = 0;
 var previousInput = {};
-const CHANGELOG_VERSION = "2026-11-30-4";
+const CHANGELOG_VERSION = "2026-12-01-15";
 const ONLINE_STATUS_REFRESH_MS = 10000;
 const MIN_VERSION_COLOR_BRIGHTNESS = 170;
 
@@ -116,6 +116,52 @@ export class MenuScene extends Phaser.Scene {
 
         const changelogUpdates = [
             {
+                name: "UP & DOWN SPECIALS 2ND PATCH",
+                date: "12/01/26",
+                entries: [
+                    {
+                        title: "TOURNAMENT NEEDS 3 MORE",
+                        body: "The tournament is back on track, we just need 3 more players to fill it. If you want in, email zamanarvin@sewanhakaschools.org and join quick before the spots are gone. The two players who make it to the finals each get a digital Steam gift card."
+                    },
+                    {
+                        title: "SMARTER DEATH RAY",
+                        body: "The DEATH RAY only fires when the hit would really send you out. It looks at where you are, how close you are to the edge you're flying toward and whether the launch heads away from the attacker. A hit near the edge can set it off with less force, while a hit from the middle of the stage needs a lot more. It still needs a strong launch, and fixed launches, rebounds and pushes never set it off."
+                    },
+                    {
+                        title: "AIR GAME AND MORE",
+                        body: "Aerials don't freeze the screen on hit anymore unless the target is at 100% KB or more. They also remember the direction you were holding for a short moment, so letting go of up right before you attack still gives you an up air. Holding up or down in the air keeps your weapon pointed that way while you drift, and up air reaches further below you and toward where you're moving.\n HOOKER is much slower while holding someone in a grab, and a missed grab pulls the hook back in instead of vanishing. MALLET's swing and light attacks are shorter. Holding attack as SLEDGEHAMMER no longer restarts his swing or flickers his hammer."
+                    },
+                    {
+                        title: "REAL HITBOXES",
+                        body: "Hits CHANGED FROM CONED, PURE DISTANCE BASED CHECKS TO STANDARD RECTANGULAR HITBOXES AND HURTBOXES. Every swing reaches out as a rectangle in the direction you aim, and it hits if it touches the other fighter's actual body. Press F9 in a match to see them, or double tap the new D button under restart in any offline match. Hits should line up much better with what you see, especially up close and against fighters above or below you.\n Up air also reaches further below you and toward the way you're moving. LANDSCAPER's UP REAP can't be interrupted or blocked anymore."
+                    },
+                    {
+                        title: "ATTACK TRIGGERS",
+                        body: "There's a new ATTACK TRIGGERS option in settings. BOTH works like always: tap a direction then attack for a light attack, or attack while moving fast to charge. CHARGE ATKS swaps light attacks out so the direction tap starts a charge, even standing still. LIGHT ATKS turns charging off so light attacks come out even at a full run.\n It only applies to local matches for now."
+                    },
+                    {
+                        title: "BIGGER DEATH RAY",
+                        body: "The DEATH RAY hangs on screen twice as long now, with a new critical hit sound when it fires. The purple trail waits until the freeze is over, so the moment of the hit is just you, them and the beam."
+                    },
+                    {
+                        title: "HEAVIER CHARGES",
+                        body: "Charged attacks take a bit longer to fill now, and any attack you start while running counts as a charge. A full charge from most fighters hits for 23%, launches further and freezes the screen a little longer on impact. To charge a spike, hold down and attack while you're falling. Aim up while rising from a jump to charge upward. While you charge, sparks get pulled into your weapon and it shakes harder the longer you hold. Let go and the weapon slams down from where you pulled it back, and the charged hit stuns longer than a 3rd hit.\n SLEDGEHAMMER can finally charge. He pulls his hammer back while you hold, and a full charge swings it 1.5x faster for 50%, breaking shields on the way. His normal swing can be blocked for half a shield, but blocking only slides him back a little instead of stunning him, and he takes longer to pull the hammer back after a swing.\n Combos stopped dropping into an aerial on the 2nd or 3rd hit, and running after someone mid-combo gives you your next hit instead of a charge. CHAINSAW can't reset his grind with his neutral special anymore, so he always explodes when he should. MALLET's triple dash whooshes higher with each strike."
+                    },
+                    {
+                        title: "AERIALS",
+                        body: "Most fighters have real air attacks now. In the air, attack with no direction to spin your weapon around you, forward to swing ahead, back to swing behind for the hardest hit, up to pop them upward, or down to spike. Your fighter keeps facing the same way in the air, so you can turn around and back air.\n Land while a swing is still out and you'll take a short landing lag, so time them. MALLET, SLEDGEHAMMER, CHAINSAW, LAWNMOWER, DEMOLITIONIST and CRAZER keep their own kits."
+                    },
+                    {
+                        title: "COMBOS SHAKE UP",
+                        body: "Not every fighter combos the same anymore. LUMBERER's combo is 2 hits now: his first chop shoves you forward and he dashes right after you, then the finisher.\n LANDSCAPER swings a bigger scythe with more reach, steps into every swing, slashes on every hit and gets a 4-hit combo. The trade-off is he swings slower and barely moves while swinging, so you can't just hold attack.\n Tilts also squash your fighter and slow you down until the swing is done."
+                    },
+                    {
+                        title: "CHARGED ATTACKS",
+                        body: "Every attack can be charged now. Hold attack while running at full speed and your fighter slows down and leans back to wind up. Tilts still work whenever you're not running full speed. Hold it long enough and most fighters throw a CHARGED ATTACK that hits like a finisher and launches harder the longer you held it. Standing still, attack works like before. Spikes don't wind up anymore either.\n TRAPPER dashes far with a charged harpoon stab, DEMOLITIONIST's tape reaches further, and CRAZER fires a burst of up to 5 shots. LONGSWORD's LUNGE is quicker and passes through people.\n Tournament rooms also fit 6 spectators instead of 4.\n Fighters also turn to face the way they're going now, tilt away from hits, and tumble when they get launched hard."
+                    }
+                ]
+            },
+            {
                 name: "UP & DOWN SPECIALS 1ST PATCH",
                 date: "11/28/26",
                 entries: [
@@ -134,18 +180,6 @@ export class MenuScene extends Phaser.Scene {
                     {
                         title: "FOREVER PLANKS",
                         body: "New orange modifier. With FOREVER PLANKS on, every plank and wall stays up until somebody breaks it, CHAINSAW's planks and MALLET's and SLEDGEHAMMER's steel walls alike. Build a fortress and keep it."
-                    },
-                    {
-                        title: "AERIALS",
-                        body: "Most fighters have real air attacks now. In the air, attack with no direction to spin your weapon around you, forward to swing ahead, back to swing behind for the hardest hit, up to pop them upward, or down to spike. Your fighter keeps facing the same way in the air, so you can turn around and back air.\n Land while a swing is still out and you'll take a short landing lag, so time them. MALLET, SLEDGEHAMMER, CHAINSAW, LAWNMOWER, DEMOLITIONIST and CRAZER keep their own kits."
-                    },
-                    {
-                        title: "COMBOS SHAKE UP",
-                        body: "Not every fighter combos the same anymore. LUMBERER's combo is 2 hits now: his first chop shoves you forward and he dashes right after you, then the finisher.\n LANDSCAPER swings a bigger scythe with more reach, steps into every swing, slashes on every hit and gets a 4-hit combo. The trade-off is he swings slower and barely moves while swinging, so you can't just hold attack.\n Tilts also squash your fighter and slow you down until the swing is done."
-                    },
-                    {
-                        title: "CHARGED ATTACKS",
-                        body: "Every attack can be charged now. Hold attack while running at full speed and your fighter slows down and leans back to wind up. Let go quickly and you get your normal attack. Tilts still work whenever you're not running full speed. Hold it long enough and most fighters throw a CHARGED ATTACK that hits like a finisher and launches harder the longer you held it. Standing still, attack works like before. Spikes don't wind up anymore either.\n SLEDGEHAMMER is the only one who can't charge. TRAPPER dashes far with a charged harpoon stab, DEMOLITIONIST's tape reaches further, and CRAZER fires a burst of up to 5 shots. LONGSWORD's LUNGE is quicker and passes through people.\n Tournament rooms also fit 6 spectators instead of 4.\n Fighters also turn to face the way they're going now, tilt away from hits, and tumble when they get launched hard."
                     },
                     {
                         title: "LETHAL HITS",
@@ -848,7 +882,7 @@ export class MenuScene extends Phaser.Scene {
 
         const changelogBlurb = this.add.text(
             40, 180,
-            "The tournament is on hold since not enough players joined. Email zamanarvin@sewanhakaschools.org to sign up, both finalists get Steam gift cards. You can make an account in settings now, and hits at 200% KB are lethal.",
+            "The tournament just needs 3 more players, so email zamanarvin@sewanhakaschools.org and join quick. Charged attacks hit for up to 23% now, SLEDGEHAMMER can charge his swing, and most fighters have real aerials.",
             {
                 fontFamily: "VCROSD",
                 fontSize: "16px",

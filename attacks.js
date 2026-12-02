@@ -43,7 +43,7 @@ import {
     getGrassPlatform
 } from './combat/grass.js';
 import { damagePlank, damagePlanksInAttack, isBlockedByWall } from './combat/planks.js';
-import { attackIsElligible, DEFAULT_BYPASS_OPTIONS } from './combat/eligibility.js';
+import { attackIsElligible, DEFAULT_BYPASS_OPTIONS, HITBOX } from './combat/eligibility.js';
 import { blocksHit, deflects, releaseCounter, trackDeflectable, attackLockedByBlock } from './combat/block.js';
 import { startUpTiltArc, UP_TILT_RANGE } from './combat/universalMoves.js';
 import { applyStun } from './combat/stun.js';
@@ -193,7 +193,7 @@ export const STANDARD_HITS = Object.freeze({
     }
 });
 
-export const CHARGED_HIT = { extraLaunchX: 200 };
+export const CHARGED_HIT = { extraLaunchX: 275, damageBonus: 2.29, extraHitstunMs: 200 };
 
 
 export function attack(scene, attacker, target, animKey, overrides = {}) {
@@ -292,9 +292,9 @@ export const AERIALS = {
     neutral: { range: 95, damage: 0.04, hitstun: 300, launch: { x: 0.6, y: -0.8, speed: 260, growth: 0.3 }, landingLagMs: 100 },
     forward: { range: 115, damage: 0.05, hitstun: 380, launch: { x: 0.8, y: -0.6, speed: 380, growth: 0.5 }, landingLagMs: 170 },
     back: { range: 105, damage: 0.07, hitstun: 420, launch: { x: 1, y: -0.35, speed: 480, growth: 0.9 }, landingLagMs: 200 },
-    up: { range: 105, damage: 0.045, hitstun: 360, launch: { x: 0.15, y: -1, speed: 420, growth: 0.3 }, landingLagMs: 130 }
+    up: { range: 105, extraReach: { back: 75, towardMove: 50 }, damage: 0.045, hitstun: 360, launch: { x: 0.15, y: -1, speed: 420, growth: 0.3 }, landingLagMs: 130 }
 };
-const AERIAL = { minMs: 220, recoveryMs: 350, hitFreeze: 60, landingSpeedScale: 0.4, landingSquash: -0.2 };
+const AERIAL = { minMs: 220, recoveryMs: 350, hitFreeze: 0, landingSpeedScale: 0.4, landingSquash: -0.2, directionGraceMs: 150, extraStunMs: 100 };
 
 export function hasAerials(attacker) {
     return Boolean(getCharacterScript(attacker)?.aerialVariants?.includes(attacker.variant));
@@ -302,11 +302,17 @@ export function hasAerials(attacker) {
 
 export function isAirborne(attacker) {
     const body = attacker.body;
-    return Boolean(body) && !body.blocked.down && !body.touching.down && !attacker.onRamp;
+    if (!body) return false;
+    if (attacker.frozeOnGround) return false;
+    if (attacker.scene.time.now < (attacker.groundGraceUntil ?? 0) && body.velocity.y >= 0) return false;
+    return !body.blocked.down && !body.touching.down && !attacker.onRamp;
 }
 
-export function airLockedAim(player, aim) {
-    if (!aim?.x || player.ledge || !hasAerials(player) || !isAirborne(player)) return aim;
+export function airLockedAim(player, aim, input = null) {
+    if (player.ledge || !hasAerials(player) || !isAirborne(player)) return aim;
+    if (input?.up) return { x: 0, y: -1 };
+    if (input?.down) return { x: 0, y: 1 };
+    if (!aim?.x) return aim;
     return { x: player.facingX || aim.x, y: 0 };
 }
 
@@ -324,9 +330,11 @@ function aerialKind(scene, attacker) {
     } else {
         input = scene.playerInputs?.[attacker.slot];
     }
+    const heldAt = attacker.dirHeldAt ?? {};
+    const recently = dir => scene.time.now - (heldAt[dir] ?? -Infinity) <= AERIAL.directionGraceMs;
     let up;
     if (input) {
-        up = input.up;
+        up = input.up || recently('up');
     } else {
         up = attacker.lastDir.y < 0;
     }
@@ -335,6 +343,12 @@ function aerialKind(scene, attacker) {
         if (input.right && !input.left) {
             horizontal = 1;
         } else if (input.left && !input.right) {
+            horizontal = -1;
+        } else if (input.left || input.right) {
+            horizontal = 0;
+        } else if (recently('right') && (heldAt.right ?? 0) >= (heldAt.left ?? 0)) {
+            horizontal = 1;
+        } else if (recently('left')) {
             horizontal = -1;
         } else {
             horizontal = 0;
@@ -388,18 +402,25 @@ export function aerialAttack(scene, attacker, target, animKey, kind) {
     } else {
         bypassValue = {};
     }
-    let strikeArg;
-    if (spec.onHit) {
-        strikeArg = { onHit: spec.onHit };
-    } else {
-        strikeArg = {};
+    if (spec.hitbox || spec.extraReach) {
+        const moveX = attacker.lastMoveX || facing;
+        bypassValue.hitbox = {
+            ...spec.hitbox,
+            back: (spec.hitbox?.back ?? HITBOX.back) + (spec.extraReach?.back ?? 0),
+            extendX: moveX * (spec.extraReach?.towardMove ?? 0)
+        };
     }
+    const onAerialHit = (hitScene, victim) => {
+        spec.onHit?.(hitScene, victim);
+        applyStun(hitScene, victim, victim.hitstunUntil - hitScene.time.now + AERIAL.extraStunMs);
+    };
     strike(scene, attacker, target, {
         range: spec.range,
         damage: spec.damage,
         hitstun: spec.hitstun,
         hitstunGrowth: false,
         hitFreeze: AERIAL.hitFreeze,
+        chargeFreeze: false,
         sound: 'light',
         missSound: 'miss',
         resetCombo: false,
@@ -407,7 +428,7 @@ export function aerialAttack(scene, attacker, target, animKey, kind) {
         bypass: bypassValue,
         direction: aim,
         knockback: aerialLaunch(spec.launch, sideOf),
-        ...strikeArg
+        onHit: onAerialHit
     });
     recoverAfterAttack(scene, attacker, { recovery: spec.recoveryMs ?? AERIAL.recoveryMs });
     const startedAt = scene.time.now;
@@ -491,6 +512,8 @@ export function spikeAttack(scene, attacker, target, animKey, options = {}) {
     } = options;
     const facing = attacker.facingX || Math.sign(attacker.lastDir.x) || 1;
     const aim = { x: facing, y: 0 };
+    let airFreeze = {};
+    if (isAirborne(attacker)) airFreeze = { hitFreeze: AERIAL.hitFreeze, chargeFreeze: false };
     const lean = degrees => {
         attacker.setAngle(facing * degrees);
         attacker.atkAngleOverride = facing * (degrees + SPIKE.weaponExtraDegrees);
@@ -570,9 +593,11 @@ export function spikeAttack(scene, attacker, target, animKey, options = {}) {
         const landed = strike(scene, attacker, target, {
             ...SPIKE.hit,
             ...hit,
+            ...airFreeze,
             range: hit.range ?? SPIKE.range,
             bypass: { verticalReach: SPIKE.verticalReach, minDot: SPIKE.minDot },
             direction: aim,
+            fixedLaunch: !launchGrowth,
             knockback: spikeLaunch(facing, launchSpeed, launchGrowth)
         });
         if (!landed) attacker.combo = 0;
@@ -863,14 +888,20 @@ export function shoveDash(scene, attacker, foe, dash) {
     const removeUpdate = addSceneUpdateListener(scene, update);
 }
 
-export const CHARGE = { fullMs: 600, maxHoldMs: 1500, moveSpeedScale: 0.5, minSpeedFraction: 0.85, validFraction: 0.4, maxBonus: 0.5, leanDegrees: -20, sidePivotDegrees: -100, tuckAmount: 0.55, applyMs: 700, chargedRecoveryMs: 450 };
+export const CHARGE = { fullMs: 650, maxHoldMs: 1500, moveSpeedScale: 0.5, minSpeedFraction: 0.85, maxBonus: 0.5, leanDegrees: -20, sidePivotDegrees: -100, tuckAmount: 0.55, applyMs: 700, chargedRecoveryMs: 450, crashEase: 'Quad.easeIn', minVerticalSpeed: 150 };
+
+function activeChargeRelease(attacker) {
+    const release = attacker.chargeRelease;
+    if (!release || !release.inCall) return null;
+    return release;
+}
 
 export function chargeFraction(attacker) {
-    return attacker.chargeRelease?.fraction ?? 0;
+    return activeChargeRelease(attacker)?.fraction ?? 0;
 }
 
 export function isChargedAttack(attacker) {
-    return Boolean(attacker.chargeRelease?.charged);
+    return Boolean(activeChargeRelease(attacker)?.charged);
 }
 
 function usesChargedAttack(player) {
@@ -886,8 +917,9 @@ export function chargedAttack(scene, attacker, target) {
     const finisher = STANDARD_HITS.finisher;
     const hit = strike(scene, attacker, target, {
         ...finisher,
-        damage: finisher.damage * (1 + CHARGE.maxBonus * fraction),
+        damage: finisher.damage * (1 + CHARGED_HIT.damageBonus * fraction),
         knockback: { ...finisher.knockback, x: finisher.knockback.x + CHARGED_HIT.extraLaunchX * fraction },
+        hitstun: finisher.hitstun + CHARGED_HIT.extraHitstunMs,
         ...getCharacterStat(attacker, 'chargedHit', null),
         missSound: 'miss'
     });
@@ -905,13 +937,18 @@ export function spendChargeAsMove(attacker) {
 }
 
 export function atChargeSpeed(player) {
-    const speed = Math.abs(player.body?.velocity.x ?? 0);
+    const velocity = player.body?.velocity;
+    if (!velocity) return false;
+    const aimY = player.lastDir?.y ?? 0;
+    if (aimY > 0) return velocity.y >= CHARGE.minVerticalSpeed;
+    if (aimY < 0) return -velocity.y >= CHARGE.minVerticalSpeed;
+    const speed = Math.abs(velocity.x);
     return Boolean(player.horizontalMovementActive) && player.movementSpeed > 0 &&
         speed >= CHARGE.minSpeedFraction * player.movementSpeed;
 }
 
-function canChargeAttack(player) {
-    return !player.isBot && atChargeSpeed(player) && !player.activeGrab && !usesToggleAttack(player) &&
+function canChargeAttack(player, { anySpeed = false } = {}) {
+    return !player.isBot && !player.combo && (anySpeed || atChargeSpeed(player)) && !player.activeGrab && !usesToggleAttack(player) &&
         getCharacterStat(player, 'canChargeAttacks', true) &&
         player.canAttack && !player.hitstun && player.scene.time.now >= (player.nextAttackTime ?? 0);
 }
@@ -920,16 +957,34 @@ function chargePose(player, charge, t) {
     charge.progress = t;
     const lean = CHARGE.leanDegrees * t;
     player.setAngle(charge.facing * lean);
+    if (charge.pull) {
+        const frames = player.scene.anims.get(charge.animKey)?.frames;
+        const frame = frames?.[Math.round(charge.pullFrames * t)];
+        if (frame) player.atk.setTexture(frame.textureKey, frame.textureFrame);
+        return;
+    }
     if (!charge.sideways || charge.tuck) return;
     player.atkAngleOverride = charge.facing * CHARGE.sidePivotDegrees * t;
     player.atk.setAngle(player.atkAngleOverride);
 }
 
 export function orbitChargingWeapon(player) {
+    const crash = player.chargeCrash;
+    if (crash && !player.activeGrab && player.attackSequence === crash.sequence) {
+        const crashRadians = Phaser.Math.DegToRad(crash.angle);
+        const crashDx = player.atk.x - player.x;
+        const crashDy = player.atk.y - player.y;
+        player.atk.setPosition(
+            player.x + crashDx * Math.cos(crashRadians) - crashDy * Math.sin(crashRadians),
+            player.y + crashDx * Math.sin(crashRadians) + crashDy * Math.cos(crashRadians)
+        );
+        return;
+    }
     const charge = player.attackCharge;
     if (!charge || player.activeGrab || !charge.progress) return;
     const dx = player.atk.x - player.x;
     const dy = player.atk.y - player.y;
+    if (charge.pull) return;
     if (charge.tuck) {
         const pull = 1 - CHARGE.tuckAmount * charge.progress;
         player.atk.setPosition(player.x + dx * pull, player.y + dy * pull);
@@ -942,6 +997,87 @@ export function orbitChargingWeapon(player) {
     player.atk.setPosition(player.x + dx * cos - dy * sin, player.y + dx * sin + dy * cos);
 }
 
+const CHARGE_FX = {
+    radius: 46,
+    lifespan: 280,
+    slowFrequency: 70,
+    fastFrequency: 22,
+    tint: [0xffffff, 0xfff3b0, 0xffd34d],
+    shakePx: 3
+};
+
+function makeChargeEmitter(scene) {
+    const emitter = scene.add.particles(0, 0, '__WHITE', {
+        x: { min: -CHARGE_FX.radius, max: CHARGE_FX.radius },
+        y: { min: -CHARGE_FX.radius, max: CHARGE_FX.radius },
+        moveToX: 0,
+        moveToY: 0,
+        scale: { start: 1.6, end: 0.4 },
+        alpha: { start: 0.2, end: 1 },
+        tint: CHARGE_FX.tint,
+        lifespan: CHARGE_FX.lifespan,
+        frequency: CHARGE_FX.slowFrequency,
+        quantity: 1,
+        emitting: false
+    });
+    scene.objs.add(emitter);
+    return emitter;
+}
+
+export function updateChargeEffects(scene, player) {
+    const charge = player.attackCharge;
+    if (!charge || !player.active) {
+        if (player.chargeEmitter?.emitting) player.chargeEmitter.stop();
+        return;
+    }
+    if (!player.chargeEmitter) player.chargeEmitter = makeChargeEmitter(scene);
+    const emitter = player.chargeEmitter;
+    const progress = charge.progress ?? 0;
+    const weaponShown = Boolean(player.atk?.visible);
+    let target = player;
+    if (weaponShown) target = player.atk;
+    emitter.setPosition(target.x, target.y);
+    emitter.setDepth(Math.max(player.depth, player.atk?.depth ?? 0) + 1);
+    emitter.frequency = Phaser.Math.Linear(CHARGE_FX.slowFrequency, CHARGE_FX.fastFrequency, progress);
+    if (!emitter.emitting) emitter.start();
+    if (!weaponShown || progress <= 0) return;
+    const shake = CHARGE_FX.shakePx * progress;
+    player.atk.x += Phaser.Math.FloatBetween(-shake, shake);
+    player.atk.y += Phaser.Math.FloatBetween(-shake, shake);
+}
+
+function crashChargedWeapon(scene, player, startAngle) {
+    const durationMs = scene.anims.get(player.lastAttackAnim)?.duration ?? 0;
+    if (durationMs <= 0) return;
+    const crash = { sequence: player.attackSequence, angle: startAngle };
+    player.chargeCrash = crash;
+    scene.tweens.add({
+        targets: crash,
+        angle: 0,
+        duration: durationMs,
+        ease: CHARGE.crashEase,
+        onUpdate: () => applyChargeCrash(player, crash),
+        onComplete: () => endChargeCrash(player, crash)
+    });
+    applyChargeCrash(player, crash);
+}
+
+function applyChargeCrash(player, crash) {
+    if (player.chargeCrash !== crash) return;
+    if (!player.active || player.attackSequence !== crash.sequence) {
+        endChargeCrash(player, crash);
+        return;
+    }
+    player.atkAngleOverride = crash.angle;
+    player.atk.setAngle(crash.angle);
+}
+
+function endChargeCrash(player, crash) {
+    if (player.chargeCrash !== crash) return;
+    player.chargeCrash = null;
+    if (player.atkAngleOverride === crash.angle) player.atkAngleOverride = null;
+}
+
 function clearChargePose(player, charge) {
     player.setAngle(0);
     if (charge.sideways && !charge.tuck) player.atkAngleOverride = null;
@@ -949,11 +1085,12 @@ function clearChargePose(player, charge) {
     if (!player.isAttacking) hideAttackSprite(player);
 }
 
-export function startAttackCharge(scene, player) {
-    if (!canChargeAttack(player)) return false;
+export function startAttackCharge(scene, player, options = {}) {
+    if (!canChargeAttack(player, options)) return false;
     const facing = player.facingX || Math.sign(player.lastDir.x) || 1;
     const aim = { ...player.lastDir };
-    const charge = { startedAt: scene.time.now, facing, aim, sideways: aim.y === 0, tuck: getCharacterStat(player, 'chargePose', 'orbit') === 'tuck' };
+    const chargePoseStyle = getCharacterStat(player, 'chargePose', 'orbit');
+    const charge = { startedAt: scene.time.now, facing, aim, sideways: aim.y === 0, tuck: chargePoseStyle === 'tuck', pull: chargePoseStyle === 'pull', pullFrames: getCharacterStat(player, 'chargePullFrames', 0), animKey: getCharacterScript(player)?.spikeAnimation?.(player) };
     player.attackCharge = charge;
     player.aimLock = aim;
     const animKey = getCharacterScript(player)?.spikeAnimation?.(player);
@@ -963,7 +1100,7 @@ export function startAttackCharge(scene, player) {
     } else {
         firstFrame = null;
     }
-    if ((charge.sideways || charge.tuck) && firstFrame) {
+    if (firstFrame) {
         player.atk.stop();
         player.atk.setTexture(firstFrame.textureKey, firstFrame.textureFrame);
         positionAttackSprite(player, animKey);
@@ -988,16 +1125,15 @@ export function stepAttackCharge(scene, player, input, victim) {
         chargePose(player, charge, Phaser.Math.Clamp(heldMs / CHARGE.fullMs, 0, 1));
         return true;
     }
+    let crashAngle = 0;
+    if (charge.sideways && !charge.tuck && !charge.pull) {
+        crashAngle = charge.facing * CHARGE.sidePivotDegrees * (charge.progress ?? 0);
+    }
+    const sequenceBeforeRelease = player.attackSequence;
     player.attackCharge = null;
     clearChargePose(player, charge);
-    const held = Phaser.Math.Clamp(heldMs / CHARGE.fullMs, 0, 1);
-    const charged = held >= CHARGE.validFraction;
-    let fraction;
-    if (charged) {
-        fraction = (held - CHARGE.validFraction) / (1 - CHARGE.validFraction);
-    } else {
-        fraction = 0;
-    }
+    const fraction = Phaser.Math.Clamp(heldMs / CHARGE.fullMs, 0, 1);
+    const charged = true;
     let power;
     if (charged && getCharacterStat(player, 'chargeStyle', 'power') === 'power') {
         power = 1 + CHARGE.maxBonus * fraction;
@@ -1012,6 +1148,9 @@ export function stepAttackCharge(scene, player, input, victim) {
     } finally {
         release.inCall = false;
         release.sequence = player.attackSequence;
+    }
+    if (crashAngle !== 0 && player.isAttacking && player.attackSequence !== sequenceBeforeRelease) {
+        crashChargedWeapon(scene, player, crashAngle);
     }
     return true;
 }

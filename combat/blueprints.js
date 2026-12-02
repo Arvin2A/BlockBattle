@@ -200,13 +200,21 @@ function breakNet(target, now) {
     target.netImmuneUntil = now + NET_IMMUNITY_MS;
 }
 
-function chargeBoost(attacker, special, now) {
+function activeCharge(attacker, special, now) {
     const release = attacker.chargeRelease;
-    if (special || !release || now > release.until) return 1;
-    if (release.inCall || release.sequence === attacker.attackSequence) {
-        return release.power;
-    }
-    return 1;
+    if (special || !release || now > release.until) return null;
+    if (release.inCall || release.sequence === attacker.attackSequence) return release;
+    return null;
+}
+
+function chargeBoost(attacker, special, now) {
+    return activeCharge(attacker, special, now)?.power ?? 1;
+}
+
+const CHARGED_HIT_FREEZE_MS = 150;
+
+function chargeFreezeBonus(attacker, special, now) {
+    return CHARGED_HIT_FREEZE_MS * (activeCharge(attacker, special, now)?.fraction ?? 0);
 }
 
 export function landHit(scene, attacker, target, spec = {}) {
@@ -218,6 +226,7 @@ export function landHit(scene, attacker, target, spec = {}) {
         stun = null,
         knockback = null,
         hitFreeze: hitFreezeMs = 0,
+        chargeFreeze = true,
         sound = null,
         decelerateAfter = null,
         resetCombo = true,
@@ -227,6 +236,7 @@ export function landHit(scene, attacker, target, spec = {}) {
         unblockable = false,
         ranged = false,
         shieldCost = null,
+        armored = false,
         deferCounter = false,
         victimShake = 0,
         special = false,
@@ -234,7 +244,7 @@ export function landHit(scene, attacker, target, spec = {}) {
         power: basePower = 1
     } = spec;
     if (target.uninterruptible || target.eliminated || isTeammate(attacker, target)) return false;
-    if (!unblockable && blocksHit(scene, target, attacker, damage, { ranged, shieldCost, deferCounter, special })) return false;
+    if (!unblockable && blocksHit(scene, target, attacker, damage, { ranged, shieldCost, armored, deferCounter, special })) return false;
     const now = scene.time.now;
     const direction = spec.direction || attacker.lastDir;
     const damageScale = getAttackDamageScale(attacker);
@@ -288,23 +298,27 @@ export function landHit(scene, attacker, target, spec = {}) {
         launch = rawLaunch;
     }
     onHit?.(scene, target);
-    if (hitFreezeMs > 0) hitFreeze(scene, hitFreezeMs);
+    let totalHitFreezeMs = hitFreezeMs;
+    if (chargeFreeze) totalHitFreezeMs += chargeFreezeBonus(attacker, special, now);
+    if (totalHitFreezeMs > 0) hitFreeze(scene, totalHitFreezeMs);
     if (victimShake > 0) shakeVictim(target, victimShake);
     playHitSound(scene, attacker, sound);
 
     if (launch) {
         let launchDelay;
-        if (typeof knockback === 'object') {
+        let fixedLaunch = Boolean(spec.fixedLaunch);
+        if (knockback && typeof knockback === 'object') {
             launchDelay = knockback.delay ?? 0;
+            if (knockback.growth === false || Number.isFinite(knockback.maxDamageScale)) fixedLaunch = true;
         } else {
             launchDelay = 0;
         }
         const launchNow = () => {
-            applyKnockback(scene, target, launch.x, launch.y, { noDeathRay, ignoreResistance });
+            applyKnockback(scene, target, launch.x, launch.y, { noDeathRay, ignoreResistance, attacker, fixedLaunch });
             markDownwardLaunch(target, launch.y, holdsOnLanding);
         };
         if (launchDelay > 0) {
-            applyKnockback(scene, target, 0, 0, { noDeathRay, ignoreResistance });
+            applyKnockback(scene, target, 0, 0, { noDeathRay, ignoreResistance, attacker, fixedLaunch });
             scene.time.delayedCall(launchDelay, launchNow);
         } else {
             launchNow();

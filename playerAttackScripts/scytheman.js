@@ -215,6 +215,7 @@ function landGruelingSlam(api, scene, player, target, scythe, facing, options = 
     }
     const hit = api.strike(scene, player, target, {
         special: true,
+        unblockable: Boolean(options.unblockable),
         range: options.range ?? SLAM.range,
         bypass: { ignoreCanAttack: true, ignoreAttackerStun: true, allowTargetBelow: true, ...options.bypass },
         ...strikeArg,
@@ -294,7 +295,7 @@ function tryUpReap(api, scene, player, target, currentTime) {
     };
     const removeFollow = api.addSceneUpdateListener(scene, () => {
         if (!scythe.active || cancelled) return;
-        if (player.hitstun || !player.active) {
+        if (!player.active) {
             cancelled = true;
             tweens.forEach(tween => tween.remove());
             removeFollow();
@@ -320,6 +321,7 @@ function tryUpReap(api, scene, player, target, currentTime) {
                     landGruelingSlam(api, scene, player, target, scythe, facing, {
                         range: UP_REAP.range,
                         damage: UP_REAP.damage,
+                        unblockable: true,
                         direction: { x: 0, y: -1 },
                         bypass: { allowTargetBelow: false, direction: { x: 0, y: -1 }, minDot: UP_REAP.minDot }
                     });

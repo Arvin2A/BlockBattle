@@ -386,6 +386,7 @@ export function preload() {
     // =====================================================
 
     this.load.audio('superexplosion', 'audio/superexplosion.mp3');
+    this.load.audio('critical', 'audio/critical.wav');
     this.load.audio('spikeimpact', 'audio/spikeimpact.wav');
 
 }

@@ -29,25 +29,109 @@ export const DEFAULT_BYPASS_OPTIONS = Object.freeze({
     // Aim this way instead of attacker.lastDir, as { x, y }.
     direction: null,
     minDot: null,
-    verticalReach: null
+    verticalReach: null,
+    hitbox: null
 });
 
-function isFacingTarget(direction, dx, dy, distance, allowTargetBelow) {
-    const dot = (dx / distance) * direction.x + (dy / distance) * direction.y;
-    const isFacingUp = direction.y < -0.9 && Math.abs(direction.x) < 0.2;
-    const isFacingDown = direction.y > 0.9 && Math.abs(direction.x) < 0.2;
-    let isTargetAbovePart;
-    if (isFacingUp || isFacingDown) {
-        isTargetAbovePart = -25;
-    } else {
-        isTargetAbovePart = -10;
+export const HITBOX = { back: 15, minHalfWidth: 30, maxHalfWidth: 80, widthScale: 0.45, belowStart: 25, belowHalfWidthScale: 0.6 };
+
+function aimOf(attacker, direction) {
+    const aim = direction ?? attacker.lastDir ?? { x: attacker.facingX || 1, y: 0 };
+    const length = Math.hypot(aim.x, aim.y);
+    if (length < 0.0001) return { x: attacker.facingX || 1, y: 0 };
+    return { x: aim.x / length, y: aim.y / length };
+}
+
+export function getHurtbox(target) {
+    const body = target.body;
+    if (body && body.width > 0 && body.height > 0) {
+        return { left: body.x, top: body.y, right: body.x + body.width, bottom: body.y + body.height };
     }
-    const isTargetAbove = dy < isTargetAbovePart && Math.abs(dy) <= 135;
-    const isTargetBelow = dy > 25;
-    if ((!allowTargetBelow && isTargetBelow && isFacingUp) ||
-        (isFacingDown && isTargetAbove)) return false;
-    return (allowTargetBelow && isTargetBelow) ||
-        dot > 0.7 || isFacingUp || isTargetAbove;
+    return { left: target.x, top: target.y, right: target.x, bottom: target.y };
+}
+
+function frontHalfWidth(range, minDot) {
+    if (minDot !== null) {
+        const spread = Math.sqrt(Math.max(0, 1 - minDot * minDot));
+        return Math.max(HITBOX.minHalfWidth, range * spread);
+    }
+    return Math.min(HITBOX.maxHalfWidth, Math.max(HITBOX.minHalfWidth, range * HITBOX.widthScale));
+}
+
+function orientedBox(origin, aim, back, length, acrossMin, acrossMax) {
+    const side = { x: -aim.y, y: aim.x };
+    const at = (along, across) => ({
+        x: origin.x + aim.x * along + side.x * across,
+        y: origin.y + aim.y * along + side.y * across
+    });
+    return [at(-back, acrossMin), at(length, acrossMin), at(length, acrossMax), at(-back, acrossMax)];
+}
+
+function acrossLimits(aim, halfWidth, verticalReach) {
+    if (!verticalReach || Math.abs(aim.y) > 0.01) return [-halfWidth, halfWidth];
+    const down = Math.sign(aim.x) || 1;
+    const low = Math.max(-halfWidth, Math.min(halfWidth, down * verticalReach.down));
+    const high = Math.max(-halfWidth, Math.min(halfWidth, -down * verticalReach.up));
+    return [Math.min(low, high), Math.max(low, high)];
+}
+
+function boxCorners(left, top, right, bottom) {
+    return [{ x: left, y: top }, { x: right, y: top }, { x: right, y: bottom }, { x: left, y: bottom }];
+}
+
+export function getHitboxes(attacker, range, options) {
+    const { ignoreFacing, allowTargetBelow, direction, minDot, hitbox, verticalReach } = options;
+    const origin = { x: attacker.x, y: attacker.y };
+    if (ignoreFacing) {
+        return [boxCorners(origin.x - range, origin.y - range, origin.x + range, origin.y + range)];
+    }
+    const aim = aimOf(attacker, direction);
+    const halfWidth = (hitbox?.width ?? frontHalfWidth(range, minDot) * 2) / 2;
+    let [acrossMin, acrossMax] = acrossLimits(aim, halfWidth, verticalReach);
+    const sideX = -aim.y;
+    if (hitbox?.extendX && Math.abs(sideX) > 0.5) {
+        const across = hitbox.extendX * Math.sign(sideX);
+        if (across > 0) acrossMax += across;
+        else acrossMin += across;
+    }
+    const boxes = [orientedBox(origin, aim, hitbox?.back ?? HITBOX.back, hitbox?.length ?? range, acrossMin, acrossMax)];
+    if (allowTargetBelow) {
+        const halfWidth = range * HITBOX.belowHalfWidthScale;
+        boxes.push(boxCorners(origin.x - halfWidth, origin.y + HITBOX.belowStart, origin.x + halfWidth, origin.y + range));
+    }
+    return boxes;
+}
+
+function overlapsOnAxis(axis, a, b) {
+    let aMin = Infinity, aMax = -Infinity, bMin = Infinity, bMax = -Infinity;
+    for (const p of a) {
+        const d = p.x * axis.x + p.y * axis.y;
+        aMin = Math.min(aMin, d);
+        aMax = Math.max(aMax, d);
+    }
+    for (const p of b) {
+        const d = p.x * axis.x + p.y * axis.y;
+        bMin = Math.min(bMin, d);
+        bMax = Math.max(bMax, d);
+    }
+    return aMax >= bMin && bMax >= aMin;
+}
+
+function boxesOverlap(box, hurtCorners) {
+    const axes = [{ x: 1, y: 0 }, { x: 0, y: 1 }];
+    for (let i = 0; i < 2; i++) {
+        const edge = { x: box[i + 1].x - box[i].x, y: box[i + 1].y - box[i].y };
+        axes.push({ x: -edge.y, y: edge.x });
+    }
+    return axes.every(axis => overlapsOnAxis(axis, box, hurtCorners));
+}
+
+function hurtboxInReach(attacker, target, range, options) {
+    const hurt = getHurtbox(target);
+    const { verticalReach } = options;
+    if (verticalReach && (hurt.bottom < attacker.y - verticalReach.up || hurt.top > attacker.y + verticalReach.down)) return false;
+    const hurtCorners = boxCorners(hurt.left, hurt.top, hurt.right, hurt.bottom);
+    return getHitboxes(attacker, range, options).some(box => boxesOverlap(box, hurtCorners));
 }
 
 export function attackIsElligible(attacker, target, range = 100, bypassOptions = {}) {
@@ -59,9 +143,12 @@ export function attackIsElligible(attacker, target, range = 100, bypassOptions =
     }
     const eligible = checkEligibility(attacker, target, range, bypassOptions);
     if (hitDebugEnabled() && !bypassOptions.silent) {
+        const options = { ...DEFAULT_BYPASS_OPTIONS, ...bypassOptions };
+        const reach = range + getHeatBonus(attacker, 'rangeBonus');
         drawEligibility(attacker, target, {
-            range: range + getHeatBonus(attacker, 'rangeBonus'),
-            options: { ...DEFAULT_BYPASS_OPTIONS, ...bypassOptions },
+            hitboxes: getHitboxes(attacker, reach, options),
+            hurtbox: getHurtbox(target),
+            verticalReach: options.verticalReach,
             eligible
         });
     }
@@ -69,39 +156,16 @@ export function attackIsElligible(attacker, target, range = 100, bypassOptions =
 }
 
 function checkEligibility(attacker, target, range, bypassOptions) {
-    const {
-        ignoreCanAttack,
-        ignoreAttackerStun,
-        allowTargetBelow,
-        ignoreInvincibility,
-        ignoreFacing,
-        ignoreWalls,
-        silent,
-        direction,
-        minDot,
-        verticalReach
-    } = { ...DEFAULT_BYPASS_OPTIONS, ...bypassOptions };
+    const options = { ...DEFAULT_BYPASS_OPTIONS, ...bypassOptions };
+    const { ignoreCanAttack, ignoreAttackerStun, ignoreInvincibility, ignoreWalls, silent } = options;
 
     if ((attacker.hitstun && !ignoreAttackerStun) || target.eliminated || isTeammate(attacker, target)) return false;
     if (!ignoreCanAttack && !attacker.canAttack) return false;
     if (!ignoreInvincibility && isInvincible(target)) return false;
-    const dx = target.x - attacker.x;
-    const dy = target.y - attacker.y;
-    const distance = Math.hypot(dx, dy);
-    if (distance > range + getHeatBonus(attacker, 'rangeBonus')) return false;
-    if (verticalReach && (dy < -verticalReach.up || dy > verticalReach.down)) return false;
+    const reach = range + getHeatBonus(attacker, 'rangeBonus');
+    if (!hurtboxInReach(attacker, target, reach, options)) return false;
     if (!ignoreWalls && isBlockedByWall(attacker, target)) return false;
     if (!silent) target.flash();
-
-    const aim = direction ?? attacker.lastDir;
-    let eligible = ignoreFacing;
-    if (!eligible) {
-        if (minDot !== null) {
-            eligible = distance > 0 && (dx * aim.x + dy * aim.y) / distance >= minDot;
-        } else {
-            eligible = isFacingTarget(aim, dx, dy, distance, allowTargetBelow);
-        }
-    }
-    if (eligible && !silent && ignoreCanAttack) attacker.attackBypassesHitstun = true;
-    return eligible;
+    if (!silent && ignoreCanAttack) attacker.attackBypassesHitstun = true;
+    return true;
 }

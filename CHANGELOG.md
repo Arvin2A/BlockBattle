@@ -1,5 +1,39 @@
 # Changelog
 
+## 2026-12-01
+
+### Added
+- A D button under restart in every offline match (vs CPU, 2 players and CPU vs CPU). Double tap it to turn the hitbox view on or off. The first tap shows TAP AGAIN for half a second, and the button stays pressed while the view is on. F9 still works too.
+- Rectangle hitboxes and hurtboxes: hits CHANGED FROM CONED, PURE DISTANCE BASED CHECKS TO STANDARD RECTANGULAR HITBOXES AND HURTBOXES. Melee hits no longer check a circle and a facing cone from your center to theirs. Each attack is a rectangle reaching out along its aim (as long as its range, about 0.45x as wide on each side, 30-80px), and it lands if it touches the other fighter's actual body box. Spins are a box all around you, moves that hit below you add a box underneath, and spikes are cut to their height limit (60px up, 110px down). Any attack can set its own rectangle with a hitbox option. Press F9 in a match (or add ?hitboxes to the URL) to draw the rectangles in green or red and the hurtbox in yellow. Projectiles and moves that track their own collision are unchanged.
+- SCYTHEMAN's UP REAP (LANDSCAPER) can't be interrupted or blocked. Getting hit during the windup no longer cancels it.
+- ATTACK TRIGGERS setting. BOTH (default) works like before: tapping a direction then attack does a light attack when you're not moving fast, and attacking while moving fast charges. CHARGE ATKS turns light attacks off and makes the direction tap start a charge instead, even standing still. LIGHT ATKS turns charging off and lets light attacks come out at any speed, even at a full run. A plain attack press is your normal combo hit in every mode. Local matches only for now; online uses BOTH.
+- SLEDGEHAMMER can charge his swing. While charging he pulls the hammer back through the first 7 frames of his swing instead of swinging it around. A full charge swings from there at 1.5x speed: it lands about 240ms after release (the normal swing takes 800ms), hits for 50%, breaks shields, can't be interrupted, and he can attack again after 1500ms. A partial charge does the normal swing.
+
+### Changed
+- MALLET's swing reaches 100 (was 110), and his light attacks reach 120 (was 150).
+- HOOKER moves at 25% speed while holding someone in a grab (was 50%).
+- Aerials (neutral, forward, back, up and down air) no longer freeze the screen when they hit (was 60ms, 80ms for down air), and charging one doesn't add freeze either. Hits on someone at 100% KB or more still get the heavy-launch freeze. A spike on the ground keeps its freeze.
+- Aerials remember the direction you were holding for 150ms. Letting go of up (or left or right) just before you press attack still gives you the up air (or forward or back air) instead of a neutral air.
+- In the air, holding up or down keeps your weapon pointed that way even while you drift left or right, including after an aerial ends. Before, any left or right input snapped it back to sideways. You still can't turn around in the air: left or right on its own keeps you facing forward.
+- Up air hits a bigger area: it reaches 75px further below you and 50px further toward the last direction you moved, so it catches people beside and under you as you jump past them.
+- Charged attacks fill in 0.65s (was 0.6s), and the 40% minimum is gone, so any attack started while running is a charge. Fighters with the standard combo hit for 7% up to 23% (was up to 10.5%) with 0 to +275 extra sideways launch (was +200).
+- The DEATH RAY fires based on whether the launch would actually carry them out, not on a flat 1000 sideways speed. It still needs 200% KB or more and a launch of at least 700 speed, but now it checks where they are, how close they are to the blast zone they're flying toward, and whether the launch heads away from the attacker, estimating how far they'll fly before their hitstun ends. Fixed or capped launches (including spikes without KB growth), rebounds and pushes never fire it. A hit near the edge can fire it at a lower speed than before, and a hit from the middle of the stage needs a much stronger launch.
+- The DEATH RAY freezes the screen 2x longer (600ms plus 2x the hit's own freeze, was 300ms plus the hit's freeze) and plays a new critical hit sound when it fires. Launch trail particles hold off until the freeze ends, so the hit moment stays clean.
+- Releasing a charge that swings the weapon back no longer snaps it to normal. The weapon slams down from its pulled-back angle over the attack's animation, picking up speed as it falls. Every charged hit freezes the screen longer the more it was charged, up to 150ms extra on top of the hit's own freeze. The charged hit also stuns 200ms longer than the 3rd hit (700ms base, was 500ms), and like all hitstun it grows with KB.
+- A charge needs speed in the direction you aim it. Sideways still means running at 85% of top speed, but aiming down (a spike) means falling at 150px/s or more, and aiming up means rising at 150px/s or more. Charged spikes come out of a fall in the air instead of from running with down held, and a full charge still gives 1.5x damage and launch.
+- Charging an attack pulls glowing sparks in toward your weapon (or toward you, if the weapon isn't out), faster as the charge fills, and the weapon shakes harder the longer you hold.
+- SLEDGEHAMMER's swing can be blocked and costs half a shield. Blocking it, even with LONGSWORD's SWORD GUARD, doesn't stun, counter or slow his next attack. It just slides him back a little, and he can attack during the slide. The part of the swing where he pulls the hammer back after the hit plays 2x slower on the normal swing and 2.5x slower on the charged one, and both take longer to recover: 2000ms for the normal swing (was 1500ms) and 1500ms for the charged one.
+- MALLET's up and down special dashes play a whoosh that rises in pitch with each of the 3 strikes, instead of the swosh.
+
+### Fixed
+- Combos no longer turn into an aerial partway through. The freeze after each hit made the attacker count as airborne for a moment, so the next press did a neutral air instead of the 2nd or 3rd hit and the combo dropped. Fighters frozen on the ground now stay grounded through the freeze and 150ms after it.
+- Running after someone mid-combo no longer starts a charge, so your 2nd and 3rd hits come out instead of a charged finisher. Charging still works whenever you're not in a combo.
+- Your weapon shows while charging up or down. Before, only sideways charges showed it.
+- Holding attack as SLEDGEHAMMER no longer restarts his swing the moment it lands or flickers his hammer back to its idle pose between swings. Each swing plays all the way through, and the hammer rests where it landed until the next one.
+- When HOOKER's grab misses, he pulls the hook back in (the grab animation plays in reverse) before it disappears. Before, it vanished the moment it was fully out.
+- After one charged attack, later attacks no longer act charged. Before, the charge stuck around: TRAPPER kept dashing on armed stabs, CRAZER kept firing bursts, DEMOLITIONIST's tape kept its extra reach, and SLEDGEHAMMER kept swinging fast.
+- CHAINSAW's neutral special no longer resets the grind toward his explosion. Tapping it in the air shut the saw off and brought it back with a fresh grind, so he could grind forever without exploding. On the ground it also skipped the cooldown after an explosion.
+
 ## 2026-11-30
 
 ### Added

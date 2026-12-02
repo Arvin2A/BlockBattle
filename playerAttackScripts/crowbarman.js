@@ -294,7 +294,7 @@ function updateVault(scene, player) {
 const GRAB_WINDUP_MS = 375;
 const GRAB_ATTACK_LOCK_MS = GRAB_WINDUP_MS + 600;
 const GRAB_RETRACT_MS = 120;
-const GRAB_MOVE_SPEED_SCALE = 0.5;
+const GRAB_MOVE_SPEED_SCALE = 0.25;
 const GRAB_WINDUP_SPEED_SCALE = 0.15;
 const GRAB_AIM = { originX: 62 / 200, originY: 98 / 200, tip: { x: -42, y: -3 } };
 function tryGrab(api, scene, attacker, target, direction, currentTime, animKey = 'crowbargrab') {
@@ -413,15 +413,22 @@ function tryGrab(api, scene, attacker, target, direction, currentTime, animKey =
                 attacker.comboTimer = 0;
             } else {
                 const sequence = attacker.attackSequence;
+                const grabPose = attacker.atkPose;
                 const missGrab = () => {
                     scene.sound.play('miss');
                     if (attacker.attackSequence !== sequence) {
                         attacker.atkAngleOverride = null;
                         return;
                     }
+                    attacker.isAttacking = true;
+                    attacker.atkPose = grabPose;
+                    attacker.atk.setVisible(true);
                     attacker.atk.once(`animationcomplete-${animKey}`, () => {
                         attacker.atkAngleOverride = null;
-                        if (attacker.attackSequence === sequence) api.hideAttackSprite(attacker);
+                        if (attacker.attackSequence !== sequence) return;
+                        attacker.isAttacking = false;
+                        attacker.atkPose = null;
+                        api.hideAttackSprite(attacker);
                     });
                     attacker.atk.playReverse({ key: animKey, duration: GRAB_RETRACT_MS });
                 };

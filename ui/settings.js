@@ -18,8 +18,9 @@ LAYOUT.controlX = 500 + LAYOUT.width / 2 - LAYOUT.margin - LAYOUT.controlWidth /
 export const TOUCH_LAYOUTS = ['DPAD', 'THUMBSTICK'];
 const SCREEN_SHAKE = { DEFAULT: 1, REDUCED: 0.4, NONE: 0 };
 const SCREEN_SHAKE_OPTIONS = Object.keys(SCREEN_SHAKE);
+const ATTACK_TRIGGERS = ['BOTH', 'CHARGE ATKS', 'LIGHT ATKS'];
 
-const DEFAULTS = { masterVolume: 1, gameVolume: 1, touchControls: null, screenShake: 'DEFAULT', hitParticles: true };
+const DEFAULTS = { masterVolume: 1, gameVolume: 1, touchControls: null, screenShake: 'DEFAULT', hitParticles: true, attackTrigger: 'BOTH' };
 
 function loadSettings() {
     try {
@@ -62,6 +63,12 @@ export function getScreenShakeScale() {
 
 export function hitParticlesEnabled() {
     return settings.hitParticles !== false;
+}
+export function getAttackTrigger() {
+    if (ATTACK_TRIGGERS.includes(settings.attackTrigger)) {
+        return settings.attackTrigger;
+    }
+    return 'BOTH';
 }
 
 export function usesThumbstick() {
@@ -169,12 +176,12 @@ export function openSettings(scene, { container = null, onClose } = {}) {
     const showInfo = !MATCH_SCENES.includes(scene.sys.settings.key) || Boolean(scene.openCharacterInfo);
     const showAchievements = matchRunning(scene.game);
     const showAccount = !showAchievements && Boolean(scene.scene.manager.keys.AccountScene);
-    const touchRow = 4;
+    const touchRow = 5;
     let infoRow;
     if (touch) {
-        infoRow = 5;
+        infoRow = 6;
     } else {
-        infoRow = 4;
+        infoRow = 5;
     }
     let achievementsRowPart;
     if (showInfo) {
@@ -191,7 +198,9 @@ export function openSettings(scene, { container = null, onClose } = {}) {
     }
     const rows = achievementsRow + rowsPart;
     let rowGap;
-    if (rows > 5) {
+    if (rows > 7) {
+        rowGap = 52;
+    } else if (rows > 5) {
         rowGap = 58;
     } else {
         rowGap = 70;
@@ -258,6 +267,15 @@ export function openSettings(scene, { container = null, onClose } = {}) {
         particles.text.setText(textValue);
     }, 20);
     add(particles.box, particles.text);
+
+    label(4, 'ATTACK TRIGGERS');
+    const trigger = makeButton(scene, LAYOUT.controlX, rowY(4), LAYOUT.controlWidth, 40, getAttackTrigger(), () => {
+        const next = ATTACK_TRIGGERS[(ATTACK_TRIGGERS.indexOf(getAttackTrigger()) + 1) % ATTACK_TRIGGERS.length];
+        settings.attackTrigger = next;
+        saveSettings();
+        trigger.text.setText(next);
+    }, 20);
+    add(trigger.box, trigger.text);
 
     if (touch) {
         label(touchRow, 'TOUCH CONTROLS');

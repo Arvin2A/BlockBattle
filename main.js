@@ -4,12 +4,12 @@
 
 import Phaser from 'phaser';
 import './assetVersions.js';
-import {CHARGE, atChargeSpeed, startAttackCharge, orbitChargingWeapon, stepAttackCharge, hasAerials, isAirborne, airLockedAim, handleAttack, handleMatchEnd, tryExtraJump, handleDirSpecial, handleNeutralSpecial, hasUpSpecial, hasDownSpecial, handleDirSpecialAttack, handleHorizantalTilt, handleDownTilt, handleUpTilt, downslamAttack, updateScythemanGrass, updateChainsawWood, updateCharacter, handleMisc, hasMiscButton, usesToggleAttack, getSpecialMeter, tryQuickslamJump, positionAttackSprite, hasIdleAttackSprite, getAttackSpriteOffset, getAttackSpriteAngle, getAttackSpriteFlipX, getAttackSpriteScale, triggerScreenShake, spawnDirtBurst, spawnExplosion} from './attacks.js';
+import {CHARGE, atChargeSpeed, startAttackCharge, orbitChargingWeapon, updateChargeEffects, stepAttackCharge, hasAerials, isAirborne, airLockedAim, handleAttack, handleMatchEnd, tryExtraJump, handleDirSpecial, handleNeutralSpecial, hasUpSpecial, hasDownSpecial, handleDirSpecialAttack, handleHorizantalTilt, handleDownTilt, handleUpTilt, downslamAttack, updateScythemanGrass, updateChainsawWood, updateCharacter, handleMisc, hasMiscButton, usesToggleAttack, getSpecialMeter, tryQuickslamJump, positionAttackSprite, hasIdleAttackSprite, getAttackSpriteOffset, getAttackSpriteAngle, getAttackSpriteFlipX, getAttackSpriteScale, triggerScreenShake, spawnDirtBurst, spawnExplosion} from './attacks.js';
 import { COLORS, FONTS, HEX, makePanel, textStyle } from './ui/theme.js';
 import { PLAYER_COLORS, buildRoster, isTeamMode } from './matchModes.js';
 import { isAlive, nearestEnemy } from './combat/targets.js';
 import { addTouchAssist } from './ui/touchAssist.js';
-import { addSettingsButton, applyVolume, getScreenShakeScale, openSettings, useMatchVolume, usesThumbstick } from './ui/settings.js';
+import { addSettingsButton, applyVolume, getAttackTrigger, getScreenShakeScale, openSettings, useMatchVolume, usesThumbstick } from './ui/settings.js';
 import { buttonTexture, getButtonTint, skinButton } from './ui/matchButtons.js';
 import { openConfirm } from './ui/confirmDialog.js';
 import { openAdvancedInfo } from './ui/advancedInfo.js';
@@ -35,6 +35,7 @@ import { getAttackPose } from './combat/attackSprite.js';
 import { updateLaunchArc, updateLandingHitstun, isInvincible, applyVictimShakes, restoreVictimShakes, isVictimShaking } from './combat/knockback.js';
 import { clearShieldBreak, isAirDodgePhasing } from './combat/block.js';
 import { toggleHitDebug } from './combat/hitDebug.js';
+import { addDebugButton } from './ui/debugButton.js';
 import { applySkin } from './combat/skins.js';
 import { MenuScene } from './scenes/MenuScene.js';
 import { fadeOutTo } from './scenes/transitions.js';
@@ -1401,7 +1402,10 @@ function create() {
         this.hud.add([player.statIcon, nameText, player.KBLabel, player.KBText, player.KBFlashText, player.lifeBar]);
     });
 
-    this.input.keyboard.on('keydown-F9', () => showHitDebugToggle(this, toggleHitDebug()));
+    this.input.keyboard.on('keydown-F9', () => {
+        showHitDebugToggle(this, toggleHitDebug());
+        this.debugButton?.refresh();
+    });
     attackKey1 = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
     attackKey2 = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT);
     chainsawModeKey1 = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.Q);
@@ -1476,6 +1480,7 @@ function create() {
         this.gamePaused = true;
         this.pauseButton.setVisible(false).setTexture(buttonTexture(this, 'settingsBtn'));
         this.restartButton?.setVisible(false);
+        this.debugButton?.setVisible(false);
         this.pauseOverlay.setVisible(showMenu);
         pauseMenuButtons.forEach(button => button.setVisible(showMenu));
         this.physics.world.pause();
@@ -1494,6 +1499,7 @@ function create() {
         pauseMenuButtons.forEach(button => button.setVisible(false));
         this.pauseButton.setVisible(true);
         this.restartButton?.setVisible(!this.gameEnded).setTexture(buttonTexture(this, 'restartBtn'));
+        this.debugButton?.setVisible(!this.gameEnded).refresh();
         this.physics.world.resume();
         this.time.paused = false;
         this.tweens.resumeAll();
@@ -1540,10 +1546,12 @@ function create() {
         });
     });
 
+    this.debugButton = null;
     if (this.online) {
         this.pauseButton.setVisible(false).disableInteractive();
         attachAuthority(this);
     } else {
+        this.debugButton = addDebugButton(this, { container: this.hud, onToggle: on => showHitDebugToggle(this, on) });
         this.restartButton = skinButton(this, this.add.image(968, 86, 'restartBtn')
             .setScale(0.12)
             .setScrollFactor(0)
@@ -1807,7 +1815,7 @@ function updateLaunchEffects(scene, player) {
         if (!player.downslamFx && !player.isUsingSideSpecial) player.afterimage = false;
     }
 
-    const trailing = player.heavyLaunch && speed > 20;
+    const trailing = player.heavyLaunch && speed > 20 && !scene.hitFreezeUltra;
     for (const [trail, active] of [
         [player.launchTrail, trailing && !player.violentLaunch],
         [player.violentTrail, trailing && player.violentLaunch && !player.ultraLaunch],
@@ -2372,6 +2380,19 @@ function updateSledgehammerAnimation(player) {
     if (pose) sprite.setFlipX(pose.flipX);
     else if (player.lastDir.x !== 0) sprite.setFlipX(-player.lastDir.x < 0);
 
+    if (player.attackCharge) {
+        if (player.rockslidingSound.isPlaying) player.rockslidingSound.stop();
+        return;
+    }
+    const holdingAttack = Boolean(player.scene.playerInputs?.[player.slot]?.attack);
+    if (!player.isAttacking && holdingAttack && !player.canAttack && player.lastAttackAnim === 'sledgehammeratk') {
+        const swingFrames = player.scene.anims.get('sledgehammeratk')?.frames;
+        const restFrame = swingFrames?.[swingFrames.length - 1];
+        if (sprite.anims.isPlaying) sprite.stop();
+        if (restFrame) sprite.setTexture(restFrame.textureKey, restFrame.textureFrame);
+        if (player.rockslidingSound.isPlaying) player.rockslidingSound.stop();
+        return;
+    }
     if (player.isAttacking) {
         if (sprite.anims.currentAnim?.key === 'sledge_walk') {
             sprite.stop();
@@ -2899,17 +2920,30 @@ function handleAttackInput(scene, player, input, victim) {
     if (player.canAttack && now >= (player.nextAttackTime ?? 0)) aimFromInput(player, input);
     const recentDirection = ['up', 'down', 'left', 'right'].find(dir => now - player.lastInput[dir] < tiltThreshold) ?? null;
     const moving = atChargeSpeed(player);
+    const trigger = player.attackTrigger ?? getAttackTrigger();
+    let chargeTrigger = false;
+    if (trigger === 'BOTH') {
+        chargeTrigger = moving;
+    } else if (trigger === 'CHARGE ATKS') {
+        chargeTrigger = moving || recentDirection !== null;
+    }
+    let lightTrigger = false;
+    if (trigger === 'BOTH') {
+        lightTrigger = !moving;
+    } else if (trigger === 'LIGHT ATKS') {
+        lightTrigger = true;
+    }
     if (toggleAttack) {
         handleAttack(scene, player, victim);
-    } else if (moving && input.attackPressed && startAttackCharge(scene, player)) {
+    } else if (chargeTrigger && input.attackPressed && startAttackCharge(scene, player, { anySpeed: trigger === 'CHARGE ATKS' })) {
         return;
     } else if (hasAerials(player) && isAirborne(player)) {
         handleAttack(scene, player, victim);
-    } else if (recentDirection === 'up' && !moving) {
+    } else if (recentDirection === 'up' && lightTrigger) {
         handleUpTilt(scene, player, victim);
-    } else if (recentDirection === 'down' && !moving) {
+    } else if (recentDirection === 'down' && lightTrigger) {
         handleDownTilt(scene, player, victim);
-    } else if ((recentDirection === 'left' || recentDirection === 'right') && !moving) {
+    } else if ((recentDirection === 'left' || recentDirection === 'right') && lightTrigger) {
         handleHorizantalTilt(scene, player, victim, recentDirection);
     } else {
         handleAttack(scene, player, victim);
@@ -2935,7 +2969,6 @@ function updateFighterBookkeeping(scene, player) {
             if (grab.aim) aimGrabbedWeapon(player.atk, grab, target);
             player.atk.setVisible(true);
         }
-        player.playerSpeedScaling = 0.5;
     }
 
     if (player.body.touching.down) {
@@ -3004,7 +3037,7 @@ function inputAim(input) {
 
 function aimFromInput(player, input) {
     if (player.isBot || player.aimLock || player.moveDirLock || player.isUsingSideSpecial) return;
-    const aim = airLockedAim(player, inputAim(input));
+    const aim = airLockedAim(player, inputAim(input), input);
     if (!aim) return;
     player.lastDir = aim;
     player.facingX = aim.x || player.facingX;
@@ -3025,7 +3058,7 @@ function updateFacing(player, input) {
     const pose = getAttackPose(player);
     if (player.aimLock) player.lastDir = { ...player.aimLock };
     else if (player.moveDirLock) player.lastDir = { x: player.moveDirLock, y: 0 };
-    else if (!pose && !player.isUsingSideSpecial) player.lastDir = airLockedAim(player, inputAim(input)) ?? player.lastDir;
+    else if (!pose && !player.isUsingSideSpecial) player.lastDir = airLockedAim(player, inputAim(input), input) ?? player.lastDir;
     if (player.lastDir.x && !player.aerialActive) player.facingX = Math.sign(player.lastDir.x);
     faceBody(player);
     if (player.activeGrab) return;
@@ -3101,6 +3134,10 @@ function handleMovementInput(scene, player, input, victim) {
     if (player.hitstun || player.stunned || player.isBot || isUniversalBusy(player)) return;
     const { slot } = player;
     const now = scene.time.now;
+    player.dirHeldAt ??= {};
+    for (const dir of ['up', 'left', 'right']) {
+        if (input[dir]) player.dirHeldAt[dir] = now;
+    }
     const leftPressed = input.leftPressed;
     const rightPressed = input.rightPressed;
     const specialPressed = input.specialPressed;
@@ -3172,15 +3209,18 @@ function handleMovementInput(scene, player, input, victim) {
         command(Commands.DOWNSLAM);
     }
 }
-
+const FREEZE_GROUND_GRACE_MS = 150;
 function applyFreezeGravity(scene, player) {
     if (player.freeze) {
+        if (!player.freezeGravity) player.frozeOnGround = !isAirborne(player);
         player.freezeGravity = true;
         player.body.allowGravity = false;
         player.setVelocity(0, -1);
     } else if (player.freezeGravity) {
         player.freezeGravity = null;
         player.body.allowGravity = !gravityHeldOff(player);
+        if (player.frozeOnGround) player.groundGraceUntil = scene.time.now + FREEZE_GROUND_GRACE_MS;
+        player.frozeOnGround = false;
     } else if (!player.body.allowGravity && !gravityHeldOff(player)) {
         player.body.allowGravity = true;
     }
@@ -3199,6 +3239,7 @@ function endMatchIfDecided(scene) {
     if (teams.size > 1) return;
     scene.gameEnded = true;
     scene.restartButton?.setVisible(false);
+    scene.debugButton?.setVisible(false);
     const fighters = scene.gameState.players;
     let winners;
     if (teams.size === 1) {
@@ -3488,6 +3529,7 @@ function update() {
         updateWeaponIdle(player);
         updateCharacterIntro(player);
     }
+    for (const player of this.gameState.players) updateChargeEffects(this, player);
 
     for (const player of living) {
         if (this.gameEnded) break;

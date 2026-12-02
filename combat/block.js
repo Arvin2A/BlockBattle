@@ -20,6 +20,7 @@ export const BLOCK = {
     breakRefill: 0.3,
     blockstunMs: 120,
     pushback: 120,
+    armoredPush: { speed: 260, ms: 100 },
     pad: 30,
     minScale: 0.45,
     fillAlpha: 0.35,
@@ -127,6 +128,10 @@ function airDodge(scene, player, input) {
 
 export function isAirDodgePhasing(player) {
     return player.scene.time.now < (player.airDodgePhaseUntil ?? 0);
+}
+
+export function inBlockPush(player) {
+    return Boolean(player.scene) && player.scene.time.now < (player.blockPushUntil ?? 0);
 }
 
 export function isAirDodging(player) {
@@ -319,7 +324,7 @@ function counterLaunch(scene, blocker, attacker, stunMs, countsAsCounter = true)
     if (attacker.body) startSmackArc(scene, attacker, dir, BLOCK.counterHop);
 }
 
-export function blocksHit(scene, target, attacker, damage = 0, { minCost = BLOCK.minHitCost, ranged = false, shieldCost = null, deferCounter = false, rebound = false, special = false } = {}) {
+export function blocksHit(scene, target, attacker, damage = 0, { minCost = BLOCK.minHitCost, ranged = false, shieldCost = null, deferCounter = false, rebound = false, special = false, armored = false } = {}) {
     if (!target?.blocking) return false;
     const now = scene.time.now;
     const baseCost = shieldCost ?? Phaser.Math.Clamp(damage * BLOCK.hitCostScale, minCost, BLOCK.maxHitCost);
@@ -334,7 +339,7 @@ export function blocksHit(scene, target, attacker, damage = 0, { minCost = BLOCK
     if (target.stats) target.stats.blocks += 1;
     const stunMs = blockStunMs(target, now);
     const realCounter = !ranged && blockStyle(target, 'counter');
-    const counters = realCounter || (!ranged && rebound);
+    const counters = !armored && (realCounter || (!ranged && rebound));
     let maxArg;
     if (counters) {
         maxArg = BLOCK.counterSelfFreezeMs;
@@ -352,11 +357,16 @@ export function blocksHit(scene, target, attacker, damage = 0, { minCost = BLOCK
     if (attacker.isUsingSideSpecial) attacker.hasHitSideSpecial = true;
     if (counters && deferCounter) attacker.pendingCounter = { blocker: target, stunMs };
     else if (counters) counterLaunch(scene, target, attacker, stunMs, realCounter);
-    else if (!ranged) attacker.freezeUntil = Math.max(attacker.freezeUntil ?? 0, now + stunMs);
-    attacker.blockPenaltyUntil = Math.max(
-        attacker.blockPenaltyUntil ?? 0,
-        now + getAttackCooldown(attacker) + stunMs
-    );
+    else if (!ranged && !armored) attacker.freezeUntil = Math.max(attacker.freezeUntil ?? 0, now + stunMs);
+    if (armored && !ranged) {
+        attacker.setVelocityX(-away * BLOCK.armoredPush.speed);
+        attacker.blockPushUntil = now + BLOCK.armoredPush.ms;
+    } else {
+        attacker.blockPenaltyUntil = Math.max(
+            attacker.blockPenaltyUntil ?? 0,
+            now + getAttackCooldown(attacker) + stunMs
+        );
+    }
     if (target.shield <= 0) breakShield(scene, target);
     else target.onBlockedHit?.(scene, attacker, { ranged });
     return true;

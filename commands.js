@@ -4,7 +4,7 @@
 
 import { spawnDirtBurst } from './attacks.js';
 import { SQUASH, kickSquash } from './combat/squash.js';
-import { isAirDodging } from './combat/block.js';
+import { inBlockPush, isAirDodging } from './combat/block.js';
 import { getCharacterScript, isSuppressed } from './combat/characterStats.js';
 import { resetHitPose } from './combat/hitPose.js';
 function cannotGroundJump(attacker) {
@@ -61,7 +61,8 @@ function move(player, direction) {
         return;
     }
     player.horizontalMovementActive = true;
-    if (!player.isUsingSideSpecial && !isAirDodging(player)) steer(player, direction);
+    player.lastMoveX = direction;
+    if (!player.isUsingSideSpecial && !isAirDodging(player) && !inBlockPush(player)) steer(player, direction);
 }
 
 function steer(player, direction) {
@@ -133,7 +134,7 @@ export function executeStateCommand(scene, players, command) {
             break;
         case Commands.NONE:
             attacker.horizontalMovementActive = false;
-            if (attacker.willDecelerate) {
+            if (attacker.willDecelerate && !inBlockPush(attacker)) {
                 decelerate(attacker);
             }
             break;
