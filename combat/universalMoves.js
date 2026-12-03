@@ -291,7 +291,7 @@ function stepSmackWeapon(scene, player) {
 }
 
 function weaponHidden(player) {
-    return Boolean(player.weaponHiddenBySmack || player.smack || player.ledge || player.armFx?.visible);
+    return Boolean(player.weaponHiddenBySmack || player.weaponHiddenByMove || player.smack || player.ledge || player.armFx?.visible);
 }
 
 export function hideWeaponsForUniversalMoves(players) {

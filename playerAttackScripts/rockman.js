@@ -11,13 +11,17 @@ function tilt(api, scene, attacker, victim, xMul, yMul, kbTime) {
     });
 }
 
-const BRACE = { healTick: 0.1, tickMs: 1000, minMs: 1000, healFlashMs: 200, healSound: 'slateheal', minKB: 1, tint: 0x8f949c, sound: 'rockbreak', hitDamageScale: 1 / 1.5 };
+const BRACE = { healTick: 0.1, tickMs: 1000, maxFrameGapMs: 100, minMs: 1000, healFlashMs: 200, healSound: 'slateheal', minKB: 1, tint: 0x6e737c, sinkPx: 10, sound: 'rockbreak', hitDamageScale: 1 / 1.5 };
 const ROCKFALL = {
     speed: 1100,
     invincibleWindowMs: 60,
     range: 60,
-    hitbox: { width: 75, height: 100 },
+    hitbox: { width: 75, height: 120 },
+    bounce: { x: 120, y: 650 },
     launch: { x: 80, y: 500 },
+    fullFallPx: 500,
+    maxFallKnockbackScale: 1.5,
+    maxFallSelfDamage: 1,
     shake: 6,
     sound: 'sledgewhoosh',
     hit: {
@@ -39,7 +43,24 @@ function inHitstun(scene, player) {
     return scene.time.now < (player.hitstunUntil ?? 0);
 }
 
+function setSunk(player, sunk) {
+    if (sunk === Boolean(player.braceSunk)) return;
+    const frameHeight = player.frame.height;
+    let shift = -BRACE.sinkPx;
+    if (sunk) {
+        player.setCrop(0, 0, player.frame.width, frameHeight - BRACE.sinkPx);
+    } else {
+        shift = BRACE.sinkPx;
+        player.setCrop();
+    }
+    player.braceSunk = sunk;
+    player.setOrigin(player.originX, player.originY + shift / frameHeight);
+    player.body.setOffset(player.body.offset.x, player.body.offset.y + shift);
+}
+
 function setStone(player, stone) {
+    setSunk(player, stone);
+    player.weaponHiddenByMove = stone;
     if (stone) {
         player.setTint(BRACE.tint);
         player.atk?.setTint(BRACE.tint);
@@ -57,6 +78,7 @@ function startBrace(scene, player) {
     player.releaseInputLock = () => stopBrace(player);
     player.braceKB = player.KBmultiplier;
     player.nextBraceHealAt = scene.time.now + BRACE.tickMs;
+    player.braceSeenAt = scene.time.now;
     player.setVelocityX(0);
     setStone(player, true);
     scene.sound.play(BRACE.sound);
@@ -72,6 +94,8 @@ function startRockfall(scene, player) {
     player.inputLockReleasableAt = Infinity;
     player.releaseInputLock = null;
     player.rockfallHits = new Set();
+    player.rockfallStartY = player.y;
+    player.rockfallPaid = false;
     keepRockfallInvincible(scene, player);
     player.setVelocity(0, ROCKFALL.speed);
     setStone(player, true);
@@ -132,15 +156,28 @@ function updateRockfall(api, scene, player) {
         if (!below) continue;
         player.rockfallHits.add(enemy);
         const side = Math.sign(enemy.x - player.x) || player.facingX || 1;
-        api.landHit(scene, player, enemy, {
+        const enemyGrounded = isGrounded(enemy);
+        const fallPower = Math.min(1, Math.max(0, (player.y - player.rockfallStartY) / ROCKFALL.fullFallPx));
+        const fallScale = 1 + (ROCKFALL.maxFallKnockbackScale - 1) * fallPower;
+        const landed = api.landHit(scene, player, enemy, {
             special: true,
             ...ROCKFALL.hit,
             direction: { x: 0, y: 1 },
             knockback: ({ kb, damageScale }) => ({
-                x: side * ROCKFALL.launch.x * kb * damageScale,
-                y: ROCKFALL.launch.y * kb * damageScale
+                x: side * ROCKFALL.launch.x * kb * damageScale * fallScale,
+                y: ROCKFALL.launch.y * kb * damageScale * fallScale
             })
         });
+        if (landed && !player.rockfallPaid) {
+            player.rockfallPaid = true;
+            player.KBmultiplier += ROCKFALL.maxFallSelfDamage * fallPower;
+        }
+        if (landed && enemyGrounded) {
+            stopBrace(player);
+            player.setVelocity(-side * ROCKFALL.bounce.x, -ROCKFALL.bounce.y);
+            api.triggerScreenShake(scene, ROCKFALL.shake, 200);
+            return;
+        }
     }
     if (isGrounded(player)) {
         player.rockfalling = false;
@@ -169,8 +206,15 @@ function updateBrace(api, scene, player) {
         return;
     }
     player.setVelocityX(0);
-    if (scene.time.now >= player.nextBraceHealAt) {
-        player.nextBraceHealAt += BRACE.tickMs;
+    const now = scene.time.now;
+    const gap = now - (player.braceSeenAt ?? now);
+    player.braceSeenAt = now;
+    if (gap > BRACE.maxFrameGapMs) {
+        player.nextBraceHealAt += gap;
+        player.inputLockReleasableAt += gap;
+    }
+    if (now >= player.nextBraceHealAt) {
+        player.nextBraceHealAt = Math.max(player.nextBraceHealAt + BRACE.tickMs, now + BRACE.tickMs / 2);
         if (player.KBmultiplier > BRACE.minKB) {
             player.KBmultiplier = Math.max(BRACE.minKB, player.KBmultiplier - BRACE.healTick);
             api.spawnHealFlash(scene, player, BRACE.healFlashMs);

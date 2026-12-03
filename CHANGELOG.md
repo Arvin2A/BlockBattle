@@ -12,7 +12,7 @@
 - CHAINSAW's saw and LAWNMOWER's PLOW reach only as far as they look. The new rectangle hitboxes gave them much more reach than they look like they have (the saw reached about 100px, the PLOW about 150px). The saw's hitbox is a 50x50 box around the whole saw that ends at the tip of the blade, and the PLOW's hitbox covers the mower from the back to the front wheel and is as tall as a fighter.
 - GUNMAN's shotgun hits in a real cone again instead of a rectangle.
 - Attacks can't hit through platforms while you're standing on something. A hit is blocked if the line from you to them passes through a platform, so you can't up tilt someone standing on the platform above you or poke someone below the one you're on. In the air you can still hit through platforms, except with spikes: spikes (down air, down tilt and ROCKMAN's ROCKFALL included) never hit through a platform.
-- ROCKMAN's ROCKFALL (neutral special in the air) hits a 75x100 box that starts at the top of his body and reaches 100px down, so it no longer reaches above him. It knocks them downward now, and the launch grows with their KB (was a small fixed sideways pop).
+- ROCKMAN's ROCKFALL (neutral special in the air) hits a 75x120 box that starts at the top of his body and reaches 120px down, so it no longer reaches above him. It knocks them downward now, and the launch grows with their KB (was a small fixed sideways pop). Landing it on someone standing on the ground bounces him back up and away from them instead of landing braced next to them.
 - DEMOLITIONIST's TAPE PUNCH launches harder at higher KB: its launch grows with KB to the power of 1.5 instead of in a straight line (about 2.7x the 0% launch at 100% KB, was 2x). A charged punch reaches 1.7x as far (425px, was up to 1.4x), and charged punches now hit everything they visibly reach. Before, anything past the normal 250px was missed.
 - DEMOLITIONIST shakes his arm for 500ms when the tape snaps back into the case after a punch: it rattles quickly between 20 and -10 degrees three times before settling, pivoting at the back of the arm. The shake is endlag: he can't punch, tilt or start a charge until it ends.
 - HOOKER's grab comes out 1.5x faster: the animation takes 250ms (was 375ms), and the grab connects when it ends.
@@ -20,8 +20,11 @@
 - GUNMAN's RECOIL BLAST charges 1.5x faster (about 0.53s, was 0.8s).
 - Releasing a charge swings the weapon back down 3x faster.
 - Every aerial that hits also stuns them for 100ms past the end of their hitstun.
+- ROCKMAN's ROCKFALL hits harder the longer he falls before it connects, up to 1.5x knockback after a 500px drop, but landing it costs him KB too, up to 100% after the same drop (once per ROCKFALL). A short hop costs almost nothing.
+- ROCKMAN's BRACE is easier to spot: he turns a darker stone gray, sinks a little into the ground and puts his weapon away while braced.
 
 ### Fixed
+- Pausing during ROCKMAN's BRACE no longer banks heals. The heal timer kept running while the game was paused, so unpausing paid out every missed tick at once, letting him heal back to full while bots were frozen. Time spent paused doesn't count toward BRACE anymore.
 - Holding away from a launch during a hit freeze no longer cancels it. Hitstun kept counting down during the freeze, so on a hit with short hitstun it could run out mid-freeze, and holding the opposite direction then cut the launch down to walking speed. Anyone in hitstun when a freeze starts now stays stunned until it ends.
 - The DEATH RAY sometimes barely launched them. Its freeze ate into the timer that slows a launched fighter down, and low-KB hits ran out of hitstun before reaching the blast zone, so they drifted to a stop or steered back. Once the DEATH RAY fires now, they keep full speed and stay stunned until they reach the blast zone.
 
