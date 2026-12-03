@@ -22,6 +22,11 @@ body{display:flex;flex-direction:column;align-items:center;justify-content:cente
 h1{margin:0;font-size:44px}#status{opacity:.75}
 </style></head><body><h1>BLOCK BATTLE!!</h1><div id="status">CHECKING FOR UPDATES...</div></body></html>`);
 
+if (process.platform === 'linux') {
+    app.commandLine.appendSwitch('use-angle', 'vulkan');
+    app.commandLine.appendSwitch('enable-unsafe-swiftshader');
+}
+
 protocol.registerSchemesAsPrivileged([{
     scheme: SCHEME,
     privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true }

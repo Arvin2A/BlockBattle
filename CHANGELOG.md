@@ -24,6 +24,7 @@
 - ROCKMAN's BRACE is easier to spot: he turns a darker stone gray, sinks a little into the ground and puts his weapon away while braced.
 
 ### Fixed
+- The desktop app on Linux could start without WebGL and fall back to a simpler renderer that ignores tints, so the corner buttons came out white instead of the map's color and attack arms lost their color. It now uses the graphics card through Vulkan, with a software fallback.
 - Pausing during ROCKMAN's BRACE no longer banks heals. The heal timer kept running while the game was paused, so unpausing paid out every missed tick at once, letting him heal back to full while bots were frozen. Time spent paused doesn't count toward BRACE anymore.
 - Holding away from a launch during a hit freeze no longer cancels it. Hitstun kept counting down during the freeze, so on a hit with short hitstun it could run out mid-freeze, and holding the opposite direction then cut the launch down to walking speed. Anyone in hitstun when a freeze starts now stays stunned until it ends.
 - The DEATH RAY sometimes barely launched them. Its freeze ate into the timer that slows a launched fighter down, and low-KB hits ran out of hitstun before reaching the blast zone, so they drifted to a stop or steered back. Once the DEATH RAY fires now, they keep full speed and stay stunned until they reach the blast zone.
