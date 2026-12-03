@@ -43,9 +43,9 @@ import {
     getGrassPlatform
 } from './combat/grass.js';
 import { damagePlank, damagePlanksInAttack, isBlockedByWall } from './combat/planks.js';
-import { attackIsElligible, DEFAULT_BYPASS_OPTIONS, HITBOX } from './combat/eligibility.js';
+import { attackIsElligible, DEFAULT_BYPASS_OPTIONS, HITBOX, spriteRegion } from './combat/eligibility.js';
 import { blocksHit, deflects, releaseCounter, trackDeflectable, attackLockedByBlock } from './combat/block.js';
-import { startUpTiltArc, UP_TILT_RANGE } from './combat/universalMoves.js';
+import { startUpTiltArc, startUppercutArc, UP_TILT_RANGE } from './combat/universalMoves.js';
 import { applyStun } from './combat/stun.js';
 import { applySkin } from './combat/skins.js';
 import {
@@ -238,10 +238,46 @@ export function pushAttack(scene, attacker, target, animKey, overrides = {}) {
     return hit;
 }
 
-export function thirdAttack(scene, attacker, target, animKey, overrides = {}) {
-    setAttackSprite(attacker, animKey);
+export const UPPERCUT = { orbitDegrees: 65, localDegrees: 35, swingMs: 150, returnMs: 50, aimDegrees: 40, hitstun: 500 };
 
-    const hit = strike(scene, attacker, target, { ...STANDARD_HITS.finisher, ...overrides });
+function aimsUp(attacker) {
+    return (attacker.lastDir?.y ?? 0) < 0;
+}
+
+function uppercutSpec(attacker, facing, overrides) {
+    const radians = Phaser.Math.DegToRad(UPPERCUT.aimDegrees);
+    return {
+        ...STANDARD_HITS.finisher,
+        ...overrides,
+        direction: { x: facing * Math.cos(radians), y: -Math.sin(radians) },
+        knockback: null,
+        hitstun: UPPERCUT.hitstun,
+        hitstunGrowth: false,
+        decelerateAfter: null,
+        uppercut: true,
+        onHit: (hitScene, victim) => {
+            overrides.onHit?.(hitScene, victim);
+            startUppercutArc(hitScene, attacker, victim);
+        }
+    };
+}
+
+export function thirdAttack(scene, attacker, target, animKey, overrides = {}) {
+    let spec;
+    if (aimsUp(attacker)) {
+        const facing = attacker.facingX || Math.sign(attacker.lastDir.x) || 1;
+        const forward = { x: facing, y: 0 };
+        attacker.lastDir = { ...forward };
+        attacker.aimLock = forward;
+        setAttackSprite(attacker, animKey);
+        swingUppercut(scene, attacker, facing, forward);
+        spec = uppercutSpec(attacker, facing, overrides);
+    } else {
+        setAttackSprite(attacker, animKey);
+        spec = { ...STANDARD_HITS.finisher, ...overrides };
+    }
+
+    const hit = strike(scene, attacker, target, spec);
     if (hit) {
         if (attacker.name === 'SWORDMAN') scene.anims.get(animKey)?.resume();
     } else {
@@ -254,7 +290,9 @@ export function thirdAttack(scene, attacker, target, animKey, overrides = {}) {
     }
     clearQueuedStunTimers(scene, attacker, target);
 
-    recoverAfterAttack(scene, attacker, { recovery: 400 });
+    let hideAfter = 250;
+    if (spec.uppercut) hideAfter = null;
+    recoverAfterAttack(scene, attacker, { recovery: 400, hideAfter });
     return hit;
 }
 
@@ -888,7 +926,7 @@ export function shoveDash(scene, attacker, foe, dash) {
     const removeUpdate = addSceneUpdateListener(scene, update);
 }
 
-export const CHARGE = { fullMs: 650, maxHoldMs: 1500, moveSpeedScale: 0.5, minSpeedFraction: 0.85, maxBonus: 0.5, leanDegrees: -20, sidePivotDegrees: -100, tuckAmount: 0.55, applyMs: 700, chargedRecoveryMs: 450, crashEase: 'Quad.easeIn', minVerticalSpeed: 150 };
+export const CHARGE = { fullMs: 650, maxHoldMs: 1500, moveSpeedScale: 0.5, minSpeedFraction: 0.85, maxBonus: 0.5, leanDegrees: -20, sidePivotDegrees: -100, tuckAmount: 0.55, applyMs: 700, chargedRecoveryMs: 450, crashEase: 'Quad.easeIn', crashSpeed: 3, minVerticalSpeed: 150 };
 
 function activeChargeRelease(attacker) {
     const release = attacker.chargeRelease;
@@ -974,6 +1012,7 @@ export function orbitChargingWeapon(player) {
         const crashRadians = Phaser.Math.DegToRad(crash.angle);
         const crashDx = player.atk.x - player.x;
         const crashDy = player.atk.y - player.y;
+        if (crash.keepVisible) player.atk.setVisible(true);
         player.atk.setPosition(
             player.x + crashDx * Math.cos(crashRadians) - crashDy * Math.sin(crashRadians),
             player.y + crashDx * Math.sin(crashRadians) + crashDy * Math.cos(crashRadians)
@@ -1054,7 +1093,7 @@ function crashChargedWeapon(scene, player, startAngle) {
     scene.tweens.add({
         targets: crash,
         angle: 0,
-        duration: durationMs,
+        duration: durationMs / CHARGE.crashSpeed,
         ease: CHARGE.crashEase,
         onUpdate: () => applyChargeCrash(player, crash),
         onComplete: () => endChargeCrash(player, crash)
@@ -1068,14 +1107,49 @@ function applyChargeCrash(player, crash) {
         endChargeCrash(player, crash);
         return;
     }
-    player.atkAngleOverride = crash.angle;
-    player.atk.setAngle(crash.angle);
+    crash.applied = crash.angle + (crash.local ?? 0);
+    player.atkAngleOverride = crash.applied;
+    player.atk.setAngle(crash.applied);
+    if (crash.keepVisible) player.atk.setVisible(true);
 }
 
 function endChargeCrash(player, crash) {
     if (player.chargeCrash !== crash) return;
     player.chargeCrash = null;
-    if (player.atkAngleOverride === crash.angle) player.atkAngleOverride = null;
+    if (player.atkAngleOverride === crash.applied) player.atkAngleOverride = null;
+}
+
+function swingUppercut(scene, player, facing, aim) {
+    const swing = { sequence: player.attackSequence, angle: 0, local: 0, keepVisible: true };
+    player.chargeCrash = swing;
+    const apply = () => applyChargeCrash(player, swing);
+    const finish = () => {
+        const ours = player.chargeCrash === swing;
+        endChargeCrash(player, swing);
+        if (player.aimLock === aim) player.aimLock = null;
+        if (ours && player.active && player.attackSequence === swing.sequence) hideAttackSprite(player);
+    };
+    apply();
+    scene.tweens.add({
+        targets: swing,
+        angle: -facing * UPPERCUT.orbitDegrees,
+        local: -facing * UPPERCUT.localDegrees,
+        duration: UPPERCUT.swingMs,
+        ease: 'Quad.easeOut',
+        onUpdate: apply,
+        onComplete: () => {
+            if (player.chargeCrash !== swing) return finish();
+            scene.tweens.add({
+                targets: swing,
+                angle: 0,
+                local: 0,
+                duration: UPPERCUT.returnMs,
+                ease: 'Quad.easeIn',
+                onUpdate: apply,
+                onComplete: finish
+            });
+        }
+    });
 }
 
 function clearChargePose(player, charge) {
@@ -1208,6 +1282,7 @@ const sharedAttackHelpers = {
     getAttackCooldown,
     getProjectileBlockingPlatforms,
     attackIsElligible,
+    spriteRegion,
     isBlockedByWall,
     isInvincible,
     setAttackSprite,

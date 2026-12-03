@@ -2,7 +2,7 @@
 // Original source: https://github.com/Arvin2A/BlockBattle
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
-import { getCharacterStat } from './characterStats.js';
+import { getCharacterStat, hazardScale } from './characterStats.js';
 import { isInvincible } from './knockback.js';
 
 export const HEAT = {
@@ -40,7 +40,7 @@ function spawnEmbers(scene, player, count) {
 }
 
 function burnTick(scene, player, damage, embers) {
-    player.KBmultiplier += damage;
+    player.KBmultiplier += damage * hazardScale(player);
     player.flash?.();
     spawnEmbers(scene, player, embers);
 }

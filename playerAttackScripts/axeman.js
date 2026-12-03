@@ -25,7 +25,8 @@ const VERTICAL_RAMPAGE = {
     launchSound: 'hammerhit',
     damage: 0.06,
     hitstun: 450,
-    hitFreeze: 60
+    hitFreeze: 60,
+    sawOffMs: 500
 };
 const UP_RAMPAGE = { maxX: 240, y: 450 * 1.5 };
 const TEAR_DOWN = {
@@ -202,6 +203,8 @@ function verticalRampageLaunch(api, scene, attacker, victim) {
         decelerateAfter: target => VERTICAL_RAMPAGE.hitstun * target.KBmultiplier,
         resetCombo: false
     });
+    deactivateChainsaw(scene, attacker, { keepProgress: true });
+    attacker.chainsawCooldownUntil = Math.max(attacker.chainsawCooldownUntil ?? 0, scene.time.now + VERTICAL_RAMPAGE.sawOffMs);
 }
 
 // The explosion follows the same curve as a combo finisher: speed and hitstun
@@ -355,6 +358,18 @@ function breakPlanksWithChainsaw(api, scene, attacker) {
 }
 
 
+const CHAINSAW_HITBOX = { tipX: 0, centerY: 28, size: 50 };
+
+function chainsawHitbox(saw) {
+    const size = CHAINSAW_HITBOX.size / Math.abs(saw.scaleX || 1);
+    return {
+        left: CHAINSAW_HITBOX.tipX,
+        right: CHAINSAW_HITBOX.tipX + size,
+        top: CHAINSAW_HITBOX.centerY - size / 2,
+        bottom: CHAINSAW_HITBOX.centerY + size / 2
+    };
+}
+
 function updateChainsaw(api, scene, attacker, victim, options = {}) {
     if (!attacker.active || attacker.hitstun || attacker.freeze) {
         const blockedAHit = attacker.active && attacker.blocking && !attacker.hitstun;
@@ -394,6 +409,7 @@ function updateChainsaw(api, scene, attacker, victim, options = {}) {
         hitstun: options.hitstunDuration,
         freeze: options.freezeDuration,
         reboundOnBlock: rampaging,
+        shape: () => [api.spriteRegion(attacker.atk, chainsawHitbox(attacker.atk))],
         ...grindTickArg
     });
     if (contact === null) {

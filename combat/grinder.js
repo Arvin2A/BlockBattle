@@ -3,6 +3,7 @@
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
 import { blocksHit } from './block.js';
+import { trackGrindHitbox } from './hitDebug.js';
 
 const CONTACT_GRAVITY_SCALE = 0;
 const CONTACT_MAX_FALL_SPEED = 0;
@@ -82,11 +83,19 @@ export function grindTick(api, scene, attacker, victim, lastContactAt, {
     sound = 'anyhit',
     soundConfig = undefined,
     float = {},
-    eligibility = {}
+    eligibility = {},
+    shape = null
 } = {}) {
+    let shapeOption;
+    if (shape) {
+        shapeOption = { shape };
+    } else {
+        shapeOption = {};
+    }
     const inReach = victim.active && api.attackIsElligible(
-        attacker, victim, grindReach(attacker, victim, range, upwardScale) + extraReach, { ignoreCanAttack: true, silent: true, ...eligibility }
+        attacker, victim, grindReach(attacker, victim, range, upwardScale) + extraReach, { ignoreCanAttack: true, silent: true, ...eligibility, ...shapeOption }
     );
+    if (shape) trackGrindHitbox(attacker, shape, inReach);
     if (!inReach) {
         setGrindFloat(scene, attacker, false);
         return null;

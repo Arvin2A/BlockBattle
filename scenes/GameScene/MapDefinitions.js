@@ -3,12 +3,13 @@
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
 import { encaseInIce } from './blizzardIce.js';
+import { hazardScale } from '../../combat/characterStats.js';
 
 export const INFINITE_SPAN = 268435455;
 
 function applyWeatherDamage(scene, amount) {
     Object.values(scene.gameState.players).forEach(player => {
-        player.KBmultiplier += amount;
+        player.KBmultiplier += amount * hazardScale(player);
         player.flash();
     });
 }

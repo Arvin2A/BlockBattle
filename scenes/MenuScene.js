@@ -20,7 +20,7 @@ var navBox = null;
 var layout = []
 var selectedIndex = 0;
 var previousInput = {};
-const CHANGELOG_VERSION = "2026-12-01-15";
+const CHANGELOG_VERSION = "2026-12-02-11";
 const ONLINE_STATUS_REFRESH_MS = 10000;
 const MIN_VERSION_COLOR_BRIGHTNESS = 170;
 
@@ -124,8 +124,12 @@ export class MenuScene extends Phaser.Scene {
                         body: "The tournament is back on track, we just need 3 more players to fill it. If you want in, email zamanarvin@sewanhakaschools.org and join quick before the spots are gone. The two players who make it to the finals each get a digital Steam gift card."
                     },
                     {
+                        title: "UPPERCUT",
+                        body: "Aim up on the 3rd hit of a combo and you do an UPPERCUT now instead of launching them straight up. Your weapon swings up and around you, and they fly up in a curve and land close by. The more KB they have, the higher and further they go, and they can move again after half a second.\n CHAINSAW and LAWNMOWER only reach as far as the saw or mower goes now, and you can see their hitboxes. HOOKER's grab comes out faster. DEMOLITIONIST's punches launch harder at high KB, his charged punch reaches 1.7x as far, and he shakes his arm when the tape snaps back, which he has to wait out before attacking again. ROCKMAN's ROCKFALL knocks people downward now. ROCKMAN is also WEATHERPROOF, so storms, ice and the heat ray only do half as much to him. CHAINSAW's saw also shuts off for a moment after his up or down special launches someone, so the launch always goes through. GUNMAN's shotgun is a cone again, RECOIL BLAST charges faster, charged swings come down faster and aerials stun a little longer."
+                    },
+                    {
                         title: "SMARTER DEATH RAY",
-                        body: "The DEATH RAY only fires when the hit would really send you out. It looks at where you are, how close you are to the edge you're flying toward and whether the launch heads away from the attacker. A hit near the edge can set it off with less force, while a hit from the middle of the stage needs a lot more. It still needs a strong launch, and fixed launches, rebounds and pushes never set it off."
+                        body: "The DEATH RAY only fires when the hit would really send you out. It looks at where you are, how close you are to the edge you're flying toward and whether the launch heads away from the attacker. A hit near the edge can set it off with less force, while a hit from the middle of the stage needs a lot more. It doesn't need 200% KB anymore, just a strong enough launch, and the closer you are to the edge of the blast zone the weaker that launch can be, and fixed launches, rebounds and pushes never set it off. Once it fires, they always fly all the way out instead of sometimes stopping short, and holding away during the freeze doesn't weaken any launch anymore."
                     },
                     {
                         title: "AIR GAME AND MORE",
@@ -882,7 +886,7 @@ export class MenuScene extends Phaser.Scene {
 
         const changelogBlurb = this.add.text(
             40, 180,
-            "The tournament just needs 3 more players, so email zamanarvin@sewanhakaschools.org and join quick. Charged attacks hit for up to 23% now, SLEDGEHAMMER can charge his swing, and most fighters have real aerials.",
+            "The tournament just needs 3 more players, so email zamanarvin@sewanhakaschools.org and join quick. Aim up on your 3rd hit for the new UPPERCUT, and CHAINSAW and LAWNMOWER only reach as far as they look.",
             {
                 fontFamily: "VCROSD",
                 fontSize: "16px",

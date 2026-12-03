@@ -25,7 +25,7 @@ const STRONG_FREEZE_SCALE = 1.25;
 const HEAVY_FREEZE_SCALE = 1.5;
 // Attacks stay locked through the death ray freeze and this long after it.
 const DEATH_RAY_ATTACK_LOCK_MS = 150;
-const DEATH_RAY = { minSpeed: 700, minFlightMs: 300, maxFlightMs: 2000, upReachScale: 0.5, attackerSlack: 10 };
+const DEATH_RAY = { minSpeed: 700, edgeMinSpeed: 400, farDistance: 1200, nearDistance: 400, minFlightMs: 300, maxFlightMs: 2000, upReachScale: 0.5, attackerSlack: 10, flightMarginMs: 300 };
 const LAUNCH_FREEZE_MIN_SPEED = 400;
 const LAUNCH_ARC_HEIGHT = 0.08;
 const VICTIM_SHAKE = { heavyMin: 3, heavyMax: 6, heavyRamp: 16, violent: 8, ultra: 12 };
@@ -294,20 +294,54 @@ function launchAwayFromAttacker(target, attacker, vx, vy) {
     return Math.sign(vx) === Math.sign(gap);
 }
 
-function launchReachesBlastZone(scene, target, vx, vy) {
+function blastZoneFlightMs(scene, target, vx, vy) {
     const zones = scene.killZones ?? { horizontal: true, vertical: true };
+    let best = Infinity;
+    if (zones.horizontal && vx > 0) best = Math.min(best, (KILLZONE.right - target.x) / vx);
+    if (zones.horizontal && vx < 0) best = Math.min(best, (KILLZONE.left - target.x) / vx);
+    if (zones.vertical && vy < 0) best = Math.min(best, (KILLZONE.top - target.y) / (vy * DEATH_RAY.upReachScale));
+    if (zones.vertical && vy > 0) best = Math.min(best, (KILLZONE.bottom - target.y) / vy);
+    return Math.max(0, best * 1000);
+}
+
+function blastZoneDistance(scene, target, vx, vy) {
+    const zones = scene.killZones ?? { horizontal: true, vertical: true };
+    let best = Infinity;
+    if (zones.horizontal && vx > 0) best = Math.min(best, KILLZONE.right - target.x);
+    if (zones.horizontal && vx < 0) best = Math.min(best, target.x - KILLZONE.left);
+    if (zones.vertical && vy < 0) best = Math.min(best, target.y - KILLZONE.top);
+    if (zones.vertical && vy > 0) best = Math.min(best, KILLZONE.bottom - target.y);
+    return Math.max(0, best);
+}
+
+function deathRayMinSpeed(scene, target, vx, vy) {
+    const distance = blastZoneDistance(scene, target, vx, vy);
+    if (!Number.isFinite(distance)) return DEATH_RAY.minSpeed;
+    const t = Phaser.Math.Clamp((distance - DEATH_RAY.nearDistance) / (DEATH_RAY.farDistance - DEATH_RAY.nearDistance), 0, 1);
+    return Phaser.Math.Linear(DEATH_RAY.edgeMinSpeed, DEATH_RAY.minSpeed, t);
+}
+
+function launchReachesBlastZone(scene, target, vx, vy) {
     const hitstunMs = (target.hitstunUntil ?? 0) - scene.time.now;
-    const seconds = Math.min(DEATH_RAY.maxFlightMs, Math.max(DEATH_RAY.minFlightMs, hitstunMs)) / 1000;
-    const endX = target.x + vx * seconds;
-    let endY;
-    if (vy < 0) {
-        endY = target.y + vy * seconds * DEATH_RAY.upReachScale;
-    } else {
-        endY = target.y + vy * seconds;
-    }
-    if (zones.horizontal && (endX >= KILLZONE.right || endX <= KILLZONE.left)) return true;
-    if (zones.vertical && (endY <= KILLZONE.top || endY >= KILLZONE.bottom)) return true;
-    return false;
+    const flightMs = Math.min(DEATH_RAY.maxFlightMs, Math.max(DEATH_RAY.minFlightMs, hitstunMs));
+    return blastZoneFlightMs(scene, target, vx, vy) <= flightMs;
+}
+
+function commitDeathRayFlight(scene, target, vx, vy) {
+    const now = scene.time.now;
+    const flightMs = blastZoneFlightMs(scene, target, vx, vy) + DEATH_RAY.flightMarginMs;
+    const frozenMs = Math.max(0, (scene.hitFreezeUntil ?? 0) - now);
+    target.deathRayUntil = now + frozenMs + flightMs;
+    target.hitstunUntil = Math.max(target.hitstunUntil ?? 0, now + flightMs);
+    if (target.launchArc) target.launchArcUntil = target.hitstunUntil;
+    target.decelerateEvent?.remove(false);
+    target.decelerateEvent = null;
+    target.willDecelerate = false;
+}
+
+export function deathRayDelay(target, delay) {
+    const left = (target.deathRayUntil ?? 0) - target.scene.time.now;
+    return Math.max(delay, left);
 }
 
 export function lethalKnockbackScale(target) {
@@ -335,11 +369,11 @@ export function applyKnockback(scene, target, vx, vy, { noDeathRay = false, igno
         const strong = kbPercent >= STRONG_KB_PERCENT;
         const heavy = kbPercent >= HEAVY_KB_PERCENT;
         const violent = kbPercent >= VIOLENT_KB_PERCENT;
-        const ultra = !noDeathRay && !fixedLaunch && kbPercent >= ULTRA_KB_PERCENT && speed >= DEATH_RAY.minSpeed &&
+        const ultra = !noDeathRay && !fixedLaunch && speed >= deathRayMinSpeed(scene, target, resistantVx, resistantVy) &&
             launchAwayFromAttacker(target, attacker, resistantVx, resistantVy) &&
             launchReachesBlastZone(scene, target, resistantVx, resistantVy);
-        if (!heavy) spawnHitParticles(scene, target, resistantVx, resistantVy);
-        if (heavy) {
+        if (!heavy && !ultra) spawnHitParticles(scene, target, resistantVx, resistantVy);
+        if (heavy || ultra) {
             target.heavyLaunch = true;
             target.violentLaunch = violent;
             target.ultraLaunch = ultra;
@@ -348,6 +382,7 @@ export function applyKnockback(scene, target, vx, vy, { noDeathRay = false, igno
             if (ultra) {
                 shakeVictim(target, VICTIM_SHAKE.ultra);
                 launchDeathRay(scene, target, resistantVx, resistantVy);
+                commitDeathRayFlight(scene, target, resistantVx, resistantVy);
             } else if (violent) {
                 shakeVictim(target, VICTIM_SHAKE.violent);
                 launchFreeze(scene, VIOLENT_FREEZE_BONUS, HEAVY_FREEZE_SCALE, speed);

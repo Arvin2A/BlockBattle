@@ -4,7 +4,7 @@
 
 import { getEnemies, isTeammate } from './targets.js';
 import { attackIsElligible } from './eligibility.js';
-import { applyKnockback, hitFreeze, lethalKnockbackScale, markDownwardLaunch, shakeVictim } from './knockback.js';
+import { applyKnockback, deathRayDelay, hitFreeze, lethalKnockbackScale, markDownwardLaunch, shakeVictim } from './knockback.js';
 import { addSceneUpdateListener } from './effects.js';
 import { damagePlanksInAttack } from './planks.js';
 import { cutGrassInSwing } from './grass.js';
@@ -51,7 +51,7 @@ export function queueStunRelease(scene, attacker, target, attackerDelay = 400, v
 
 export function scheduleDecelerate(scene, target, delay) {
     target.decelerateEvent?.remove(false);
-    target.decelerateEvent = scene.time.delayedCall(delay, () => {
+    target.decelerateEvent = scene.time.delayedCall(deathRayDelay(target, delay), () => {
         target.decelerateEvent = null;
         if (target.active) target.willDecelerate = true;
     });
@@ -141,6 +141,7 @@ function objectLaunch(attacker, target, knockback, direction, damageScale, kb) {
         x = 0,
         y = 0,
         growth = true,
+        growthPower = 1,
         yGrowth = true,
         scaleWithDamage = true,
         maxDamageScale = Infinity,
@@ -149,7 +150,7 @@ function objectLaunch(attacker, target, knockback, direction, damageScale, kb) {
     } = knockback;
     let growthScale;
     if (growth) {
-        growthScale = kb;
+        growthScale = kb * Math.pow(Math.max(1, target.KBmultiplier), growthPower - 1);
     } else {
         growthScale = 1;
     }

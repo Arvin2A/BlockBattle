@@ -744,8 +744,7 @@ const MOWER = {
     plowExplodeMs: 2000,
     plowCutRange: 45,
     plowGrindRange: 150,
-    plowMinDot: 0.8,
-    plowVerticalReach: { up: 30, down: 35 },
+    plowHitbox: { left: 22, right: 124, top: 36, bottom: 74 },
     plowChipDamage: 0.001,
     plowBlockCost: 0.004,
     steelPlankDamage: 0.01,
@@ -985,6 +984,11 @@ function plowThroughPlanks(api, scene, player) {
     }
 }
 
+function mowerPlowHitbox(player) {
+    const height = player.body.height / Math.abs(player.mower.scaleY || 1);
+    return { ...MOWER.plowHitbox, top: MOWER.plowHitbox.bottom - height };
+}
+
 function heldCutPoint(player) {
     return { x: player.x + facingOf(player) * MOWER.heldCutReach, y: player.body.bottom - 15 };
 }
@@ -1006,11 +1010,7 @@ function plowTick(api, scene, player, victim) {
         chipDamage: MOWER.plowChipDamage,
         blockCost: MOWER.plowBlockCost,
         blockedBuildsContact: false,
-        eligibility: {
-            direction: { x: facingOf(player), y: 0 },
-            minDot: MOWER.plowMinDot,
-            verticalReach: MOWER.plowVerticalReach
-        }
+        shape: () => [api.spriteRegion(player.mower, mowerPlowHitbox(player))]
     });
     if (contact === null) {
         player.plowLastContactAt = 0;

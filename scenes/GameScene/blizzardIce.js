@@ -4,6 +4,7 @@
 
 import { addSceneUpdateListener, spawnDirtBurst } from '../../combat/effects.js';
 import { modifierOptions } from '../../modifiers.js';
+import { hazardScale } from '../../combat/characterStats.js';
 
 const ICE = {
     holdMs: 500,
@@ -41,7 +42,7 @@ export function encaseInIce(scene, player) {
     } else {
         untilPart = ICE.holdMs;
     }
-    const until = now + untilPart;
+    const until = now + untilPart * hazardScale(player);
     const visual = player.squash?.visual;
     const copy = scene.add.image(player.x, player.y + (visual?.offsetY ?? 0), player.texture.key, player.frame.name)
         .setScale(player.scaleX * (visual?.scaleX ?? 1), player.scaleY * (visual?.scaleY ?? 1))

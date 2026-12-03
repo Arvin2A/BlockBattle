@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-12-02
+
+### Added
+- UPPERCUT: aiming up on the 3rd hit of a combo no longer launches them straight up. Your weapon swings from in front of you up and around you (65 degrees, plus a 35 degree turn of the weapon itself), then swings back down quickly. It sends them in a curved arc like SMACK DOWN's bounce, but 1.5x as high and landing half as far away, and both the height and the distance grow with their KB. Their stun ends after 0.5 seconds, so they can act on the way down.
+- Grinders show their hitbox in the hitbox view (F9 or the D button): a box that follows the saw blade or the mower, red while it's running and green while it's grinding someone.
+- GUNMAN's shotgun shows its cone in the hitbox view.
+- ROCKMAN (SLATE) is WEATHERPROOF: weather and map hazards do half as much to him. The sandstorm, blizzard and heat ray do half the damage, the blizzard's ice holds him for 250ms (was 500ms), and the rainstorm cuts his attack damage by 25% instead of 50%. Slowdowns are unchanged, and the SNOWY cannon and JUNGLE flytraps affect him normally.
+
+### Changed
+- CHAINSAW's saw and LAWNMOWER's PLOW reach only as far as they look. The new rectangle hitboxes gave them much more reach than they look like they have (the saw reached about 100px, the PLOW about 150px). The saw's hitbox is a 50x50 box around the whole saw that ends at the tip of the blade, and the PLOW's hitbox covers the mower from the back to the front wheel and is as tall as a fighter.
+- GUNMAN's shotgun hits in a real cone again instead of a rectangle.
+- ROCKMAN's ROCKFALL (neutral special in the air) hits a 75x100 box that starts at the top of his body and reaches 100px down, so it no longer reaches above him. It knocks them downward now, and the launch grows with their KB (was a small fixed sideways pop).
+- DEMOLITIONIST's TAPE PUNCH launches harder at higher KB: its launch grows with KB to the power of 1.5 instead of in a straight line (about 2.7x the 0% launch at 100% KB, was 2x). A charged punch reaches 1.7x as far (425px, was up to 1.4x), and charged punches now hit everything they visibly reach. Before, anything past the normal 250px was missed.
+- DEMOLITIONIST shakes his arm for 500ms when the tape snaps back into the case after a punch: it rattles quickly between 20 and -10 degrees three times before settling, pivoting at the back of the arm. The shake is endlag: he can't punch, tilt or start a charge until it ends.
+- HOOKER's grab comes out 1.5x faster: the animation takes 250ms (was 375ms), and the grab connects when it ends.
+- CHAINSAW's saw shuts off for 0.5s after his up or down special lands its launching hit, so he can't keep grinding them afterwards and the launch always goes through.
+- GUNMAN's RECOIL BLAST charges 1.5x faster (about 0.53s, was 0.8s).
+- Releasing a charge swings the weapon back down 3x faster.
+- Every aerial that hits also stuns them for 100ms past the end of their hitstun.
+
+### Fixed
+- Holding away from a launch during a hit freeze no longer cancels it. Hitstun kept counting down during the freeze, so on a hit with short hitstun it could run out mid-freeze, and holding the opposite direction then cut the launch down to walking speed. Anyone in hitstun when a freeze starts now stays stunned until it ends.
+- The DEATH RAY sometimes barely launched them. Its freeze ate into the timer that slows a launched fighter down, and low-KB hits ran out of hitstun before reaching the blast zone, so they drifted to a stop or steered back. Once the DEATH RAY fires now, they keep full speed and stay stunned until they reach the blast zone.
+
 ## 2026-12-01
 
 ### Added
@@ -17,7 +41,7 @@
 - In the air, holding up or down keeps your weapon pointed that way even while you drift left or right, including after an aerial ends. Before, any left or right input snapped it back to sideways. You still can't turn around in the air: left or right on its own keeps you facing forward.
 - Up air hits a bigger area: it reaches 75px further below you and 50px further toward the last direction you moved, so it catches people beside and under you as you jump past them.
 - Charged attacks fill in 0.65s (was 0.6s), and the 40% minimum is gone, so any attack started while running is a charge. Fighters with the standard combo hit for 7% up to 23% (was up to 10.5%) with 0 to +275 extra sideways launch (was +200).
-- The DEATH RAY fires based on whether the launch would actually carry them out, not on a flat 1000 sideways speed. It still needs 200% KB or more and a launch of at least 700 speed, but now it checks where they are, how close they are to the blast zone they're flying toward, and whether the launch heads away from the attacker, estimating how far they'll fly before their hitstun ends. Fixed or capped launches (including spikes without KB growth), rebounds and pushes never fire it. A hit near the edge can fire it at a lower speed than before, and a hit from the middle of the stage needs a much stronger launch.
+- The DEATH RAY fires based on whether the launch would actually carry them out, not on a flat 1000 sideways speed. It no longer needs 200% KB. It needs a launch of at least 700 speed, which drops toward 400 the closer they are to the blast zone they're flying toward (700 at 1200px or more away, 400 at 400px or less), and it checks where they are, how close they are to the blast zone they're flying toward, and whether the launch heads away from the attacker, estimating how far they'll fly before their hitstun ends. Fixed or capped launches (including spikes without KB growth), rebounds and pushes never fire it. A hit near the edge can fire it at a lower speed than before, and a hit from the middle of the stage needs a much stronger launch.
 - The DEATH RAY freezes the screen 2x longer (600ms plus 2x the hit's own freeze, was 300ms plus the hit's freeze) and plays a new critical hit sound when it fires. Launch trail particles hold off until the freeze ends, so the hit moment stays clean.
 - Releasing a charge that swings the weapon back no longer snaps it to normal. The weapon slams down from its pulled-back angle over the attack's animation, picking up speed as it falls. Every charged hit freezes the screen longer the more it was charged, up to 150ms extra on top of the hit's own freeze. The charged hit also stuns 200ms longer than the 3rd hit (700ms base, was 500ms), and like all hitstun it grows with KB.
 - A charge needs speed in the direction you aim it. Sideways still means running at 85% of top speed, but aiming down (a spike) means falling at 150px/s or more, and aiming up means rising at 150px/s or more. Charged spikes come out of a fall in the air instead of from running with down held, and a full charge still gives 1.5x damage and launch.

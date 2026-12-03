@@ -144,7 +144,12 @@ export function initiatePlayers(scene, matchSettings) {
         // fighters stunned each other forever) and let old timers end a newer
         // stun early. Writing to it does nothing; set hitstunUntil instead.
         Object.defineProperty(p, 'hitstun', {
-            get() { return scene.time.now < this.hitstunUntil; },
+            get() {
+                const now = scene.time.now;
+                if (now < this.hitstunUntil) return true;
+                const frozen = scene.hitFreezeUntil > now;
+                return frozen && this.hitstunUntil > (scene.hitFreezeStartedAt ?? Infinity);
+            },
             set() { },
             configurable: true
         });

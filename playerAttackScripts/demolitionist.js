@@ -42,7 +42,7 @@ const TAPE = {
 
 const PUNCH = {
     length: 250,
-    chargeReachBonus: 0.4,
+    chargedReachScale: 1.7,
     extendMs: 300,
     cycleMs: 1000,
     minRetractMs: 100,
@@ -54,10 +54,46 @@ const PUNCH = {
         hitstun: 450,
         hitFreeze: 80,
         sound: 'light',
-        knockback: { x: 560, y: 220 },
+        knockback: { x: 560, y: 220, growthPower: 1.5 },
         decelerateAfter: 700
     }
 };
+
+const ARM_SHAKE = {
+    ms: 500,
+    keys: [
+        { at: 0, deg: 0 },
+        { at: 0.08, deg: 20 },
+        { at: 0.24, deg: -10 },
+        { at: 0.4, deg: 20 },
+        { at: 0.56, deg: -10 },
+        { at: 0.72, deg: 20 },
+        { at: 0.86, deg: -10 },
+        { at: 1, deg: 0 }
+    ]
+};
+
+function startArmShake(scene, player, d) {
+    const now = scene.time.now;
+    d.armShakeAt = now;
+    d.tape.readyAt = Math.max(d.tape.readyAt ?? 0, now + ARM_SHAKE.ms);
+    player.nextAttackTime = Math.max(player.nextAttackTime ?? 0, now + ARM_SHAKE.ms);
+}
+
+function armShakeDegrees(scene, d) {
+    if (d.armShakeAt === undefined) return 0;
+    const t = (scene.time.now - d.armShakeAt) / ARM_SHAKE.ms;
+    if (t < 0 || t >= 1) return 0;
+    const keys = ARM_SHAKE.keys;
+    for (let i = 1; i < keys.length; i++) {
+        if (t > keys[i].at) continue;
+        const from = keys[i - 1];
+        const to = keys[i];
+        const local = Phaser.Math.Easing.Sine.InOut((t - from.at) / (to.at - from.at));
+        return Phaser.Math.Linear(from.deg, to.deg, local);
+    }
+    return 0;
+}
 
 const TILT = {
     outMs: 60,
@@ -220,8 +256,12 @@ function drawTape(scene, player, d) {
     } else {
         originValue = origin.x;
     }
+    let shake = 0;
+    if (tape.phase === 'idle') shake = Phaser.Math.DegToRad(armShakeDegrees(scene, d));
+    let shakeSide = -1;
+    if (flip) shakeSide = 1;
     tapeCase.setFrame(0).setFlipX(flip).setOrigin(originValue, origin.y)
-        .setPosition(shoulder.x, shoulder.y).setRotation(turn).setVisible(true);
+        .setPosition(shoulder.x, shoulder.y).setRotation(turn + shake * shakeSide).setVisible(true);
 
     const length = Math.min(tape.length, TAPE.stripLength);
     if (tape.phase === 'idle' || length < 1) {
@@ -306,7 +346,7 @@ function punchDirection(scene, player, d) {
 function handleAttack(api, scene, player) {
     const d = stateOf(scene, player);
     const now = scene.time.now;
-    if (player.hitstun || now < d.busyUntil || now < d.tape.readyAt) return;
+    if (player.hitstun || now < d.busyUntil || now < d.tape.readyAt || d.tape.phase === 'retract') return;
     if (now < player.nextAttackTime || isTapeBusy(player)) return;
     const dir = punchDirection(scene, player, d);
     player.nextAttackTime = now + PUNCH.cycleMs;
@@ -322,7 +362,8 @@ function handleAttack(api, scene, player) {
         player.afterimage = true;
         d.lockMoveUntil = now + PUNCH.recoil.lockMs;
     }
-    const aim = PUNCH.length * (1 + PUNCH.chargeReachBonus * api.chargeFraction(player));
+    let aim = PUNCH.length;
+    if (api.isChargedAttack(player)) aim = PUNCH.length * PUNCH.chargedReachScale;
     d.tape = { ...d.tape, phase: 'punch', aim, dir, length: 0, startedAt: now, readyAt: now + PUNCH.cycleMs };
 }
 
@@ -352,6 +393,10 @@ function boxContact(mouth, dir, box, reach) {
     return near;
 }
 
+function tapeReach(tape) {
+    return Math.max(TAPE_REACH, (tape?.aim ?? 0) + TAPE.armLength);
+}
+
 function firstContact(api, scene, player, d, mouth, reach) {
     const tape = d.tape;
     let best = null;
@@ -363,7 +408,7 @@ function firstContact(api, scene, player, d, mouth, reach) {
     for (const foe of enemiesOf(api, scene, player)) {
         const at = lineContact(mouth, tape.dir, foe, TAPE.hitReach, reach);
         if (at === null || (best && at >= best.at)) continue;
-        if (!api.attackIsElligible(player, foe, TAPE_REACH + TAPE.hitReach,
+        if (!api.attackIsElligible(player, foe, tapeReach(tape) + TAPE.hitReach,
             { ignoreCanAttack: true, ignoreFacing: true, silent: true })) continue;
         best = { at, foe };
     }
@@ -416,16 +461,18 @@ function finishPunch(scene, player, d, hit) {
     const readyAt = d.tape.readyAt;
     startRetract(scene, player, d, Math.max(PUNCH.minRetractMs, readyAt - scene.time.now));
     d.tape.readyAt = Math.max(readyAt, d.tape.readyAt);
+    d.tape.shakeOnReturn = true;
 }
 
 function parryPunch(scene, player, d) {
     const remaining = Math.max(PUNCH.minRetractMs, d.tape.readyAt - scene.time.now);
     startRetract(scene, player, d, remaining * PUNCH.parriedRetractScale);
     d.tape.parried = true;
+    d.tape.shakeOnReturn = true;
 }
 
 function punchFoe(api, scene, player, foe, dir) {
-    if (!api.attackIsElligible(player, foe, TAPE_REACH + TAPE.hitReach,
+    if (!api.attackIsElligible(player, foe, tapeReach(player.demolition.tape) + TAPE.hitReach,
         { ignoreCanAttack: true, ignoreFacing: true })) return false;
     return api.landHit(scene, player, foe, { ...PUNCH.hit, direction: dir, deferCounter: true });
 }
@@ -441,6 +488,7 @@ function startRetract(scene, player, d, duration) {
     d.tape = {
         ...d.tape,
         parried: false,
+        shakeOnReturn: false,
         phase: phaseValue,
         from: d.tape.length,
         retractStart: now,
@@ -457,6 +505,8 @@ function updateRetract(api, scene, player, d) {
     if (t >= 1) {
         tape.phase = 'idle';
         tape.length = 0;
+        if (tape.shakeOnReturn) startArmShake(scene, player, d);
+        tape.shakeOnReturn = false;
         if (tape.parried) {
             tape.parried = false;
             api.releaseCounter(scene, player);
@@ -501,7 +551,7 @@ function updateZip(scene, player, d) {
 function tilt(api, scene, player, kindName) {
     const d = stateOf(scene, player);
     const now = scene.time.now;
-    if (player.hitstun || player.freeze || now < d.busyUntil || now < d.tape.readyAt || now < d.tape.nextTiltAt) return;
+    if (player.hitstun || player.freeze || now < d.busyUntil || now < d.tape.readyAt || now < d.tape.nextTiltAt || d.tape.phase === 'retract') return;
     if (isTapeBusy(player)) return;
     const kind = TILT.kinds[kindName];
     const dir = normalize(kind.dir(d.facing));

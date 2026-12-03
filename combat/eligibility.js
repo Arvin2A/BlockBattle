@@ -30,10 +30,13 @@ export const DEFAULT_BYPASS_OPTIONS = Object.freeze({
     direction: null,
     minDot: null,
     verticalReach: null,
-    hitbox: null
+    hitbox: null,
+    cone: false,
+    shape: null,
+    showHitbox: false
 });
 
-export const HITBOX = { back: 15, minHalfWidth: 30, maxHalfWidth: 80, widthScale: 0.45, belowStart: 25, belowHalfWidthScale: 0.6 };
+export const HITBOX = { back: 15, minHalfWidth: 30, maxHalfWidth: 80, widthScale: 0.45, belowStart: 25, belowHalfWidthScale: 0.6, coneSegments: 10 };
 
 function aimOf(attacker, direction) {
     const aim = direction ?? attacker.lastDir ?? { x: attacker.facingX || 1, y: 0 };
@@ -79,13 +82,50 @@ function boxCorners(left, top, right, bottom) {
     return [{ x: left, y: top }, { x: right, y: top }, { x: right, y: bottom }, { x: left, y: bottom }];
 }
 
+function coneShape(origin, aim, range, minDot) {
+    let halfAngle = Math.PI / 4;
+    if (minDot !== null) halfAngle = Math.acos(Phaser.Math.Clamp(minDot, -1, 1));
+    const center = Math.atan2(aim.y, aim.x);
+    const points = [{ x: origin.x, y: origin.y }];
+    for (let i = 0; i <= HITBOX.coneSegments; i++) {
+        const angle = center - halfAngle + (2 * halfAngle * i) / HITBOX.coneSegments;
+        points.push({ x: origin.x + Math.cos(angle) * range, y: origin.y + Math.sin(angle) * range });
+    }
+    return points;
+}
+
+export function spriteRegion(sprite, region) {
+    if (!sprite?.frame) return null;
+    const frameWidth = sprite.frame.realWidth;
+    const frameHeight = sprite.frame.realHeight;
+    const matrix = sprite.getWorldTransformMatrix();
+    const corner = (px, py) => {
+        let x = px;
+        if (sprite.flipX) x = frameWidth - px;
+        const local = { x: x - sprite.displayOriginX, y: py - sprite.displayOriginY };
+        return matrix.transformPoint(local.x, local.y, {});
+    };
+    return [
+        corner(region.left, region.top),
+        corner(region.right, region.top),
+        corner(region.right, region.bottom),
+        corner(region.left, region.bottom)
+    ];
+}
+
 export function getHitboxes(attacker, range, options) {
-    const { ignoreFacing, allowTargetBelow, direction, minDot, hitbox, verticalReach } = options;
+    const { ignoreFacing, allowTargetBelow, direction, minDot, hitbox, verticalReach, cone, shape } = options;
+    if (shape) {
+        let polygons = shape;
+        if (typeof shape === 'function') polygons = shape();
+        return (polygons ?? []).filter(Boolean);
+    }
     const origin = { x: attacker.x, y: attacker.y };
     if (ignoreFacing) {
         return [boxCorners(origin.x - range, origin.y - range, origin.x + range, origin.y + range)];
     }
     const aim = aimOf(attacker, direction);
+    if (cone) return [coneShape(origin, aim, range, minDot)];
     const halfWidth = (hitbox?.width ?? frontHalfWidth(range, minDot) * 2) / 2;
     let [acrossMin, acrossMax] = acrossLimits(aim, halfWidth, verticalReach);
     const sideX = -aim.y;
@@ -119,8 +159,10 @@ function overlapsOnAxis(axis, a, b) {
 
 function boxesOverlap(box, hurtCorners) {
     const axes = [{ x: 1, y: 0 }, { x: 0, y: 1 }];
-    for (let i = 0; i < 2; i++) {
-        const edge = { x: box[i + 1].x - box[i].x, y: box[i + 1].y - box[i].y };
+    for (let i = 0; i < box.length; i++) {
+        const next = box[(i + 1) % box.length];
+        const edge = { x: next.x - box[i].x, y: next.y - box[i].y };
+        if (Math.abs(edge.x) < 0.0001 && Math.abs(edge.y) < 0.0001) continue;
         axes.push({ x: -edge.y, y: edge.x });
     }
     return axes.every(axis => overlapsOnAxis(axis, box, hurtCorners));
@@ -142,7 +184,7 @@ export function attackIsElligible(attacker, target, range = 100, bypassOptions =
         );
     }
     const eligible = checkEligibility(attacker, target, range, bypassOptions);
-    if (hitDebugEnabled() && !bypassOptions.silent) {
+    if (hitDebugEnabled() && (!bypassOptions.silent || bypassOptions.showHitbox)) {
         const options = { ...DEFAULT_BYPASS_OPTIONS, ...bypassOptions };
         const reach = range + getHeatBonus(attacker, 'rangeBonus');
         drawEligibility(attacker, target, {

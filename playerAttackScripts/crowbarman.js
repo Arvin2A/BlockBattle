@@ -291,7 +291,7 @@ function updateVault(scene, player) {
     pole.setPosition(pole.x + vault.velocity.x * dt, pole.y + vault.velocity.y * dt);
     pole.setRotation(pole.rotation - vault.facing * VAULT.returnSpin * scene.game.loop.delta);
 }
-const GRAB_WINDUP_MS = 375;
+const GRAB_WINDUP_MS = 250;
 const GRAB_ATTACK_LOCK_MS = GRAB_WINDUP_MS + 600;
 const GRAB_RETRACT_MS = 120;
 const GRAB_MOVE_SPEED_SCALE = 0.25;

@@ -36,6 +36,7 @@ function groundTraction(player) {
 
 function decelerate(player) {
     if (player.isUsingSideSpecial) return;
+    if (player.scene && player.scene.time.now < (player.deathRayUntil ?? 0)) return;
     let vx = player.body.velocity.x;
 
     if (Math.abs(vx) > 10) {

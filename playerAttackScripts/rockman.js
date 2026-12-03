@@ -16,6 +16,8 @@ const ROCKFALL = {
     speed: 1100,
     invincibleWindowMs: 60,
     range: 60,
+    hitbox: { width: 75, height: 100 },
+    launch: { x: 80, y: 500 },
     shake: 6,
     sound: 'sledgewhoosh',
     hit: {
@@ -24,7 +26,6 @@ const ROCKFALL = {
         hitstun: 300,
         hitstunGrowth: false,
         sound: 'slatepunch',
-        knockback: { x: 250, y: 350, growth: false, scaleWithDamage: false },
         resetCombo: false,
         noDeathRay: true
     }
@@ -101,6 +102,18 @@ function brace(api, scene, player) {
     else startRockfall(scene, player);
 }
 
+function rockfallHitbox(player) {
+    const halfWidth = ROCKFALL.hitbox.width / 2;
+    const top = player.body.top;
+    const bottom = top + ROCKFALL.hitbox.height;
+    return [
+        { x: player.x - halfWidth, y: top },
+        { x: player.x + halfWidth, y: top },
+        { x: player.x + halfWidth, y: bottom },
+        { x: player.x - halfWidth, y: bottom }
+    ];
+}
+
 function updateRockfall(api, scene, player) {
     if (inHitstun(scene, player) || !player.active || player.respawnFalling) {
         stopBrace(player);
@@ -112,12 +125,21 @@ function updateRockfall(api, scene, player) {
         const below = api.attackIsElligible(player, enemy, ROCKFALL.range, {
             ignoreCanAttack: true,
             silent: true,
-            direction: { x: 0, y: 1 },
-            minDot: 0.5
+            showHitbox: true,
+            shape: [rockfallHitbox(player)]
         });
         if (!below) continue;
         player.rockfallHits.add(enemy);
-        api.landHit(scene, player, enemy, { special: true, ...ROCKFALL.hit, direction: { x: Math.sign(enemy.x - player.x) || 1, y: 0 } });
+        const side = Math.sign(enemy.x - player.x) || player.facingX || 1;
+        api.landHit(scene, player, enemy, {
+            special: true,
+            ...ROCKFALL.hit,
+            direction: { x: 0, y: 1 },
+            knockback: ({ kb, damageScale }) => ({
+                x: side * ROCKFALL.launch.x * kb * damageScale,
+                y: ROCKFALL.launch.y * kb * damageScale
+            })
+        });
     }
     if (isGrounded(player)) {
         player.rockfalling = false;
@@ -408,7 +430,7 @@ export default {
     demoAnimations: ['slateatk', 'slateatksecond', 'slateatkthird', 'slateatktilt'],
     demoIdle: 'slateatk1',
     armColor: 0x2c2d31,
-    variantStats: { SLATE: { anchorsGrapple: player => (player.slatePhase ?? 0) <= 1 } },
+    variantStats: { SLATE: { anchorsGrapple: player => (player.slatePhase ?? 0) <= 1, hazardResistance: 2 } },
     heat: { damageScale: 1.3, slideScale: 1.3, speedScale: 1.5, resistanceScale: 0.75, rangeBonus: 10, tint: 0xff9c8a },
     hitSounds: {
         light: ['slatelight1', 'slatelight2'],

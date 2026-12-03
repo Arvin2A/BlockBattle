@@ -469,7 +469,7 @@ function startSideSpecialCooldown(player, currentTime, duration) {
     player.nextSideSpecialTime = currentTime + duration;
 }
 const RECOIL = {
-    chargeMs: 800,
+    chargeMs: 800 / 1.5,
     shake: 3,
     holdFrame: 1,
     holdFallSpeed: 60,
@@ -974,6 +974,8 @@ function shotgun(api, scene, attacker) {
         const inCone = api.attackIsElligible(attacker, enemy, SHOTGUN.range, {
             ignoreCanAttack: true,
             silent: true,
+            showHitbox: true,
+            cone: true,
             direction: aim,
             minDot: SHOTGUN.minDot
         });

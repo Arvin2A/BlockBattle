@@ -332,6 +332,20 @@ export function startUpTiltArc(scene, attacker, victim) {
     startSmackArc(scene, victim, dir, UP_TILT_ARC);
 }
 
+export const UPPERCUT_ARC = { away: SMACK.reboundAway * 0.5, height: SMACK.arcHeight * 1.5, ms: SMACK.arcMs };
+
+export function startUppercutArc(scene, attacker, victim) {
+    if (!victim.body) return;
+    const dir = attacker.facingX || Math.sign(victim.x - attacker.x) || 1;
+    const kb = Math.max(1, victim.KBmultiplier ?? 1);
+    const timeScale = Math.sqrt(kb);
+    startSmackArc(scene, victim, dir, {
+        away: UPPERCUT_ARC.away * timeScale,
+        height: UPPERCUT_ARC.height * kb,
+        ms: UPPERCUT_ARC.ms * timeScale
+    });
+}
+
 export function startSmackArc(scene, target, dir, { away = SMACK.reboundAway, height = SMACK.arcHeight, ms = SMACK.arcMs } = {}) {
     const seconds = ms / 1000;
     const arcGravity = 8 * height / (seconds * seconds);
