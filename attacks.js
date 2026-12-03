@@ -633,7 +633,7 @@ export function spikeAttack(scene, attacker, target, animKey, options = {}) {
             ...hit,
             ...airFreeze,
             range: hit.range ?? SPIKE.range,
-            bypass: { verticalReach: SPIKE.verticalReach, minDot: SPIKE.minDot },
+            bypass: { verticalReach: SPIKE.verticalReach, minDot: SPIKE.minDot, solidPlatforms: true },
             direction: aim,
             fixedLaunch: !launchGrowth,
             knockback: spikeLaunch(facing, launchSpeed, launchGrowth)

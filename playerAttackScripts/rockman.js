@@ -126,6 +126,7 @@ function updateRockfall(api, scene, player) {
             ignoreCanAttack: true,
             silent: true,
             showHitbox: true,
+            solidPlatforms: true,
             shape: [rockfallHitbox(player)]
         });
         if (!below) continue;

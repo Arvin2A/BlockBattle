@@ -33,7 +33,9 @@ export const DEFAULT_BYPASS_OPTIONS = Object.freeze({
     hitbox: null,
     cone: false,
     shape: null,
-    showHitbox: false
+    showHitbox: false,
+    solidPlatforms: false,
+    ignorePlatforms: false
 });
 
 export const HITBOX = { back: 15, minHalfWidth: 30, maxHalfWidth: 80, widthScale: 0.45, belowStart: 25, belowHalfWidthScale: 0.6, coneSegments: 10 };
@@ -197,6 +199,28 @@ export function attackIsElligible(attacker, target, range = 100, bypassOptions =
     return eligible;
 }
 
+function mapPlatforms(scene) {
+    const map = scene?.gameState?.map;
+    if (!map?.platforms) return [];
+    const groups = [map.platforms, map.topPlatforms].filter(Boolean);
+    return groups.flatMap(group => group.getChildren()).filter(platform => platform.active && platform.body?.enable);
+}
+
+function standingOnSomething(attacker) {
+    const body = attacker.body;
+    if (!body) return true;
+    return Boolean(body.blocked.down || body.touching.down || attacker.onRamp);
+}
+
+export function isBlockedByPlatform(attacker, target) {
+    const line = new Phaser.Geom.Line(attacker.x, attacker.y, target.x, target.y);
+    return mapPlatforms(attacker.scene).some(platform => {
+        const body = platform.body;
+        const rect = new Phaser.Geom.Rectangle(body.x, body.y, body.width, Math.max(1, body.height));
+        return Phaser.Geom.Intersects.LineToRectangle(line, rect);
+    });
+}
+
 function checkEligibility(attacker, target, range, bypassOptions) {
     const options = { ...DEFAULT_BYPASS_OPTIONS, ...bypassOptions };
     const { ignoreCanAttack, ignoreAttackerStun, ignoreInvincibility, ignoreWalls, silent } = options;
@@ -207,6 +231,8 @@ function checkEligibility(attacker, target, range, bypassOptions) {
     const reach = range + getHeatBonus(attacker, 'rangeBonus');
     if (!hurtboxInReach(attacker, target, reach, options)) return false;
     if (!ignoreWalls && isBlockedByWall(attacker, target)) return false;
+    const platformsBlock = options.solidPlatforms || standingOnSomething(attacker);
+    if (!options.ignorePlatforms && platformsBlock && isBlockedByPlatform(attacker, target)) return false;
     if (!silent) target.flash();
     if (!silent && ignoreCanAttack) attacker.attackBypassesHitstun = true;
     return true;
