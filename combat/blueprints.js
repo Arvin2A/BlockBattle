@@ -112,8 +112,13 @@ export function playHitSound(scene, attacker, sound) {
 const COMBO_WINDOW = { minMs: 600, afterCooldownMs: 250 };
 const GROUNDED_DOWN_LAUNCH = { x: 500, y: 200, minDown: 0.7 };
 
-function resolveLaunch(attacker, target, knockback, direction, damageScale) {
-    const kb = target.KBmultiplier * lethalKnockbackScale(target);
+function resistedGrowth(value, resistance) {
+    return 1 + (value - 1) / resistance;
+}
+
+function resolveLaunch(attacker, target, knockback, direction, damageScale, resistance) {
+    const kb = resistedGrowth(target.KBmultiplier * lethalKnockbackScale(target), resistance);
+    const growthMultiplier = resistedGrowth(target.KBmultiplier, resistance);
     const grounded = target.body.touching.down;
     let side;
     if (Math.random() < 0.5) {
@@ -123,20 +128,22 @@ function resolveLaunch(attacker, target, knockback, direction, damageScale) {
     }
     const custom = typeof knockback === 'function';
     let launch;
+    let grows = custom;
     if (custom) {
         launch = knockback({ attacker, target, direction, kb, damageScale, grounded, side });
     } else {
-        launch = objectLaunch(attacker, target, knockback, direction, damageScale, kb);
+        grows = knockback.growth !== false;
+        launch = objectLaunch(attacker, target, knockback, direction, damageScale, kb, growthMultiplier);
     }
-    if (custom && (!launch || (!launch.x && !launch.y))) return launch;
+    if (custom && (!launch || (!launch.x && !launch.y))) return { launch, grows };
     if (grounded && direction.y > GROUNDED_DOWN_LAUNCH.minDown) {
         const away = Math.sign(target.x - attacker.x) || side;
-        return { x: away * GROUNDED_DOWN_LAUNCH.x, y: -GROUNDED_DOWN_LAUNCH.y };
+        return { launch: { x: away * GROUNDED_DOWN_LAUNCH.x, y: -GROUNDED_DOWN_LAUNCH.y }, grows: false };
     }
-    return launch;
+    return { launch, grows };
 }
 
-function objectLaunch(attacker, target, knockback, direction, damageScale, kb) {
+function objectLaunch(attacker, target, knockback, direction, damageScale, kb, growthMultiplier) {
     const {
         x = 0,
         y = 0,
@@ -150,7 +157,7 @@ function objectLaunch(attacker, target, knockback, direction, damageScale, kb) {
     } = knockback;
     let growthScale;
     if (growth) {
-        growthScale = kb * Math.pow(Math.max(1, target.KBmultiplier), growthPower - 1);
+        growthScale = kb * Math.pow(Math.max(1, growthMultiplier), growthPower - 1);
     } else {
         growthScale = 1;
     }
@@ -266,13 +273,14 @@ export function landHit(scene, attacker, target, spec = {}) {
     }
     const heldFreezeUntil = target.freezeUntil ?? 0;
     attacker.lastLandedHitAt = now;
-    let hitstunUntilPart;
+    const targetResistance = getKnockbackResistance(target);
     if (hitstunGrowth) {
-        hitstunUntilPart = target.KBmultiplier;
+        target.hitstunUntil = now + hitstun * resistedGrowth(target.KBmultiplier, targetResistance);
     } else {
-        hitstunUntilPart = 1;
+        target.hitstunUntil = now + hitstun / targetResistance;
     }
-    target.hitstunUntil = now + hitstun * hitstunUntilPart / getKnockbackResistance(target);
+    let resistance = targetResistance;
+    if (ignoreResistance) resistance = 1;
     if (netHeld) target.hitstunUntil = Math.max(target.hitstunUntil, target.nettedUntil);
     if (stun) {
         target.freezeUntil = now + (stun.target ?? 0);
@@ -291,7 +299,9 @@ export function landHit(scene, attacker, target, spec = {}) {
     target.KBmultiplier += damage * damageScale * power;
     damagePlanksInAttack(attacker, plankDamage * damageScale);
 
-    const rawLaunch = knockback && resolveLaunch(attacker, target, knockback, direction, damageScale);
+    const resolved = knockback && resolveLaunch(attacker, target, knockback, direction, damageScale, resistance);
+    const rawLaunch = resolved && resolved.launch;
+    const skipLaunchResistance = ignoreResistance || Boolean(resolved && resolved.grows);
     let launch;
     if (rawLaunch && power !== 1) {
         launch = { x: rawLaunch.x * power, y: rawLaunch.y * power };
@@ -315,11 +325,11 @@ export function landHit(scene, attacker, target, spec = {}) {
             launchDelay = 0;
         }
         const launchNow = () => {
-            applyKnockback(scene, target, launch.x, launch.y, { noDeathRay, ignoreResistance, attacker, fixedLaunch });
+            applyKnockback(scene, target, launch.x, launch.y, { noDeathRay, ignoreResistance: skipLaunchResistance, attacker, fixedLaunch });
             markDownwardLaunch(target, launch.y, holdsOnLanding);
         };
         if (launchDelay > 0) {
-            applyKnockback(scene, target, 0, 0, { noDeathRay, ignoreResistance, attacker, fixedLaunch });
+            applyKnockback(scene, target, 0, 0, { noDeathRay, ignoreResistance: skipLaunchResistance, attacker, fixedLaunch });
             scene.time.delayedCall(launchDelay, launchNow);
         } else {
             launchNow();

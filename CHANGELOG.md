@@ -20,6 +20,7 @@
 - GUNMAN's RECOIL BLAST charges 1.5x faster (about 0.53s, was 0.8s).
 - Releasing a charge swings the weapon back down 3x faster.
 - Every aerial that hits also stuns them for 100ms past the end of their hitstun.
+- Knockback resistance (ROCKMAN's rock, and anyone else who resists launches) only cuts the part of a launch and its hitstun that grows with KB now, instead of the whole thing. A resistant fighter takes the normal base launch and hitstun at 0% and builds up toward them more slowly, so attacks that barely moved them can't chain into combos they can never escape. Attacks that don't grow with KB are still cut the old way.
 - ROCKMAN's ROCKFALL hits harder the longer he falls before it connects, up to 1.5x knockback after a 500px drop, but landing it costs him KB too, up to 100% after the same drop (once per ROCKFALL). A short hop costs almost nothing.
 - ROCKMAN's BRACE is easier to spot: he turns a darker stone gray, sinks a little into the ground and puts his weapon away while braced.
 
