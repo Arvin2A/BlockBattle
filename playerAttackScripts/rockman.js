@@ -18,7 +18,7 @@ const ROCKFALL = {
     range: 60,
     hitbox: { width: 75, height: 120 },
     bounce: { x: 120, y: 650 },
-    launch: { x: 80, y: 500 },
+    launch: { x: 80, spikeSpeedScale: 0.75, groundPush: 0.85 },
     fullFallPx: 500,
     maxFallKnockbackScale: 1.5,
     maxFallSelfDamage: 1,
@@ -28,7 +28,7 @@ const ROCKFALL = {
         damage: 0.04,
         plankDamage: 0,
         hitstun: 300,
-        hitstunGrowth: false,
+        hitstunGrowth: true,
         sound: 'slatepunch',
         resetCombo: false,
         noDeathRay: true
@@ -156,23 +156,24 @@ function updateRockfall(api, scene, player) {
         if (!below) continue;
         player.rockfallHits.add(enemy);
         const side = Math.sign(enemy.x - player.x) || player.facingX || 1;
-        const enemyGrounded = isGrounded(enemy);
         const fallPower = Math.min(1, Math.max(0, (player.y - player.rockfallStartY) / ROCKFALL.fullFallPx));
         const fallScale = 1 + (ROCKFALL.maxFallKnockbackScale - 1) * fallPower;
         const landed = api.landHit(scene, player, enemy, {
             special: true,
             ...ROCKFALL.hit,
             direction: { x: 0, y: 1 },
-            knockback: ({ kb, damageScale }) => ({
-                x: side * ROCKFALL.launch.x * kb * damageScale * fallScale,
-                y: ROCKFALL.launch.y * kb * damageScale * fallScale
-            })
+            landPush: { side, ratio: ROCKFALL.launch.groundPush },
+            knockback: ({ kb, damageScale, grounded }) => {
+                const spike = ROCKFALL.speed * ROCKFALL.launch.spikeSpeedScale * kb * damageScale * fallScale;
+                if (grounded) return { x: side * spike * ROCKFALL.launch.groundPush, y: 0 };
+                return { x: side * ROCKFALL.launch.x * kb * damageScale * fallScale, y: spike };
+            }
         });
         if (landed && !player.rockfallPaid) {
             player.rockfallPaid = true;
             player.KBmultiplier += ROCKFALL.maxFallSelfDamage * fallPower;
         }
-        if (landed && enemyGrounded) {
+        if (landed) {
             stopBrace(player);
             player.setVelocity(-side * ROCKFALL.bounce.x, -ROCKFALL.bounce.y);
             api.triggerScreenShake(scene, ROCKFALL.shake, 200);

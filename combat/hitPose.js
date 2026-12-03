@@ -15,7 +15,8 @@ export const HIT_POSE = {
     spinStopSpeed: 60,
     crashSquash: -0.45,
     crashHoldMs: 90,
-    crashRebound: 170
+    crashRebound: 170,
+    landPushGraceMs: 100
 };
 
 function isGrounded(player) {
@@ -28,6 +29,9 @@ function crashLand(player) {
     player.hitPosed = false;
     player.setAngle(0);
     kickSquash(player, HIT_POSE.crashSquash, HIT_POSE.crashHoldMs);
+    const landPushed = player.downLaunch?.landPushX !== undefined && player.downLaunch?.landPushX !== null;
+    const recentlyPushed = player.scene.time.now - (player.landPushedAt ?? -Infinity) < HIT_POSE.landPushGraceMs;
+    if (landPushed || recentlyPushed) return;
     player.setVelocityY(-HIT_POSE.crashRebound);
 }
 

@@ -116,7 +116,7 @@ function resistedGrowth(value, resistance) {
     return 1 + (value - 1) / resistance;
 }
 
-function resolveLaunch(attacker, target, knockback, direction, damageScale, resistance) {
+function resolveLaunch(attacker, target, knockback, direction, damageScale, resistance, groundRebound) {
     const kb = resistedGrowth(target.KBmultiplier * lethalKnockbackScale(target), resistance);
     const growthMultiplier = resistedGrowth(target.KBmultiplier, resistance);
     const grounded = target.body.touching.down;
@@ -136,7 +136,7 @@ function resolveLaunch(attacker, target, knockback, direction, damageScale, resi
         launch = objectLaunch(attacker, target, knockback, direction, damageScale, kb, growthMultiplier);
     }
     if (custom && (!launch || (!launch.x && !launch.y))) return { launch, grows };
-    if (grounded && direction.y > GROUNDED_DOWN_LAUNCH.minDown) {
+    if (groundRebound && grounded && direction.y > GROUNDED_DOWN_LAUNCH.minDown) {
         const away = Math.sign(target.x - attacker.x) || side;
         return { launch: { x: away * GROUNDED_DOWN_LAUNCH.x, y: -GROUNDED_DOWN_LAUNCH.y }, grows: false };
     }
@@ -249,6 +249,7 @@ export function landHit(scene, attacker, target, spec = {}) {
         victimShake = 0,
         special = false,
         holdsOnLanding = false,
+        landPush = null,
         power: basePower = 1
     } = spec;
     if (target.uninterruptible || target.eliminated || isTeammate(attacker, target)) return false;
@@ -299,7 +300,7 @@ export function landHit(scene, attacker, target, spec = {}) {
     target.KBmultiplier += damage * damageScale * power;
     damagePlanksInAttack(attacker, plankDamage * damageScale);
 
-    const resolved = knockback && resolveLaunch(attacker, target, knockback, direction, damageScale, resistance);
+    const resolved = knockback && resolveLaunch(attacker, target, knockback, direction, damageScale, resistance, !landPush);
     const rawLaunch = resolved && resolved.launch;
     const skipLaunchResistance = ignoreResistance || Boolean(resolved && resolved.grows);
     let launch;
@@ -326,7 +327,9 @@ export function landHit(scene, attacker, target, spec = {}) {
         }
         const launchNow = () => {
             applyKnockback(scene, target, launch.x, launch.y, { noDeathRay, ignoreResistance: skipLaunchResistance, attacker, fixedLaunch });
-            markDownwardLaunch(target, launch.y, holdsOnLanding);
+            let landPushX = null;
+            if (landPush) landPushX = landPush.side * Math.max(0, launch.y) * landPush.ratio;
+            markDownwardLaunch(target, launch.y, holdsOnLanding, landPushX);
         };
         if (launchDelay > 0) {
             applyKnockback(scene, target, 0, 0, { noDeathRay, ignoreResistance: skipLaunchResistance, attacker, fixedLaunch });

@@ -41,13 +41,13 @@ const DIFFICULTY = {
     HARD: {
         thinkMs: 0, attackDelayMs: 0, hesitateChance: 0, hesitateMs: 0,
         edgeguard: true, dodgeSpecials: true, downslam: true, edgeFling: true,
-        smack: false, ledge: true, blockChance: 0.5, dodgeMinigun: true, predictBlock: false,
+        smack: false, ledge: true, blockChance: 0.5, dodgeMinigun: true, predictBlock: false, pathfind: true,
         deflectChance: 0.6, hookReactChance: 0, netReactChance: 0.6, respectCounter: true, blockReactMs: 90, counterNoticeMs: 450
     },
     'VERY HARD': {
         thinkMs: 0, attackDelayMs: 0, hesitateChance: 0, hesitateMs: 0,
         edgeguard: true, dodgeSpecials: true, downslam: true, edgeFling: true,
-        smack: true, ledge: true, blockChance: 0.7, dodgeMinigun: true, predictBlock: true,
+        smack: true, ledge: true, blockChance: 0.7, dodgeMinigun: true, predictBlock: true, pathfind: true,
         deflectChance: 0.85, hookReactChance: 0.85, netReactChance: 0.85, respectCounter: true, blockReactMs: 0, counterNoticeMs: 0,
         edgeCombo: true
     }
@@ -411,6 +411,242 @@ function surfaceBelow(surfaces, x, feetY) {
         if (!best || surface.top < best.top) best = surface;
     }
     return best;
+}
+
+const PATH = { takeoffMaxSpeed: 40, maxRise: 270, maxGap: 140, edgeMargin: 25, sameLevel: 12, takeoffDeadzone: 14, hopCost: 60, climbMs: 1800, steerDeadzone: 8, doubleJumpRiseSpeed: -60, headroom: 10, wallJumpCost: 150, wallBreakCost: 300 };
+
+function activePlanks(scene) {
+    return (scene.planks?.getChildren() ?? []).filter(plank => plank.active && plank.body?.enable && !plank.plankParent);
+}
+
+function getPathSurfaces(scene, surfaces) {
+    const plankSurfaces = activePlanks(scene)
+        .filter(plank => plank.body.width > plank.body.height)
+        .map(plank => ({ left: plank.body.left, right: plank.body.right, top: plank.body.top, solid: true, plank }));
+    return [...surfaces, ...plankSurfaces];
+}
+
+function getWalls(scene) {
+    return activePlanks(scene)
+        .filter(plank => plank.body.height > plank.body.width)
+        .map(plank => ({ left: plank.body.left, right: plank.body.right, top: plank.body.top, bottom: plank.body.bottom, plank }));
+}
+
+function canBreakWall(bot, wall) {
+    if (wall.plank.owner === bot) return false;
+    return bot.name === 'HAMMERMAN' || (wall.plank.health ?? Infinity) <= WALL_BREAK_HEALTH;
+}
+
+function walkCost(bot, walls, surface, fromX, toX) {
+    const low = Math.min(fromX, toX);
+    const high = Math.max(fromX, toX);
+    let cost = Math.abs(toX - fromX);
+    for (const wall of walls) {
+        if (wall.right < low || wall.left > high) continue;
+        if (wall.bottom < surface.top - bot.body.height || wall.top > surface.top) continue;
+        if (canBreakWall(bot, wall)) {
+            cost += PATH.wallBreakCost;
+        } else if (surface.top - wall.top <= climbRise(bot)) {
+            cost += PATH.wallJumpCost;
+        } else {
+            return Infinity;
+        }
+    }
+    return cost;
+}
+
+function columnBlocked(bot, surfaces, x, from, to) {
+    const half = bot.body.width / 2;
+    return surfaces.some(surface => surface !== from && surface !== to && surface.solid &&
+        surface.left < x + half && surface.right > x - half &&
+        surface.top < from.top - PATH.headroom && surface.top > to.top - bot.body.height);
+}
+
+function pickTakeoff(bot, surfaces, from, to, candidates, fromX) {
+    const valid = candidates
+        .filter(x => x >= from.left + PATH.edgeMargin && x <= from.right - PATH.edgeMargin)
+        .filter(x => !columnBlocked(bot, surfaces, x, from, to));
+    valid.sort((a, b) => Math.abs(a - fromX) - Math.abs(b - fromX));
+    return valid[0] ?? null;
+}
+
+function surfaceKey(surface) {
+    return `${Math.round(surface.left)},${Math.round(surface.right)},${Math.round(surface.top)}`;
+}
+
+function climbRise(bot) {
+    const jumpScale = bot.jumpScale ?? 1;
+    return PATH.maxRise * jumpScale * jumpScale;
+}
+
+function clampX(x, min, max) {
+    return Math.min(Math.max(x, min), max);
+}
+
+function pathStep(bot, surfaces, from, to, fromX) {
+    const margin = PATH.edgeMargin;
+    const rise = from.top - to.top;
+    const gapRight = to.left - from.right;
+    const gapLeft = from.left - to.right;
+    const gap = Math.max(0, gapRight, gapLeft);
+    let towardX;
+    if (gapRight > 0) {
+        towardX = 1;
+    } else if (gapLeft > 0) {
+        towardX = -1;
+    } else {
+        towardX = 0;
+    }
+    if (rise > PATH.sameLevel || (Math.abs(rise) <= PATH.sameLevel && gap > 0)) {
+        if (rise > climbRise(bot) || gap > PATH.maxGap) return null;
+        if (gap === 0 && to.solid) {
+            const clear = bot.body.width / 2 + margin;
+            const x = pickTakeoff(bot, surfaces, from, to, [to.left - clear, to.right + clear], fromX);
+            if (x === null) return null;
+            return { kind: 'up', x, landX: clampX(x, to.left + margin, to.right - margin), holdX: x };
+        }
+        if (gap === 0) {
+            const low = Math.max(from.left, to.left) + margin;
+            const high = Math.min(from.right, to.right) - margin;
+            if (low > high) return null;
+            const x = pickTakeoff(bot, surfaces, from, to, [clampX(fromX, low, high), low, high, (low + high) / 2], fromX);
+            if (x === null) return null;
+            return { kind: 'up', x, landX: x };
+        }
+        let edgeX;
+        if (towardX > 0) {
+            edgeX = from.right - margin;
+        } else {
+            edgeX = from.left + margin;
+        }
+        const x = pickTakeoff(bot, surfaces, from, to, [edgeX], fromX);
+        if (x === null) return null;
+        return { kind: 'up', x, landX: clampX(x, to.left + margin, to.right - margin) };
+    }
+    if (rise < -PATH.sameLevel) {
+        const exits = [];
+        if (to.right > from.right + margin * 2 && gapRight <= PATH.maxGap) {
+            exits.push({ kind: 'down', x: from.right + margin, dir: 1, landX: clampX(from.right + margin * 2, to.left + margin, to.right - margin) });
+        }
+        if (to.left < from.left - margin * 2 && gapLeft <= PATH.maxGap) {
+            exits.push({ kind: 'down', x: from.left - margin, dir: -1, landX: clampX(from.left - margin * 2, to.left + margin, to.right - margin) });
+        }
+        if (!exits.length) return null;
+        exits.sort((a, b) => Math.abs(a.x - fromX) - Math.abs(b.x - fromX));
+        return exits[0];
+    }
+    return null;
+}
+
+function findPath(bot, surfaces, walls, start, goal, goalX) {
+    const goalKey = surfaceKey(goal);
+    const best = new Map([[surfaceKey(start), { cost: 0, x: bot.x, surface: start, first: null }]]);
+    const open = [best.get(surfaceKey(start))];
+    while (open.length) {
+        open.sort((a, b) => a.cost - b.cost);
+        const node = open.shift();
+        if (surfaceKey(node.surface) === goalKey) return node.first;
+        for (const next of surfaces) {
+            if (next === node.surface) continue;
+            const step = pathStep(bot, surfaces, node.surface, next, node.x);
+            if (!step) continue;
+            let cost = node.cost + walkCost(bot, walls, node.surface, node.x, step.x) + PATH.hopCost;
+            if (next === goal) cost += walkCost(bot, walls, next, step.landX, goalX);
+            if (!Number.isFinite(cost)) continue;
+            const key = surfaceKey(next);
+            if (best.has(key) && best.get(key).cost <= cost) continue;
+            const entry = { cost, x: step.landX, surface: next, first: node.first ?? { ...step, surface: next } };
+            best.set(key, entry);
+            open.push(entry);
+        }
+    }
+    return null;
+}
+
+function openRange(surfaces, to) {
+    let segments = [{ left: to.left, right: to.right }];
+    for (const above of surfaces) {
+        if (above === to || above.top >= to.top - PATH.sameLevel) continue;
+        segments = segments.flatMap(segment => {
+            if (above.right <= segment.left || above.left >= segment.right) return [segment];
+            const parts = [];
+            if (above.left > segment.left) parts.push({ left: segment.left, right: above.left });
+            if (above.right < segment.right) parts.push({ left: above.right, right: segment.right });
+            return parts;
+        });
+    }
+    segments.sort((a, b) => (b.right - b.left) - (a.right - a.left));
+    const widest = segments[0];
+    if (!widest || widest.right - widest.left < PATH.edgeMargin * 3) return { left: to.left, right: to.right };
+    return widest;
+}
+
+function steerTo(scene, bot, x) {
+    const dx = x - bot.x;
+    if (Math.abs(dx) <= PATH.steerDeadzone) {
+        send(scene, bot, Commands.NONE);
+        return;
+    }
+    const dirX = Math.sign(dx);
+    bot.lastDir = { x: dirX, y: 0 };
+    if (dirX < 0) {
+        send(scene, bot, Commands.LEFT);
+    } else {
+        send(scene, bot, Commands.RIGHT);
+    }
+}
+
+function followClimb(scene, bot, grounded, now) {
+    const climb = bot.botClimb;
+    if (!climb) return false;
+    const missed = !climb.up && bot.body.bottom > climb.top + PATH.sameLevel;
+    if (now > climb.until || missed || (grounded && now - climb.startedAt > 150)) {
+        bot.botClimb = null;
+        return false;
+    }
+    if (grounded) return false;
+    if (climb.up && !bot.hasDoubleJumped && bot.body.velocity.y > PATH.doubleJumpRiseSpeed &&
+        bot.body.bottom > climb.top - PATH.sameLevel) {
+        tryDoubleJump(scene, bot);
+        return true;
+    }
+    if (climb.holdX !== undefined && bot.body.bottom > climb.top) {
+        steerTo(scene, bot, climb.holdX);
+        return true;
+    }
+    steerTo(scene, bot, clampX(bot.x, climb.left + PATH.edgeMargin, climb.right - PATH.edgeMargin));
+    return true;
+}
+
+function pathfindToTarget(scene, bot, target, mapSurfaces, grounded, now) {
+    const surfaces = getPathSurfaces(scene, mapSurfaces);
+    const from = surfaceBelow(surfaces, bot.x, bot.body.bottom);
+    const to = surfaceBelow(surfaces, target.x, target.body.bottom);
+    if (!from || !to || surfaceKey(from) === surfaceKey(to)) return false;
+    const step = findPath(bot, surfaces, getWalls(scene), from, to, target.x);
+    if (!step) return false;
+    const next = step.surface;
+    const landing = openRange(surfaces, next);
+    if (handleWallInWay(scene, bot, target, mapSurfaces, grounded, now, step.x)) return true;
+    if (step.kind === 'down') {
+        bot.botClimb = { up: false, left: landing.left, right: landing.right, top: next.top, startedAt: now, until: now + PATH.climbMs };
+        steerTo(scene, bot, step.x + step.dir * PATH.steerDeadzone * 2);
+        return true;
+    }
+    if (Math.abs(step.x - bot.x) > PATH.takeoffDeadzone) {
+        walkTo(scene, bot, step.x, surfaces, PATH.takeoffDeadzone);
+        return true;
+    }
+    if (step.holdX !== undefined && Math.abs(bot.body.velocity.x) > PATH.takeoffMaxSpeed) {
+        send(scene, bot, Commands.NONE);
+        return true;
+    }
+    if (now - bot.lastJump > 300) {
+        bot.lastJump = now;
+        bot.botClimb = { up: true, left: landing.left, right: landing.right, top: next.top, holdX: step.holdX, startedAt: now, until: now + PATH.climbMs };
+        send(scene, bot, Commands.UP);
+    }
+    return true;
 }
 
 function isOffStage(player, surfaces) {
@@ -863,6 +1099,7 @@ export function runBotAI(scene, bot, target, fiveframecount) {
 
     // Standing on a plank with no stage under it (CHAINSAW's clutch) counts too.
     const onPlankOffStage = grounded && !surfaceBelow(surfaces, bot.x, bot.body.bottom);
+    if (difficulty.pathfind && isOffStage(bot, surfaces) && followClimb(scene, bot, grounded, now)) return;
     if (isOffStage(bot, surfaces) || onPlankOffStage) {
         if (difficulty.ledge && tryLedgeGrab(scene, bot, target)) {
             bot.botLedgeClimbAt = now + 100 + Math.random() * 500;
@@ -1149,6 +1386,11 @@ export function runBotAI(scene, bot, target, fiveframecount) {
     // ======================
     // MOVEMENT
     // ======================
+
+    if (difficulty.pathfind) {
+        if (followClimb(scene, bot, grounded, now)) return;
+        if (grounded && !targetOffStage && pathfindToTarget(scene, bot, target, surfaces, grounded, now)) return;
+    }
 
     if (handleWallInWay(scene, bot, target, surfaces, grounded, now)) return;
 
@@ -1588,9 +1830,9 @@ function tryPlaceWall(scene, bot, target, surfaces, dx, dy, grounded, targetOffS
     return true;
 }
 
-function findWallInWay(scene, bot, target) {
-    const left = Math.min(bot.x, target.x);
-    const right = Math.max(bot.x, target.x);
+function findWallInWay(scene, bot, goalX) {
+    const left = Math.min(bot.x, goalX);
+    const right = Math.max(bot.x, goalX);
     const walls = (scene.planks?.getChildren() ?? []).filter(plank =>
         plank.active && plank.body?.enable &&
         plank.body.height > plank.body.width &&
@@ -1600,8 +1842,8 @@ function findWallInWay(scene, bot, target) {
     return walls.sort((a, b) => Math.abs(a.body.center.x - bot.x) - Math.abs(b.body.center.x - bot.x))[0] ?? null;
 }
 
-function handleWallInWay(scene, bot, target, surfaces, grounded, now) {
-    const wall = findWallInWay(scene, bot, target);
+function handleWallInWay(scene, bot, target, surfaces, grounded, now, goalX = target.x) {
+    const wall = findWallInWay(scene, bot, goalX);
     if (!wall) return false;
     const toWall = Math.sign(wall.body.center.x - bot.x) || 1;
     let gap;
@@ -1612,14 +1854,14 @@ function handleWallInWay(scene, bot, target, surfaces, grounded, now) {
     }
 
     const ownWall = wall.owner === bot;
-    const holdBehind = ownWall && Math.abs(target.x - bot.x) < OWN_WALL_HOLD_RANGE;
+    const holdBehind = ownWall && goalX === target.x && Math.abs(target.x - bot.x) < OWN_WALL_HOLD_RANGE;
     if (holdBehind) {
         bot.lastDir = { x: toWall, y: 0 };
         send(scene, bot, Commands.NONE);
         return true;
     }
 
-    const canBreak = !ownWall && (bot.name === 'HAMMERMAN' || (wall.health ?? Infinity) <= WALL_BREAK_HEALTH);
+    const canBreak = canBreakWall(bot, { plank: wall });
     if (canBreak && grounded) {
         if (gap > 25) {
             walk(scene, bot, toWall, surfaces);

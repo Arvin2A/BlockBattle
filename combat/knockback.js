@@ -241,10 +241,10 @@ function startLaunchArc(scene, target, vx, vy) {
 
 const DOWN_LAUNCH_REBOUND = { scale: 0.45, minFallSpeed: 250, maxSpeed: 650, keepX: 0.6 };
 
-export function markDownwardLaunch(target, vy, keepHitstun = false) {
+export function markDownwardLaunch(target, vy, keepHitstun = false, landPushX = null) {
     const body = target.body;
     if (!body || !(vy > 0) || body.blocked.down || body.touching.down) return;
-    target.downLaunch = { since: target.scene.time.now, pin: keepHitstun, rebounded: false, fallSpeed: vy };
+    target.downLaunch = { since: target.scene.time.now, pin: keepHitstun, rebounded: false, fallSpeed: vy, landPushX };
 }
 
 export function updateLandingHitstun(player) {
@@ -261,6 +261,13 @@ export function updateLandingHitstun(player) {
         return;
     }
     if (player.scene.time.now <= launch.since || body.velocity.y < 0) return;
+    if (launch.landPushX !== null && launch.landPushX !== undefined) {
+        player.downLaunch = null;
+        player.landPushedAt = player.scene.time.now;
+        clearLaunchArc(player);
+        player.setVelocity(launch.landPushX, 0);
+        return;
+    }
     const bounces = !launch.pin && !launch.rebounded && launch.fallSpeed >= DOWN_LAUNCH_REBOUND.minFallSpeed;
     if (!bounces) {
         player.downLaunch = null;
