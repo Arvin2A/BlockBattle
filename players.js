@@ -84,7 +84,6 @@ export function initiatePlayers(scene, matchSettings) {
             combo: 0,
             comboTimer: 0,
             playerKBresistance: 1,
-            hazardResistance: getCharacterStat(p, 'hazardResistance', 1),
             attackSequence: 0,
             attackLockedFor: 0,
             attackBypassesHitstun: false,
@@ -363,6 +362,7 @@ export function initiatePlayers(scene, matchSettings) {
         }).setOrigin(0.5).setStroke('#000000', 4).setVisible(false);
         scene.hud.add(player.winText);
         player.name = player.character.toUpperCase();
+        player.hazardResistance = getCharacterStat(player, 'hazardResistance', 1);
     });
 
     for (const player of Object.values(players)) {
