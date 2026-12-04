@@ -52,7 +52,8 @@ const SPIKE = {
     burst: { count: 10, minSize: 3, maxSize: 6, colors: [0x6b4423, 0x8b5a2b, 0xa66a35] },
     out: { left: -200, right: 2200, bottom: 1400 },
     hitPad: 10,
-    hit: { damage: 0.03, hitstun: 300, hitFreeze: 60, knockback: { x: 600, y: 100 } }
+    hit: { damage: 0.03, hitstun: 1000, hitstunGrowth: false, hitFreeze: 60 },
+    impale: { stunMs: 1000, fallSpeed: 700, sideSpeed: 60, depth: 20, bodyInset: 14, attackLockMs: 50 }
 }
 
 function isGrounded(player) {
@@ -64,6 +65,76 @@ function crowbarOut(player) {
 function cancelSpike(player) {
     if (player.spike?.sprite.active) player.spike.sprite.destroy();
     player.spike = null;
+}
+function weaponless(player) {
+    return Boolean(player.spike?.impaled);
+}
+function impaleLaunch(facing) {
+    return ({ grounded, damageScale }) => {
+        if (grounded) return { x: 0, y: 0 };
+        return { x: facing * SPIKE.impale.sideSpeed * damageScale, y: SPIKE.impale.fallSpeed * damageScale };
+    };
+}
+function pathEntry(path, rect) {
+    if (rect.contains(path.x1, path.y1)) return { x: path.x1, y: path.y1 };
+    let entry = { x: path.x2, y: path.y2 };
+    let nearest = Infinity;
+    for (const point of Phaser.Geom.Intersects.GetLineToRectangle(path, rect)) {
+        const distance = Phaser.Math.Distance.Between(path.x1, path.y1, point.x, point.y);
+        if (distance < nearest) {
+            nearest = distance;
+            entry = { x: point.x, y: point.y };
+        }
+    }
+    return entry;
+}
+function pullOntoCrowbar(foe, tip) {
+    const body = foe.body;
+    const inset = SPIKE.impale.bodyInset;
+    const dx = tip.x - Phaser.Math.Clamp(tip.x, body.left + inset, body.right - inset);
+    let dy = tip.y - Phaser.Math.Clamp(tip.y, body.top + inset, body.bottom - inset);
+    if (isGrounded(foe)) dy = 0;
+    if (!dx && !dy) return;
+    body.reset(foe.x + dx, foe.y + dy);
+    foe.lastFrameBottom = body.bottom;
+    foe.lastFrameLeft = body.left;
+}
+function impale(api, scene, player, spike, foe, entry) {
+    const speed = Math.hypot(spike.vx, spike.vy) || 1;
+    const tip = { x: entry.x + spike.vx / speed * SPIKE.impale.depth, y: entry.y + spike.vy / speed * SPIKE.impale.depth };
+    pullOntoCrowbar(foe, tip);
+    const landed = api.landHit(scene, player, foe, {
+        special: true,
+        ...SPIKE.hit,
+        direction: { x: spike.facing, y: 1 },
+        knockback: impaleLaunch(spike.facing),
+        landPush: { side: spike.facing, ratio: 0 }
+    });
+    if (!landed) {
+        recallSpike(scene, spike);
+        return;
+    }
+    api.applyStun(scene, foe, SPIKE.impale.stunMs);
+    spike.phase = 'impaled';
+    spike.impaled = true;
+    spike.victim = foe;
+    spike.releaseAt = scene.time.now + SPIKE.impale.stunMs;
+    const half = spike.sprite.displayWidth / 2;
+    const center = { x: tip.x - spike.vx / speed * half, y: tip.y - spike.vy / speed * half };
+    spike.offset = { x: center.x - foe.x, y: center.y - foe.y };
+    spike.sprite.setPosition(center.x, center.y);
+}
+function updateImpaledCrowbar(scene, spike) {
+    const foe = spike.victim;
+    if (!foe?.active || scene.time.now >= spike.releaseAt) {
+        recallSpike(scene, spike);
+        return;
+    }
+    spike.sprite.setPosition(foe.x + spike.offset.x, foe.y + spike.offset.y);
+    if (!spike.hitGround && isGrounded(foe)) {
+        spike.hitGround = true;
+        scene.sound.play('spikeimpact');
+    }
 }
 function spikeCrowbar(api, scene, player) {
     if (crowbarOut(player)) return;
@@ -125,8 +196,8 @@ function updateFlyingCrowbar(api, scene, player, spike, seconds) {
                 return;
             }
             foe.flash?.();
-            api.landHit(scene, player, foe, { special: true, ...SPIKE.hit, direction: { x: spike.facing, y: 1 } });
-            break;
+            impale(api, scene, player, spike, foe, pathEntry(path, reach));
+            return;
         }
     }
     for (const platform of api.getMapPlatforms(scene)) {
@@ -174,6 +245,10 @@ function updateSpike(api, scene, player) {
     }
     const seconds = change / 1000;
     spike.outFor += change;
+    if (spike.phase === 'impaled') {
+        updateImpaledCrowbar(scene, spike);
+        return;
+    }
     if (spike.phase !== 'returning' && spike.outFor >= SPIKE.returnAfterMs) recallSpike(scene, spike);
     if (spike.phase === 'flying') {
         updateFlyingCrowbar(api, scene, player, spike, seconds);
@@ -638,15 +713,17 @@ export default {
     handleAttack: byVariant((api, scene, attacker, victim) => {
         if (attacker.activeGrab) {
             releaseGrab(api, scene, attacker, scene.time.now, true);
-        } else {
+        } else if (!weaponless(attacker)) {
             api.tryAttack(scene, attacker, victim, 'crowbaratk', 'crowbaratk');
         }
     }, demolitionist.handleAttack),
     aerialVariants: ['HOOKER'],
     upSpecialVariants: ['HOOKER', 'DEMOLITIONIST'],
     downSpecialVariants: ['HOOKER', 'DEMOLITIONIST'],
-    handleDirSpecial: byVariant((api, scene, attacker, direction, currentTime, victim) =>
-        tryGrab(api, scene, attacker, victim, direction, currentTime), demolitionist.handleDirSpecial),
+    handleDirSpecial: byVariant((api, scene, attacker, direction, currentTime, victim) => {
+        if (weaponless(attacker)) return;
+        tryGrab(api, scene, attacker, victim, direction, currentTime);
+    }, demolitionist.handleDirSpecial),
     handleNeutralSpecial: neutralSpecial,
     variantNeutralSpecials: { HOOKER: neutralSpecial, DEMOLITIONIST: demolitionist.neutral },
     update: (api, scene, player) => {
@@ -665,6 +742,8 @@ export default {
             }
             updateVault(scene, player);
             updateSpike(api, scene, player);
+            player.weaponHiddenByMove = weaponless(player);
+            if (weaponless(player)) player.nextAttackTime = Math.max(player.nextAttackTime ?? 0, scene.time.now + SPIKE.impale.attackLockMs);
         }
     },
     onDownslam: (api, scene, player) => {
@@ -679,9 +758,9 @@ export default {
         }
     },
     handleHorizantalTilt: byVariant((api, scene, attacker, victim) =>
-        tilt(api, scene, attacker, victim, 0.6, 1, 600), demolitionist.sideTilt),
+        weaponless(attacker) || tilt(api, scene, attacker, victim, 0.6, 1, 600), demolitionist.sideTilt),
     handleDownTilt: byVariant((api, scene, attacker, victim) =>
-        tilt(api, scene, attacker, victim, 0, 2, 300), demolitionist.downTilt),
+        weaponless(attacker) || tilt(api, scene, attacker, victim, 0, 2, 300), demolitionist.downTilt),
     handleUpTilt: byVariant((api, scene, attacker, victim) =>
-        tilt(api, scene, attacker, victim, 0, 0.88, 300), demolitionist.upTilt)
+        weaponless(attacker) || tilt(api, scene, attacker, victim, 0, 0.88, 300), demolitionist.upTilt)
 };

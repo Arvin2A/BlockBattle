@@ -33,7 +33,7 @@ import { updateUniversalMoves, isUniversalBusy, tryLedgeGrab, hideWeaponsForUniv
 import { clearStun } from './combat/stun.js';
 import { getAttackPose } from './combat/attackSprite.js';
 import { updateLaunchArc, updateLandingHitstun, isInvincible, applyVictimShakes, restoreVictimShakes, isVictimShaking } from './combat/knockback.js';
-import { clearShieldBreak, isAirDodgePhasing } from './combat/block.js';
+import { canAttackOutOfBlock, clearShieldBreak, isAirDodgePhasing, stopBlock } from './combat/block.js';
 import { toggleHitDebug } from './combat/hitDebug.js';
 import { addDebugButton } from './ui/debugButton.js';
 import { applySkin } from './combat/skins.js';
@@ -2913,6 +2913,7 @@ function handleAttackInput(scene, player, input, victim) {
         attackPressed = input.attack || input.attackPressed;
     }
     const ledgeGrab = input.attackPressed && tryLedgeGrab(scene, player, victim);
+    if (attackPressed && !ledgeGrab && canAttackOutOfBlock(scene, player)) stopBlock(scene, player);
     if (!attackPressed || ledgeGrab || isUniversalBusy(player) || player.stunned || (player.hitstun && !player.activeGrab)) return;
     const now = scene.time.now;
     if (inputMode[player.slot] !== 'keyboard' && !mobileControls[player.slot]?.attack) {

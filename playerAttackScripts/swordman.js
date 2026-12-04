@@ -36,7 +36,6 @@ const SHEATHE = {
 const QUICK_DRAW = {
     sound: 'quickdraw',
     hitDelayMs: 70,
-    extraWindupMs: 150,
     recoveryScale: 2,
     parryRange: 260,
     slash: {
@@ -128,42 +127,32 @@ function quickDraw(api, scene, player, victim) {
     player.inputLockReleasableAt = Infinity;
     player.releaseInputLock = null;
     player.setVelocityX(0);
-    api.setAttackSprite(player, 'sheatheatkwindup');
+    setSheathed(player, false);
+    player.combo = 0;
+    api.setAttackSprite(player, 'sheatheatk');
     const sequence = player.attackSequence;
     const unlockAim = api.lockAimDuringWindup(player);
     let stopWatching = () => {};
     const release = () => {
+        if (!player.drawing) return;
         unlockAim();
         stopWatching();
         player.drawing = false;
         player.inputLocked = false;
-        setSheathed(player, false);
     };
-    const slash = () => {
-        if (!player.drawing || player.attackSequence !== sequence) return;
-        release();
-        player.combo = 0;
-        api.setAttackSprite(player, 'sheatheatk');
-        scene.sound.play(QUICK_DRAW.sound);
-        api.afterWindup(scene, player, QUICK_DRAW.hitDelayMs, () => {
-            if (!player.active || player.hitstun) return;
-            api.strike(scene, player, victim, { ...QUICK_DRAW.slash, special: true });
-        });
-        player.nextAttackTime = scene.time.now + api.getAttackCooldown(player) * QUICK_DRAW.recoveryScale;
-    };
-    const holdWindup = () => scene.time.delayedCall(QUICK_DRAW.extraWindupMs, slash);
+    scene.sound.play(QUICK_DRAW.sound);
+    api.afterWindup(scene, player, QUICK_DRAW.hitDelayMs, () => {
+        if (!player.active || player.hitstun) return;
+        api.strike(scene, player, victim, { ...QUICK_DRAW.slash, special: true });
+    });
+    player.nextAttackTime = scene.time.now + api.getAttackCooldown(player) * QUICK_DRAW.recoveryScale;
     stopWatching = api.addSceneUpdateListener(scene, () => {
-        if (!player.drawing) return;
-        if (player.hitstun || !player.active) {
-            player.atk.off('animationcomplete-sheatheatkwindup', holdWindup);
-            player.atk.stop();
-            player.isAttacking = false;
+        if (!player.active || player.hitstun || !player.isAttacking || player.attackSequence !== sequence) {
             release();
             return;
         }
         player.setVelocityX(0);
     });
-    player.atk.once('animationcomplete-sheatheatkwindup', holdWindup);
 }
 
 function unlessSheathed(handler) {
@@ -833,7 +822,22 @@ function tryLungeCombo(api, scene, player, direction, currentTime) {
         });
     });
 }
-
+function updateLungeTurn(scene, player) {
+    if (!player.lungeSide || player.lungeTurned || !player.isUsingSideSpecial || player.hitstun) return;
+    const input = scene.playerInputs?.[player.slot] ?? {};
+    let backwards;
+    if (player.lungeSide < 0) {
+        backwards = input.right;
+    } else {
+        backwards = input.left;
+    }
+    if (!backwards) return;
+    player.lungeTurned = true;
+    player.lungeSide = -player.lungeSide;
+    player.lastDir = { x: player.lungeSide, y: player.lastDir.y };
+    player.facingX = player.lungeSide;
+    player.setVelocityX(player.lungeSide * LUNGE.speed);
+}
 function tryLunge(api, scene, player, direction, currentTime, animKey = 'swordatk') {
     //LUNGE: exclusive for the swordsman, this is performed by double tapping left or right
     // It launches the player forward in the direction they are lunging in
@@ -867,6 +871,8 @@ function tryLunge(api, scene, player, direction, currentTime, animKey = 'swordat
             side = 1;
         }
         player.setVelocityX(side * LUNGE.speed);
+        player.lungeSide = side;
+        player.lungeTurned = false;
         player.clipThroughPlayers = true;
 
         api.startSideSpecialCooldown(player, currentTime, lungecd);
@@ -877,6 +883,7 @@ function tryLunge(api, scene, player, direction, currentTime, animKey = 'swordat
             player.afterimage = false;
             player.clipThroughPlayers = false;
             if (!player.hitstun) player.setVelocityX(player.body.velocity.x / LUNGE.endSlowdown);
+            player.lungeSide = 0;
         });
 
         scene.time.delayedCall(LUNGE.hideMs, () => {
@@ -920,7 +927,10 @@ export default {
         sheatheatk: { x: -37.5, y: 8.8 }
     },
     textureAttackSpriteScales: { sheathe: 2 / 3, sheatheatk: 2 / 3 },
-    update: updateSheathe,
+    update: (api, scene, player) => {
+        updateSheathe(api, scene, player);
+        updateLungeTurn(scene, player);
+    },
     handleAttack: unlessSheathed((api, scene, attacker, victim) =>
         attack(api, scene, attacker, victim)),
     aerialVariants: ['LONGSWORD', 'DAGGER'],

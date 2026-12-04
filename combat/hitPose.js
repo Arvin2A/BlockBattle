@@ -16,8 +16,30 @@ export const HIT_POSE = {
     crashSquash: -0.45,
     crashHoldMs: 90,
     crashRebound: 170,
-    landPushGraceMs: 100
+    landPushGraceMs: 100,
+    tumbleLiftoffMs: 150
 };
+
+export function startTumble(player, dir, ms) {
+    const now = player.scene.time.now;
+    player.forcedTumble = { since: now, until: now + ms, hitAt: player.lastHitAt };
+    player.spinSpeed = (dir || 1) * HIT_POSE.tumbleDegreesPerSec;
+    player.hitPosed = true;
+}
+
+function stepForcedTumble(player, grounded, dt) {
+    const tumble = player.forcedTumble;
+    if (!tumble) return false;
+    const now = player.scene.time.now;
+    const replaced = player.lastHitAt !== tumble.hitAt;
+    const landed = grounded && now - tumble.since > HIT_POSE.tumbleLiftoffMs;
+    if (replaced || landed || now >= tumble.until) {
+        player.forcedTumble = null;
+        return false;
+    }
+    player.setAngle(player.angle + player.spinSpeed * dt);
+    return true;
+}
 
 function isGrounded(player) {
     const body = player.body;
@@ -59,6 +81,7 @@ export function updateHitPose(scene, players) {
         }
         const { x: vx, y: vy } = player.body.velocity;
         const grounded = isGrounded(player);
+        if (stepForcedTumble(player, grounded, dt)) continue;
         if (player.spinSpeed && grounded) {
             crashLand(player);
             continue;

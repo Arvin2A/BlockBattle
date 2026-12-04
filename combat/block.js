@@ -33,9 +33,9 @@ export const BLOCK = {
     cueEndScale: 2.3,
     cueAlpha: 0.9,
     cueMs: 220,
-    counterSelfFreezeMs: 120,
     specialCostScale: 0.85,
-    counterHop: { away: 80, height: 45 }
+    counterHop: { away: 80, height: 45 },
+    releaseLagMs: 100
 };
 
 export const AIR_DODGE = {
@@ -140,6 +140,7 @@ export function isAirDodging(player) {
 
 function startBlock(scene, player) {
     player.blocking = true;
+    player.blockLanded = false;
     player.blockStartedAt = scene.time.now;
     player.horizontalMovementActive = false;
 }
@@ -148,6 +149,12 @@ export function stopBlock(scene, player) {
     if (!player.blocking) return;
     player.blocking = false;
     player.shieldRegrowAt = scene.time.now + BLOCK.regrowDelayMs;
+    if (!player.blockLanded) player.blockReleaseLockUntil = scene.time.now + BLOCK.releaseLagMs;
+}
+
+export function canAttackOutOfBlock(scene, player) {
+    return Boolean(player.blocking && player.blockLanded && player.canAttack &&
+        scene.time.now >= (player.nextAttackTime ?? 0) && !attackLockedByBlock(scene, player));
 }
 
 function breakStunMs(player) {
@@ -275,7 +282,10 @@ export function canBreakGrab(player) {
 }
 
 export function raiseBlock(scene, player) {
-    if (!player.blocking) player.blockStartedAt = scene.time.now;
+    if (!player.blocking) {
+        player.blockStartedAt = scene.time.now;
+        player.blockLanded = false;
+    }
     player.blocking = true;
 }
 
@@ -340,13 +350,7 @@ export function blocksHit(scene, target, attacker, damage = 0, { minCost = BLOCK
     const stunMs = blockStunMs(target, now);
     const realCounter = !ranged && blockStyle(target, 'counter');
     const counters = !armored && (realCounter || (!ranged && rebound));
-    let maxArg;
-    if (counters) {
-        maxArg = BLOCK.counterSelfFreezeMs;
-    } else {
-        maxArg = stunMs;
-    }
-    target.freezeUntil = Math.max(target.freezeUntil ?? 0, now + maxArg);
+    target.blockLanded = true;
     const away = Math.sign(target.x - attacker.x) || (attacker.lastDir?.x ?? 1);
     target.setVelocityX(away * BLOCK.pushback);
     if (now - (target.lastBlockSoundAt ?? -Infinity) >= BLOCK.soundGapMs) {
@@ -399,5 +403,6 @@ export function deflects(scene, target, shooter, damage = 0, { shieldCost = null
 }
 
 export function attackLockedByBlock(scene, attacker) {
-    return scene.time.now < (attacker.blockPenaltyUntil ?? 0);
+    const now = scene.time.now;
+    return now < (attacker.blockPenaltyUntil ?? 0) || now < (attacker.blockReleaseLockUntil ?? 0);
 }

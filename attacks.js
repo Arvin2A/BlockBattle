@@ -30,6 +30,7 @@ import {
     deathRayAttackLocked,
     hitFreeze,
     isInvincible,
+    jitterVictim,
     HEAVY_KB_PERCENT,
     VIOLENT_KB_PERCENT,
     ULTRA_KB_PERCENT
@@ -46,6 +47,7 @@ import { damagePlank, damagePlanksInAttack, isBlockedByWall } from './combat/pla
 import { attackIsElligible, DEFAULT_BYPASS_OPTIONS, HITBOX, spriteRegion } from './combat/eligibility.js';
 import { blocksHit, deflects, releaseCounter, trackDeflectable, attackLockedByBlock } from './combat/block.js';
 import { startUpTiltArc, startUppercutArc, UP_TILT_RANGE } from './combat/universalMoves.js';
+import { startTumble } from './combat/hitPose.js';
 import { applyStun } from './combat/stun.js';
 import { applySkin } from './combat/skins.js';
 import {
@@ -238,7 +240,7 @@ export function pushAttack(scene, attacker, target, animKey, overrides = {}) {
     return hit;
 }
 
-export const UPPERCUT = { orbitDegrees: 65, localDegrees: 35, swingMs: 150, returnMs: 50, aimDegrees: 40, hitstun: 500 };
+export const UPPERCUT = { orbitDegrees: 65, localDegrees: 35, swingMs: 150, returnMs: 50, aimDegrees: 40, hitstun: 1000 };
 
 function aimsUp(attacker) {
     return (attacker.lastDir?.y ?? 0) < 0;
@@ -258,6 +260,7 @@ function uppercutSpec(attacker, facing, overrides) {
         onHit: (hitScene, victim) => {
             overrides.onHit?.(hitScene, victim);
             startUppercutArc(hitScene, attacker, victim);
+            startTumble(victim, facing, UPPERCUT.hitstun);
         }
     };
 }
@@ -332,7 +335,9 @@ export const AERIALS = {
     back: { range: 105, damage: 0.07, hitstun: 420, launch: { x: 1, y: -0.35, speed: 480, growth: 0.9 }, landingLagMs: 200 },
     up: { range: 105, extraReach: { back: 75, towardMove: 50 }, damage: 0.045, hitstun: 360, launch: { x: 0.15, y: -1, speed: 420, growth: 0.3 }, landingLagMs: 130 }
 };
-const AERIAL = { minMs: 220, recoveryMs: 350, hitFreeze: 0, landingSpeedScale: 0.4, landingSquash: -0.2, directionGraceMs: 150, extraStunMs: 100 };
+const AERIAL = { minMs: 220, recoveryMs: 350, hitFreeze: 0, landingSpeedScale: 0.4, landingSquash: -0.2, directionGraceMs: 150, maxExtraStunMs: 500, extraStunFullKB: 2, extraHitstunMs: 100, jitter: 4, jitterMs: 180 };
+const NEUTRAL_AIR = { speed: 2, holdExtraMs: 120, aimRange: 220, maxDownDegrees: 20, firstHit: { damage: 0.02, hitstun: 250, hold: true } };
+const BACK_AIR = { sweepDegrees: 180, sweepMs: 200, ease: 'Sine.easeOut' };
 
 export function hasAerials(attacker) {
     return Boolean(getCharacterScript(attacker)?.aerialVariants?.includes(attacker.variant));
@@ -402,8 +407,85 @@ function aerialKind(scene, attacker) {
     return 'back';
 }
 
-export function aerialAttack(scene, attacker, target, animKey, kind) {
-    const spec = { ...AERIALS[kind], ...getCharacterStat(attacker, 'aerials', null)?.[kind] };
+function aerialExtraStunMs(victim) {
+    const progress = Phaser.Math.Clamp((victim.KBmultiplier - 1) / (AERIAL.extraStunFullKB - 1), 0, 1);
+    return progress * AERIAL.maxExtraStunMs;
+}
+
+function holdInPlace(scene, victim, ms) {
+    const hitAt = victim.lastHitAt;
+    const until = scene.time.now + ms;
+    const release = addSceneUpdateListener(scene, () => {
+        if (!victim.active || victim.lastHitAt !== hitAt || scene.time.now >= until) {
+            release();
+            return;
+        }
+        victim.setVelocity(0, 0);
+    });
+}
+
+function neutralAirAim(attacker, target) {
+    if (!target?.active) return null;
+    const dx = target.x - attacker.x;
+    const dy = target.y - attacker.y;
+    const length = Math.hypot(dx, dy);
+    if (!length || length > NEUTRAL_AIR.aimRange) return null;
+    let side = Math.sign(dx);
+    if (!side) side = attacker.facingX || 1;
+    const below = Phaser.Math.RadToDeg(Math.atan2(dy, Math.abs(dx)));
+    const elevation = Phaser.Math.DegToRad(Math.min(below, NEUTRAL_AIR.maxDownDegrees));
+    const aim = { x: side * Math.cos(elevation), y: Math.sin(elevation) };
+    return { aim, degrees: Phaser.Math.RadToDeg(Math.atan2(aim.y, aim.x)) };
+}
+
+function weaponAngleToward(attacker, degrees) {
+    const facesRight = getCharacterScript(attacker)?.rightFacingAttackSprites?.includes(attacker.atk.texture.key) ?? false;
+    let angle = degrees;
+    if (attacker.atk.flipX === facesRight) angle -= 180;
+    return Phaser.Math.Angle.WrapDegrees(angle);
+}
+
+function sweepBackAerial(scene, attacker, facing) {
+    const sweep = { sequence: attacker.attackSequence, angle: 0, local: 0, keepVisible: true };
+    attacker.chargeCrash = sweep;
+    attacker.atk.anims.pause();
+    const apply = () => applyChargeCrash(attacker, sweep);
+    apply();
+    scene.tweens.add({
+        targets: sweep,
+        angle: -facing * BACK_AIR.sweepDegrees,
+        duration: BACK_AIR.sweepMs,
+        ease: BACK_AIR.ease,
+        onUpdate: apply,
+        onComplete: () => {
+            const ours = attacker.chargeCrash === sweep && attacker.active && attacker.attackSequence === sweep.sequence;
+            endChargeCrash(attacker, sweep);
+            if (ours) attacker.atk.anims.complete();
+        }
+    });
+}
+
+function secondJabAnim(scene, animKey) {
+    for (const key of [`${animKey}second`, `${animKey}third`]) {
+        if (scene.anims.exists(key)) return key;
+    }
+    return animKey;
+}
+
+function neutralAirJabs(scene, attacker, target, animKey) {
+    const gapMs = getAttackCooldown(attacker) / NEUTRAL_AIR.speed;
+    aerialAttack(scene, attacker, target, animKey, 'neutral', { speed: NEUTRAL_AIR.speed, spec: NEUTRAL_AIR.firstHit, holdMs: gapMs + NEUTRAL_AIR.holdExtraMs, attackerHoldMs: gapMs });
+    const sequence = attacker.attackSequence;
+    scene.time.delayedCall(gapMs, () => {
+        if (!attacker.active || attacker.hitstun || attacker.attackSequence !== sequence || !isAirborne(attacker)) return;
+        aerialAttack(scene, attacker, target, secondJabAnim(scene, animKey), 'neutral', { speed: NEUTRAL_AIR.speed, followUp: true });
+    });
+    return gapMs * 2;
+}
+
+export function aerialAttack(scene, attacker, target, animKey, kind, options = {}) {
+    const spec = { ...AERIALS[kind], ...getCharacterStat(attacker, 'aerials', null)?.[kind], ...options.spec };
+    const speed = options.speed ?? 1;
     const facing = attacker.facingX || 1;
     let aim;
     if (kind === 'back') {
@@ -419,11 +501,31 @@ export function aerialAttack(scene, attacker, target, animKey, kind) {
         back: () => -facing,
         up: () => facing
     }[kind];
-    const durationMs = Math.max(AERIAL.minMs, scene.anims.get(animKey)?.duration ?? 0);
+    let aimDegrees = null;
+    if (kind === 'neutral') {
+        const toward = neutralAirAim(attacker, target);
+        if (toward) {
+            aim = toward.aim;
+            aimDegrees = toward.degrees;
+        }
+    }
+    let spriteAim = aim;
+    if (kind === 'back') spriteAim = { x: facing, y: 0 };
+    const durationMs = Math.max(AERIAL.minMs, scene.anims.get(animKey)?.duration ?? 0) / speed;
     attacker.aerialActive = true;
-    attacker.aimLock = aim;
-    attacker.lastDir = { ...aim };
+    attacker.aimLock = spriteAim;
+    attacker.lastDir = { ...spriteAim };
     setAttackSprite(attacker, animKey);
+    const sequence = attacker.attackSequence;
+    if (speed !== 1) attacker.atk.anims.timeScale = speed;
+    let aimAngle = null;
+    if (aimDegrees !== null) {
+        aimAngle = weaponAngleToward(attacker, aimDegrees);
+        attacker.atkAngleOverride = aimAngle;
+        attacker.atk.setAngle(aimAngle);
+        if (attacker.atkPose?.sequence === sequence) attacker.atkPose.angle = aimAngle;
+    }
+    if (kind === 'back') sweepBackAerial(scene, attacker, facing);
     let spinTween = null;
     if (spec.spin) {
         attacker.atkAngleOverride = 0;
@@ -440,6 +542,7 @@ export function aerialAttack(scene, attacker, target, animKey, kind) {
     } else {
         bypassValue = {};
     }
+    if (options.followUp) bypassValue.ignoreCanAttack = true;
     if (spec.hitbox || spec.extraReach) {
         const moveX = attacker.lastMoveX || facing;
         bypassValue.hitbox = {
@@ -450,22 +553,30 @@ export function aerialAttack(scene, attacker, target, animKey, kind) {
     }
     const onAerialHit = (hitScene, victim) => {
         spec.onHit?.(hitScene, victim);
-        applyStun(hitScene, victim, victim.hitstunUntil - hitScene.time.now + AERIAL.extraStunMs);
+        applyStun(hitScene, victim, victim.hitstunUntil - hitScene.time.now + aerialExtraStunMs(victim));
+        jitterVictim(victim, AERIAL.jitter, AERIAL.jitterMs);
+        if (spec.hold) {
+            holdInPlace(hitScene, victim, options.holdMs ?? spec.hitstun);
+            holdInPlace(hitScene, attacker, options.attackerHoldMs ?? 0);
+        }
     };
+    let knockbackValue = aerialLaunch(spec.launch, sideOf);
+    if (spec.hold) knockbackValue = () => ({ x: 0, y: 0 });
+    const hitstun = spec.hitstun + AERIAL.extraHitstunMs;
     strike(scene, attacker, target, {
         range: spec.range,
         damage: spec.damage,
-        hitstun: spec.hitstun,
+        hitstun,
         hitstunGrowth: false,
         hitFreeze: AERIAL.hitFreeze,
         chargeFreeze: false,
         sound: 'light',
         missSound: 'miss',
         resetCombo: false,
-        decelerateAfter: spec.hitstun,
+        decelerateAfter: hitstun,
         bypass: bypassValue,
         direction: aim,
-        knockback: aerialLaunch(spec.launch, sideOf),
+        knockback: knockbackValue,
         onHit: onAerialHit
     });
     recoverAfterAttack(scene, attacker, { recovery: spec.recoveryMs ?? AERIAL.recoveryMs });
@@ -477,10 +588,12 @@ export function aerialAttack(scene, attacker, target, animKey, kind) {
         finished = true;
         removeCheck();
         spinTween?.stop();
+        if (attacker.attackSequence === sequence) attacker.atk.anims.timeScale = 1;
+        if (aimAngle !== null && attacker.atkAngleOverride === aimAngle) attacker.atkAngleOverride = null;
         attacker.aerialActive = false;
         if (!attacker.active) return;
         if (spec.spin) attacker.atkAngleOverride = null;
-        if (attacker.aimLock === aim) attacker.aimLock = null;
+        if (attacker.aimLock === spriteAim) attacker.aimLock = null;
         attacker.lastDir = { x: facing, y: 0 };
         if (!landed) return;
         hideAttackSprite(attacker);
@@ -495,9 +608,19 @@ export function aerialAttack(scene, attacker, target, animKey, kind) {
     });
 }
 
+function continuesComboUpward(attacker) {
+    return attacker.combo > 0 && attacker.comboTimer > 0 && aimsUp(attacker);
+}
+
 export function tryAerial(scene, attacker, target, animKey) {
     if (!hasAerials(attacker) || !isAirborne(attacker) || aimsDown(attacker)) return false;
-    aerialAttack(scene, attacker, target, animKey, aerialKind(scene, attacker));
+    if (continuesComboUpward(attacker)) return false;
+    const kind = aerialKind(scene, attacker);
+    if (kind === 'neutral') {
+        attacker.nextAttackTime = scene.time.now + neutralAirJabs(scene, attacker, target, animKey);
+        return true;
+    }
+    aerialAttack(scene, attacker, target, animKey, kind);
     attacker.nextAttackTime = scene.time.now + getAttackCooldown(attacker);
     return true;
 }
@@ -1276,6 +1399,8 @@ const sharedAttackHelpers = {
     platformsWithoutStandingPlatform,
     getGroundedPlatform,
     getAttackSpriteOffset,
+    getAttackSpriteFlipX,
+    getAttackSpriteAngle,
     applyKnockback,
     getAttackDamageScale,
     getHeatStat,

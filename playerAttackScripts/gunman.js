@@ -12,6 +12,8 @@ const MINI_SUPPRESS_MS = 150;
 const MINI_DURATION_MS = 1000;
 
 const SHOT_SHIELD_COST = 0.05;
+const EXPLOSION_BEAM = { color: 0xff9a2e };
+const NOZZLES = { gunmanatk: { x: 25, y: 4.5 } };
 const EXPLOSION_KNOCKBACK = { x: 600 * 0.75, y: 600 * 0.75 / 2, lift: 220 * 0.75 / 2, xGrowth: 0.5, maxY: 400 };
 
 function explosionLaunch(api, target, direction, damageScale) {
@@ -30,6 +32,30 @@ function explosionLaunch(api, target, direction, damageScale) {
     };
 }
 const EXPLOSION_SHIELD_COST = 0.4;
+
+function nozzlePoint(sprite) {
+    const textureKey = sprite.texture?.key?.replace(/_gold$/, '');
+    const local = NOZZLES[textureKey];
+    if (!local) return null;
+    let localX = local.x * sprite.scaleX;
+    if (sprite.flipX) localX = -localX;
+    const localY = local.y * sprite.scaleY;
+    const cos = Math.cos(sprite.rotation);
+    const sin = Math.sin(sprite.rotation);
+    return { x: sprite.x + localX * cos - localY * sin, y: sprite.y + localX * sin + localY * cos };
+}
+
+function holdGunPose(api, attacker, animation) {
+    const sprite = attacker.atk;
+    const textureKey = attacker.scene.anims.get(animation)?.frames[0]?.textureKey ?? animation;
+    const offset = api.getAttackSpriteOffset(attacker, textureKey);
+    sprite.setPosition(
+        attacker.x + attacker.lastDir.x * attacker.atkXOffset + offset.x,
+        attacker.y + attacker.lastDir.y * attacker.atkYOffset - 15 + offset.y
+    );
+    sprite.setFlipX(api.getAttackSpriteFlipX(attacker, textureKey));
+    sprite.setAngle(api.getAttackSpriteAngle(attacker));
+}
 
 function playShotAnimation(
     scene,
@@ -87,8 +113,13 @@ function createBeam(api, scene, attacker, candidates, sprite = attacker.atk, sho
     const directionY = shotDir.y / aimLength;
     const rayOriginX = attacker.x;
     const rayOriginY = attacker.y;
-    const visualOffsetX = sprite.x - rayOriginX;
-    const visualOffsetY = sprite.y - 10 - rayOriginY;
+    const nozzle = nozzlePoint(sprite);
+    let visualOffsetX = sprite.x - rayOriginX;
+    let visualOffsetY = sprite.y - 10 - rayOriginY;
+    if (nozzle) {
+        visualOffsetX = nozzle.x - rayOriginX;
+        visualOffsetY = nozzle.y - rayOriginY;
+    }
     const visualStartDistance = Math.max(
         0,
         visualOffsetX * directionX + visualOffsetY * directionY
@@ -116,8 +147,12 @@ function createBeam(api, scene, attacker, candidates, sprite = attacker.atk, sho
         obstacleDistance ?? 10000
     );
     const beamLength = Math.max(0, impactDistance - visualStartDistance);
-    const startX = rayOriginX + directionX * visualStartDistance;
-    const startY = rayOriginY + directionY * visualStartDistance;
+    let startX = rayOriginX + directionX * visualStartDistance;
+    let startY = rayOriginY + directionY * visualStartDistance;
+    if (nozzle) {
+        startX = nozzle.x;
+        startY = nozzle.y;
+    }
     const beam = scene.add.rectangle(
         startX + directionX * beamLength / 2,
         startY + directionY * beamLength / 2,
@@ -242,7 +277,9 @@ function reflectShot(api, scene, gunman, reflector, damage, isExplosion) {
     if (!gunman.active || api.isInvincible(gunman)) return;
     const back = { x: gunman.x - reflector.x, y: gunman.y - reflector.y };
     const muzzle = { x: reflector.x, y: reflector.y + 10 };
-    if (!createBeam(api, scene, reflector, [gunman], muzzle, back).hit) return;
+    let beamLook = {};
+    if (isExplosion) beamLook = EXPLOSION_BEAM;
+    if (!createBeam(api, scene, reflector, [gunman], muzzle, back, beamLook).hit) return;
     const length = Math.hypot(back.x, back.y) || 1;
     let yValue2;
     if (Math.abs(back.y / length) > 0.7) {
@@ -295,12 +332,14 @@ const BURST = { maxShots: 5, intervalMs: 80 };
 
 function burstShot(api, scene, attacker, victim) {
     if (scene.time.now < attacker.nextAttackTime || !attacker.canAttack || attacker.hitstun) return;
-    const shots = 1 + Math.round((BURST.maxShots - 1) * api.chargeFraction(attacker));
-    handleShot(api, scene, attacker, victim);
+    const fraction = api.chargeFraction(attacker);
+    const shots = 1 + Math.round((BURST.maxShots - 1) * fraction);
+    const explosive = fraction > 0;
+    handleShot(api, scene, attacker, victim, { explosive });
     for (let shot = 1; shot < shots; shot++) {
         scene.time.delayedCall(shot * BURST.intervalMs, () => {
             if (!attacker.active || attacker.hitstun || attacker.gunmanSpecialActive) return;
-            handleShot(api, scene, attacker, victim, { ignoreCooldown: true });
+            handleShot(api, scene, attacker, victim, { ignoreCooldown: true, explosive });
         });
     }
 }
@@ -326,7 +365,7 @@ function handleShot(api, scene, attacker, victim, options = {}) {
         shotDirPart = attacker.lastDir;
     }
     const shotDir = options.shotDir ?? shotDirPart;
-    const isExplosion = options.damageIncrement === undefined && attacker.combo >= 4;
+    const isExplosion = options.damageIncrement === undefined && (options.explosive || attacker.combo >= 4);
     if (options.isSpecial) {
         playShotAnimation(
             scene,
@@ -338,17 +377,21 @@ function handleShot(api, scene, attacker, victim, options = {}) {
         );
     } else {
         playShotAnimation(scene, attacker);
+        holdGunPose(api, attacker, 'gunmanatk');
     }
     if (!options.isSpecial && options.delayedSprite) {
         playShotAnimation(scene, attacker, options.delayedSprite, options.animationDelay);
     }
+    let beamLook = {};
+    if (isExplosion) beamLook = EXPLOSION_BEAM;
     const beams = [createBeam(
         api,
         scene,
         attacker,
         api.getEnemies(scene, attacker),
         options.sprite,
-        shotDir
+        shotDir,
+        beamLook
     )];
     victim = beams.find(beam => beam.target)?.target ?? null;
     beams.forEach(beam => {
