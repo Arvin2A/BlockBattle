@@ -4,7 +4,7 @@
 
 import { addSceneUpdateListener, spawnDirtBurst } from '../../combat/effects.js';
 import { modifierOptions } from '../../modifiers.js';
-import { hazardScale } from '../../combat/characterStats.js';
+import { hazardScale } from '../../combat/hazardResistance.js';
 
 const ICE = {
     holdMs: 500,

@@ -3,7 +3,7 @@
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
 import { encaseInIce } from './blizzardIce.js';
-import { hazardScale } from '../../combat/characterStats.js';
+import { hazardScale } from '../../combat/hazardResistance.js';
 
 export const INFINITE_SPAN = 268435455;
 

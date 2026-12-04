@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-03
+
+### Changed
+- LONGSWORD can turn around once during his LUNGE: press the other direction mid-lunge and he reverses at full lunge speed for the rest of it. His hit goes the new way too.
+
 ## 2026-12-02
 
 ### Added

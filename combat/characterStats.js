@@ -20,13 +20,6 @@ export function getHeatStat(player, key) {
     return getCharacterStat(player, 'heat', null)?.[key] ?? 1;
 }
 
-export function hazardScale(player) {
-    return 1 / getCharacterStat(player, 'hazardResistance', 1);
-}
-
-export function hazardWeakness(player, scale) {
-    return 1 - (1 - scale) * hazardScale(player);
-}
 
 export function getHeatBonus(player, key) {
     if (!player.heated) return 0;

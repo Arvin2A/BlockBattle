@@ -8,7 +8,7 @@ const MAX_FIGHTER_VELOCITY = 4294967295;
 const MAP_CENTER_X = 1000;
 import { getCharacterTexture } from './characterTextures.js';
 import { hasIdleAttackSprite } from './attacks.js';
-import { getCharacterScript } from './combat/characterStats.js';
+import { getCharacterScript, getCharacterStat } from './combat/characterStats.js';
 import { applySkin, chosenSkin, skinTextureKey } from './combat/skins.js';
 import { COLORS, FONTS } from './ui/theme.js';
 import { MATCH_LIVES, PLAYER_COLORS } from './matchModes.js';
@@ -84,6 +84,7 @@ export function initiatePlayers(scene, matchSettings) {
             combo: 0,
             comboTimer: 0,
             playerKBresistance: 1,
+            hazardResistance: getCharacterStat(p, 'hazardResistance', 1),
             attackSequence: 0,
             attackLockedFor: 0,
             attackBypassesHitstun: false,

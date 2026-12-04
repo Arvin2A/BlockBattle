@@ -47,7 +47,8 @@ import { runBotAI } from './scenes/GameScene/botAI.js';
 import { runBotAI as runLegacyBotAI } from './scenes/GameScene/botAILegacy.js'; // BENCHMARK-TEMP
 import { Map } from './scenes/GameScene/Map.js';
 import { getMapEvent } from './scenes/GameScene/mapEvents.js';
-import { getHeatStat, getCharacterStat, isSuppressed, hazardWeakness } from './combat/characterStats.js';
+import { getHeatStat, getCharacterStat, isSuppressed } from './combat/characterStats.js';
+import { hazardWeakness } from './combat/hazardResistance.js';
 import { updateBurn } from './combat/heat.js';
 import { getActiveKillZones, modifierOptions } from './scenes/MapAndModifierSelect.js';
 import UIPlugin from 'phaser4-rex-plugins/templates/ui/ui-plugin.js';

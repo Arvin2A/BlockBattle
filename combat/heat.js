@@ -2,7 +2,8 @@
 // Original source: https://github.com/Arvin2A/BlockBattle
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
-import { getCharacterStat, hazardScale } from './characterStats.js';
+import { getCharacterStat } from './characterStats.js';
+import { hazardScale } from './hazardResistance.js';
 import { isInvincible } from './knockback.js';
 
 export const HEAT = {
