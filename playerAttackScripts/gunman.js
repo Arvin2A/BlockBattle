@@ -13,6 +13,8 @@ const MINI_DURATION_MS = 1000;
 
 const SHOT_SHIELD_COST = 0.05;
 const EXPLOSION_BEAM = { color: 0xff9a2e };
+const CHARGE_SHOT_IMPACT = { style: 'blunt', tint: 0xffd21f };
+const RECOIL_IMPACT = { style: 'blunt', tint: 0xf5b800, scale: 1.5 };
 const NOZZLES = { gunmanatk: { x: 25, y: 4.5 } };
 const EXPLOSION_KNOCKBACK = { x: 600 * 0.75, y: 600 * 0.75 / 2, lift: 220 * 0.75 / 2, xGrowth: 0.5, maxY: 400 };
 
@@ -335,11 +337,12 @@ function burstShot(api, scene, attacker, victim) {
     const fraction = api.chargeFraction(attacker);
     const shots = 1 + Math.round((BURST.maxShots - 1) * fraction);
     const explosive = fraction > 0;
-    handleShot(api, scene, attacker, victim, { explosive });
+    handleShot(api, scene, attacker, victim, { explosive, silentReload: shots > 1 });
     for (let shot = 1; shot < shots; shot++) {
+        const silentReload = shot < shots - 1;
         scene.time.delayedCall(shot * BURST.intervalMs, () => {
             if (!attacker.active || attacker.hitstun || attacker.gunmanSpecialActive) return;
-            handleShot(api, scene, attacker, victim, { ignoreCooldown: true, explosive });
+            handleShot(api, scene, attacker, victim, { ignoreCooldown: true, explosive, silentReload });
         });
     }
 }
@@ -403,7 +406,7 @@ function handleShot(api, scene, attacker, victim, options = {}) {
         }
     });
     scene.sound.play('gunshot');
-    if (isExplosion) scene.sound.play('reload');
+    if (isExplosion && !options.silentReload) scene.sound.play('reload');
 
     let hitCount;
     if (victim) {
@@ -477,7 +480,11 @@ function handleShot(api, scene, attacker, victim, options = {}) {
         });
 
         if (!options.ignoreCombo) {
-            if (isExplosion) {
+            if (options.explosive) {
+                api.spawnImpact(scene, victim, CHARGE_SHOT_IMPACT, shotDir.x);
+                attacker.combo = 0;
+                attacker.comboTimer = 0;
+            } else if (isExplosion) {
                 api.spawnExplosion(scene, victim);
                 attacker.combo = 0;
                 attacker.comboTimer = 0;
@@ -515,8 +522,11 @@ const RECOIL = {
     chargeMs: 800 / 1.5,
     shake: 3,
     holdFrame: 1,
-    holdFallSpeed: 60,
-    holdSlow: 0.85,
+    chargeSpeedScale: 1.5,
+    speedRefreshMs: 100,
+    airDodgeScale: 1.5,
+    turnHoldMs: 150,
+    fireSlow: { scale: 0.5, ms: 500 },
     muzzle: 50,
     beam: { thickness: 12, color: 0xfff27a, fadeMs: 220 },
     damage: 0.5,
@@ -532,7 +542,6 @@ const RECOIL = {
         decelerateAfter: target => 500 * target.KBmultiplier,
         resetCombo: false
     },
-    push: { speed: 1540, ms: 220, endSlowdown: 3 },
     ring: { from: 55, to: 10, lineWidth: 3, color: 0xfff27a, alpha: { from: 0.35, to: 0.95 } },
     shakeScreen: { intensity: 7, ms: 220 }
 };
@@ -828,13 +837,21 @@ function startRecoilBlast(api, scene, attacker, direction, currentTime, victim) 
         alarm?.stop();
         alarm?.destroy();
     };
-    const end = () => {
+    const frontAim = { x: -aim.x, y: -aim.y };
+    const chargeLock = { x: facing, y: 0 };
+    attacker.aimLock = chargeLock;
+    attacker.canDodgeMidAttack = true;
+    attacker.airDodgeScale = RECOIL.airDodgeScale;
+    const end = ({ keepGun = false } = {}) => {
         removeCharge();
         stopAlarm();
-        if (gun.active) gun.destroy();
+        if (!keepGun && gun.active) gun.destroy();
         if (ring.active) ring.destroy();
         attacker.gunmanSpecialActive = false;
         attacker.isAttacking = false;
+        attacker.canDodgeMidAttack = false;
+        attacker.airDodgeScale = 1;
+        if (attacker.aimLock === chargeLock) attacker.aimLock = null;
     };
     const removeCharge = api.addSceneUpdateListener(scene, () => {
         if (!attacker.active || attacker.hitstun) {
@@ -847,16 +864,20 @@ function startRecoilBlast(api, scene, attacker, direction, currentTime, victim) 
             else gun.clearTint();
         }
         attacker.atk.setVisible(false);
-        attacker.setVelocity(attacker.body.velocity.x * RECOIL.holdSlow, Math.min(attacker.body.velocity.y, RECOIL.holdFallSpeed));
-        placeRecoilGun(gun, attacker, aim, facing, RECOIL.shake);
+        attacker.attackSlowScale = RECOIL.chargeSpeedScale;
+        attacker.attackSlowUntil = scene.time.now + RECOIL.speedRefreshMs;
+        placeRecoilGun(gun, attacker, frontAim, facing, RECOIL.shake);
         const t = Math.min(1, (scene.time.now - startedAt) / RECOIL.chargeMs);
         ring.setPosition(attacker.x, attacker.y)
             .setRadius(RECOIL.ring.from + (RECOIL.ring.to - RECOIL.ring.from) * t)
             .setStrokeStyle(RECOIL.ring.lineWidth, RECOIL.ring.color,
                 RECOIL.ring.alpha.from + (RECOIL.ring.alpha.to - RECOIL.ring.alpha.from) * t);
         if (t < 1) return;
-        placeRecoilGun(gun, attacker, aim, facing, 0);
         if (jamming) {
+            placeRecoilGun(gun, attacker, frontAim, facing, 0);
+            attacker.canDodgeMidAttack = false;
+            attacker.airDodgeScale = 1;
+            if (attacker.aimLock === chargeLock) attacker.aimLock = null;
             removeCharge();
             stopAlarm();
             ring.destroy();
@@ -865,9 +886,25 @@ function startRecoilBlast(api, scene, attacker, direction, currentTime, victim) 
             return;
         }
         attacker.recoilShotsLeft = recoilShotsLeft(attacker) - 1;
+        placeRecoilGun(gun, attacker, aim, facing, 0);
         fireRecoilBlast(api, scene, attacker, gun, aim, kind);
-        end();
-        recoilPush(api, scene, attacker, { x: -aim.x, y: -aim.y });
+        end({ keepGun: true });
+        turnAround(scene, attacker, aim.x || -facing);
+        scene.time.delayedCall(RECOIL.turnHoldMs, () => {
+            if (gun.active) gun.destroy();
+        });
+    });
+}
+
+function turnAround(scene, attacker, facingX) {
+    const turnLock = { x: facingX, y: 0 };
+    attacker.aimLock = turnLock;
+    attacker.lastDir = { ...turnLock };
+    attacker.facingX = facingX;
+    attacker.attackSlowScale = RECOIL.fireSlow.scale;
+    attacker.attackSlowUntil = scene.time.now + RECOIL.fireSlow.ms;
+    scene.time.delayedCall(RECOIL.fireSlow.ms, () => {
+        if (attacker.aimLock === turnLock) attacker.aimLock = null;
     });
 }
 
@@ -946,6 +983,7 @@ function landRecoilBlast(api, scene, shooter, target, kind, aim, scale) {
         ...RECOIL.hit,
         damage: RECOIL.damage * scale,
         knockback: { x: RECOIL.hit.knockback.x * knockbackScale, y: RECOIL.hit.knockback.y * knockbackScale },
+        impact: RECOIL_IMPACT,
         direction: aim
     });
 }
@@ -956,24 +994,6 @@ function deflectRecoilBlast(api, scene, reflector, kind, scale) {
     const muzzle = { x: reflector.x, y: reflector.y + 10 };
     scene.sound.play('recoilShot');
     piercingRecoilBeam(api, scene, reflector, muzzle, aim, kind, scale);
-}
-
-function recoilPush(api, scene, attacker, dir) {
-    if (!attacker.active || attacker.hitstun) return;
-    attacker.isUsingSideSpecial = true;
-    attacker.hasHitSideSpecial = true;
-    attacker.afterimage = true;
-    attacker.body.setAllowGravity(false);
-    attacker.setVelocity(dir.x * RECOIL.push.speed, dir.y * RECOIL.push.speed);
-    api.startDashTrail(attacker, RECOIL.push.ms);
-    scene.time.delayedCall(RECOIL.push.ms, () => {
-        attacker.body.setAllowGravity(true);
-        attacker.isUsingSideSpecial = false;
-        attacker.afterimage = false;
-        if (attacker.active && !attacker.hitstun) {
-            attacker.setVelocity(attacker.body.velocity.x / RECOIL.push.endSlowdown, attacker.body.velocity.y / RECOIL.push.endSlowdown);
-        }
-    });
 }
 
 const SHOTGUN = {
@@ -1073,6 +1093,7 @@ export default {
     },
     handleAttack: burstShot,
     chargeStyle: 'burst',
+    tapChargestAttack: true,
     specialMeter: recoilMeter,
     upSpecialVariants: ['CRAZER'],
     downSpecialVariants: ['CRAZER'],

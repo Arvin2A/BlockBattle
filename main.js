@@ -1073,13 +1073,14 @@ function create() {
     const p1guide = this.add.image(475, 65, 'p1guide');
     p1guide.setAlpha(0.65);
     this.hud.add(p1guide);
-    const p2guide = this.add.image(850, 65, 'p2guide');
+    const p2guide = this.add.image(P2_GUIDE.x, P2_GUIDE.y, 'p2guide').setScale(P2_GUIDE.scale);
     p2guide.setAlpha(0.65);
     this.hud.add(p2guide);
     if (this.online || simulationMode) {
         p1guide.setVisible(false);
         p2guide.setVisible(false);
     }
+    if (botMode) p2guide.setVisible(false);
 
 
     createGameAnimations(this);
@@ -1771,6 +1772,7 @@ function spawnAfterimage(scene, player) {
     );
 
     ghost.setFrame(player.frame.name);
+    applySkin(ghost, player.skin);
     ghost.setScale(player.scaleX * visual.scaleX, player.scaleY * visual.scaleY);
     ghost.setFlipX(player.flipX);
 
@@ -2559,6 +2561,7 @@ function updateKB(scene) {
         if (clipped) speedScaling *= CLIPPED_SPEED_SCALE;
         if (isSuppressed(player)) speedScaling *= SUPPRESSED_SPEED_SCALE;
         speedScaling *= player.moveSpeedScale ?? 1;
+        speedScaling *= player.grassSpeedScale ?? 1;
         if (scene.time.now < (player.attackSlowUntil ?? 0)) speedScaling *= player.attackSlowScale ?? 1;
         if (player.attackCharge) speedScaling *= CHARGE.moveSpeedScale;
         speedScaling *= weather?.speedScale ?? 1;
@@ -2922,7 +2925,8 @@ function handleAttackInput(scene, player, input, victim) {
     if (player.canAttack && now >= (player.nextAttackTime ?? 0)) aimFromInput(player, input);
     const recentDirection = ['up', 'down', 'left', 'right'].find(dir => now - player.lastInput[dir] < tiltThreshold) ?? null;
     const moving = atChargeSpeed(player);
-    const trigger = player.attackTrigger ?? getAttackTrigger();
+    let trigger = player.attackTrigger ?? getAttackTrigger();
+    if (trigger == 'BOTH' && getCharacterStat(player, 'tapChargesAttack', false)) trigger = 'CHARGE ATKS';
     let chargeTrigger = false;
     if (trigger === 'BOTH') {
         chargeTrigger = moving;
@@ -2952,6 +2956,24 @@ function handleAttackInput(scene, player, input, victim) {
     }
 }
 
+const P2_GUIDE = { x: 872, y: 58, scale: 0.8 };
+
+function heldAboveFloor(scene, holder, target, x, y) {
+    const body = target.body;
+    const shiftX = x - target.x;
+    const bottom = y + (body.bottom - target.y);
+    let floor = null;
+    for (const platform of getMapPlatforms(scene)) {
+        const surface = platform.body;
+        const overlapsX = body.right + shiftX > surface.left && body.left + shiftX < surface.right;
+        const belowHolder = surface.top >= holder.body.bottom - TUNNEL_LAND_SLOP;
+        if (!overlapsX || !belowHolder || bottom <= surface.top) continue;
+        if (floor === null || surface.top < floor) floor = surface.top;
+    }
+    if (floor === null) return y;
+    return floor - (body.bottom - target.y);
+}
+
 function updateFighterBookkeeping(scene, player) {
     catchPlatformTunneling(scene, player);
 
@@ -2961,14 +2983,18 @@ function updateFighterBookkeeping(scene, player) {
         if (grab.follow) {
             grab.follow();
         } else {
-            target.setPosition(player.x + grab.offset.x, player.y + grab.offset.y);
+            const heldX = player.x + grab.offset.x;
+            target.setPosition(heldX, heldAboveFloor(scene, player, target, heldX, player.y + grab.offset.y));
             target.setVelocity(0, 0);
             target.body.allowGravity = false;
             player.atk.x = player.x + grab.atkOffset.x;
             player.atk.y = player.y + grab.atkOffset.y;
             player.atk.setFlipX(grab.atkFlipX);
             player.atk.setAngle(grab.atkAngle);
-            if (grab.aim) aimGrabbedWeapon(player.atk, grab, target);
+            if (grab.aim) {
+                const hook = aimGrabbedWeapon(player.atk, grab, target);
+                target.setPosition(hook.x, heldAboveFloor(scene, player, target, hook.x, hook.y));
+            }
             player.atk.setVisible(true);
         }
     }
@@ -3087,7 +3113,10 @@ function aimGrabbedWeapon(sprite, grab, target) {
         tipX = grab.aim.tip.x;
     }
     sprite.setOrigin(originX, grab.aim.originY).setPosition(handX, handY);
-    sprite.setRotation(Math.atan2(target.y - handY, target.x - handX) - Math.atan2(grab.aim.tip.y, tipX));
+    const toTarget = Math.atan2(target.y - handY, target.x - handX);
+    sprite.setRotation(toTarget - Math.atan2(grab.aim.tip.y, tipX));
+    const reach = Math.hypot(grab.aim.tip.x, grab.aim.tip.y) * sprite.scaleX;
+    return { x: handX + Math.cos(toTarget) * reach, y: handY + Math.sin(toTarget) * reach };
 }
 
 function positionAttachments(scene, player) {
@@ -3372,6 +3401,7 @@ function creditScorer(scene, loser) {
 function knockOut(scene, loser) {
     loser.koLockedUntil = scene.time.now + KO_LOCK_MS;
     loser.lives -= 1;
+    loser.grassCutBase = loser.grassCutCount ?? 0;
     clearStatusEffects(loser);
     updateLifeBar(loser);
     if (modifierOptions.SUDDEN_DEATH.enabled) {

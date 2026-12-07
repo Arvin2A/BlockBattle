@@ -159,7 +159,7 @@ function overlapsOnAxis(axis, a, b) {
     return aMax >= bMin && bMax >= aMin;
 }
 
-function boxesOverlap(box, hurtCorners) {
+export function boxesOverlap(box, hurtCorners) {
     const axes = [{ x: 1, y: 0 }, { x: 0, y: 1 }];
     for (let i = 0; i < box.length; i++) {
         const next = box[(i + 1) % box.length];

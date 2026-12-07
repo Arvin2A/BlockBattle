@@ -9,8 +9,9 @@ import { addSceneUpdateListener } from './effects.js';
 import { damagePlanksInAttack } from './planks.js';
 import { cutGrassInSwing } from './grass.js';
 import { hideAttackSprite } from './attackSprite.js';
-import { getAttackCooldown, getAttackDamageScale, getHitSound, getKnockbackResistance } from './characterStats.js';
+import { getAttackCooldown, getAttackDamageScale, getCharacterStat, getHitSound, getKnockbackResistance } from './characterStats.js';
 import { blocksHit } from './block.js';
+import { showHitImpact } from './impacts.js';
 
 const PLUNGE_KNOCKBACK_BONUS = 1.0;
 const HORIZONTAL_MAX_UPWARD_LAUNCH = 500;
@@ -250,7 +251,8 @@ export function landHit(scene, attacker, target, spec = {}) {
         special = false,
         holdsOnLanding = false,
         landPush = null,
-        power: basePower = 1
+        power: basePower = 1,
+        impact = null
     } = spec;
     if (target.uninterruptible || target.eliminated || isTeammate(attacker, target)) return false;
     if (!unblockable && blocksHit(scene, target, attacker, damage, { ranged, shieldCost, armored, deferCounter, special })) return false;
@@ -319,14 +321,19 @@ export function landHit(scene, attacker, target, spec = {}) {
     if (launch) {
         let launchDelay;
         let fixedLaunch = Boolean(spec.fixedLaunch);
+        let unscaled = fixedLaunch;
         if (knockback && typeof knockback === 'object') {
             launchDelay = knockback.delay ?? 0;
             if (knockback.growth === false || Number.isFinite(knockback.maxDamageScale)) fixedLaunch = true;
+            unscaled = fixedLaunch || knockback.scaleWithDamage === false;
         } else {
             launchDelay = 0;
         }
+        let launchImpact = impact;
+        if (launchImpact === null && unscaled) launchImpact = 'wee';
         const launchNow = () => {
-            applyKnockback(scene, target, launch.x, launch.y, { noDeathRay, ignoreResistance: skipLaunchResistance, attacker, fixedLaunch });
+            const launchSpeed = applyKnockback(scene, target, launch.x, launch.y, { noDeathRay, ignoreResistance: skipLaunchResistance, attacker, fixedLaunch });
+            showHitImpact(scene, attacker, target, launchSpeed, launch.x, launchImpact);
             let landPushX = null;
             if (landPush) landPushX = landPush.side * Math.max(0, launch.y) * landPush.ratio;
             markDownwardLaunch(target, launch.y, holdsOnLanding, landPushX);
@@ -337,6 +344,8 @@ export function landHit(scene, attacker, target, spec = {}) {
         } else {
             launchNow();
         }
+    } else if (impact) {
+        showHitImpact(scene, attacker, target, 0, direction?.x ?? 0, impact);
     }
 
     if (decelerateAfter !== null) {
@@ -354,6 +363,7 @@ export function landHit(scene, attacker, target, spec = {}) {
         attacker.combo = 0;
         attacker.comboTimer = 0;
     }
+    getCharacterStat(attacker, 'onLandedHit', null)?.(scene, attacker, target, spec);
     return true;
 }
 

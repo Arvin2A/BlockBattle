@@ -399,6 +399,11 @@ function isOnFloor(api, scene, player) {
     });
 }
 
+function trapperImpact(player) {
+    if (harpoonsLeft(player) > 0) return { style: 'smallSharp' };
+    return { style: 'blunt' };
+}
+
 export function harpoonsLeft(player) {
     return player.harpoons ?? MAX_HARPOONS;
 }
@@ -1107,6 +1112,7 @@ function netFoe(api, scene, owner, target, duration, holdInPlace) {
         resetCombo: false,
         noDeathRay: true,
         unblockable: true,
+        impact: 'wee',
         knockback: () => ({ x: 0, y: Math.max(0, target.body.velocity.y) }),
         onHit: () => {
             target.nettedUntil = now + duration;
@@ -1825,7 +1831,8 @@ export default {
     attackCooldown: 275,
     hitSounds: { finisher: 'rodthirdhitsfx' },
     variantStats: {
-        TRAPPER: { hitSounds: { light: 'axeslash1', finisher: 'slash' }, armColor: 0x4b4d5a, chargePose: 'tuck', chargedAttack: false }
+        ANGLER: { impact: { style: 'wee' } },
+        TRAPPER: { impact: trapperImpact, hitSounds: { light: 'axeslash1', finisher: 'slash' }, armColor: 0x4b4d5a, chargePose: 'tuck', chargedAttack: false }
     },
     // The rod and harpoon sheets are drawn facing right with the arms on the left of each frame.
     rightFacingAttackSprites: ['fishslap', 'rodatk', 'linelessrod', 'reelin', 'harpoonatk', 'harpoonlessatk', 'netthrow'],

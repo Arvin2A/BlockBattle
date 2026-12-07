@@ -3,6 +3,7 @@
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
 import { preloadGoldTextures } from '../../combat/skins.js';
+import { preloadImpactTextures } from '../../combat/impacts.js';
 import { MASTERY_ICON_FILES, UPCOMING_ACHIEVEMENTS } from '../../achievements.js';
 
 export function preloadAchievementsButton() {
@@ -238,7 +239,18 @@ export function preload() {
             frameHeight: 75
         }
     );
+    this.load.spritesheet(
+        'upgrassGrowMalevolent',
+        'assets/effects/upGrass-malevolent.png',
+        {
+            frameWidth: 75,
+            frameHeight: 75
+        }
+    );
+    this.load.image('ingrass', 'assets/effects/ingrass.png');
+    this.load.image('ingrassMalevolent', 'assets/effects/ingrass-malevolent.png');
     this.load.image('impactcrater', 'assets/effects/impactcrater.png');
+    preloadImpactTextures(this.load);
 
 
 
@@ -337,6 +349,7 @@ export function preload() {
     this.load.audio('slatelight1', 'audio/slatelight1.wav');
     this.load.audio('slatelight2', 'audio/slatelight2.wav');
     this.load.audio('slateheal', 'audio/slateheal.wav');
+    this.load.audio('grasstick', 'audio/grasstick.wav');
 
     // =====================================================
     // AUDIO - CROWBARMAN
@@ -669,7 +682,7 @@ export function preloadFighterSprites() {
 
     this.load.image(
         'slasheffect',
-        'assets/sprites/scytheman/slasheffect.png'
+        'assets/impact/slasheffect.png'
     );
 
     this.load.spritesheet(
@@ -899,7 +912,7 @@ export function preloadFighterSprites() {
     );
     this.load.spritesheet(
         'explosion',
-        'assets/effects/explosion.png',
+        'assets/impact/explosion.png',
         {
             frameWidth: 120,
             frameHeight: 200

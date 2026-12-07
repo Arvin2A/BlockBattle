@@ -11,6 +11,7 @@ import {
 import { getKnockbackResistance } from './characterStats.js';
 import { getFighters as getAllFighters } from './targets.js';
 import { KILLZONE } from './borders.js';
+import { spawnGroundImpact } from './impacts.js';
 
 export const STRONG_KB_PERCENT = 60;
 export const HEAVY_KB_PERCENT = 100;
@@ -240,6 +241,7 @@ function startLaunchArc(scene, target, vx, vy) {
 }
 
 const DOWN_LAUNCH_REBOUND = { scale: 0.45, minFallSpeed: 250, maxSpeed: 650, keepX: 0.6 };
+const DOWN_LAUNCH_DUST_SPEED = 700;
 
 export function markDownwardLaunch(target, vy, keepHitstun = false, landPushX = null) {
     const body = target.body;
@@ -261,6 +263,7 @@ export function updateLandingHitstun(player) {
         return;
     }
     if (player.scene.time.now <= launch.since || body.velocity.y < 0) return;
+    if (launch.fallSpeed >= DOWN_LAUNCH_DUST_SPEED) spawnGroundImpact(player.scene, player, 0, -1);
     if (launch.landPushX !== null && launch.landPushX !== undefined) {
         player.downLaunch = null;
         player.landPushedAt = player.scene.time.now;

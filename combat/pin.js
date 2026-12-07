@@ -3,6 +3,7 @@
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
 import { addSceneUpdateListener, spawnDirtBurst, triggerScreenShake } from './effects.js';
+import { spawnGroundImpact } from './impacts.js';
 
 export function isGrounded(player) {
     return player.body.blocked.down || player.body.touching.down;
@@ -69,6 +70,7 @@ export function pinTarget(scene, player, target, {
             if (isGrounded(target)) {
                 startPin();
                 slamImpact(scene, target);
+                spawnGroundImpact(scene, target, 0, -1);
                 scene.sound.play('slamimpact');
             } else {
                 target.setVelocity(0, crashSpeed);

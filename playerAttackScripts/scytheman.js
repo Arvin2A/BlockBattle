@@ -8,6 +8,10 @@ import { isGrounded, pinTarget, slamImpact } from '../combat/pin.js';
 import { addSceneUpdateListener } from '../combat/effects.js';
 import { applySkin } from '../combat/skins.js';
 import { jitterVictim } from '../combat/knockback.js';
+import { smackAftermath } from '../combat/universalMoves.js';
+import { getAttackSpriteScale } from '../combat/attackSprite.js';
+import { makeGrassMalevolent, ownGrassNear, getGrassPlatform, hasOwnGrassNear, plantGrass, grassCutsThisStock } from '../combat/grass.js';
+import { getMapPlatforms } from '../attacks.js';
 
 function tilt(api, scene, attacker, victim, xMul, yMul, kbTime) {
     api.tiltAttack(scene, attacker, victim, {
@@ -89,7 +93,7 @@ function tryAttack2(api, scene, attacker, target, animKey, thirdAnimKey) {
     api.slowWhileAttacking(scene, attacker, LANDSCAPER_SWING.swingSpeedScale, cooldown);
     attacker.nextAttackTime = scene.time.now + cooldown;
 }
-const GRASS_CUT_RESISTANCE = { perCut: 0.01, max: 1 };
+const GRASS_CUT_RESISTANCE = { perCut: 0.005, max: 0.5 };
 
 const SLAM = {
     radius: 75,
@@ -225,6 +229,7 @@ function landGruelingSlam(api, scene, player, target, scythe, facing, options = 
         hitstunGrowth: false,
         hitFreeze: 90,
         sound: 'slamimpact',
+        impact: options.impact ?? 'wee',
         noDeathRay: true,
         resetCombo: false,
         knockback: () => {
@@ -322,6 +327,7 @@ function tryUpReap(api, scene, player, target, currentTime) {
                         range: UP_REAP.range,
                         damage: UP_REAP.damage,
                         unblockable: true,
+                        impact: 'blunt',
                         direction: { x: 0, y: -1 },
                         bypass: { allowTargetBelow: false, direction: { x: 0, y: -1 }, minDot: UP_REAP.minDot }
                     });
@@ -405,6 +411,7 @@ function tryWhirlDrop(api, scene, player, currentTime) {
             hitstunGrowth: false,
             hitFreeze: 90,
             sound: 'slamimpact',
+            impact: 'wee',
             noDeathRay: true,
             resetCombo: false,
             direction: { x: 0, y: 1 },
@@ -456,6 +463,7 @@ function tryWhirlDrop(api, scene, player, currentTime) {
         }
         if (isGrounded(player)) {
             slamImpact(scene, player);
+            api.spawnGroundImpact(scene, player, 0, -1);
             scene.sound.play('slamimpact');
             fadeScythe(scene, scythe);
             end();
@@ -464,7 +472,7 @@ function tryWhirlDrop(api, scene, player, currentTime) {
 }
 
 const SOW = {
-    seeds: 7,
+    seeds: 11,
     cooldownMs: 250,
     spreadX: { min: 120, step: 70 },
     launchY: -380,
@@ -474,27 +482,218 @@ const SOW = {
     grassSpacing: 40
 };
 
-function sow(api, scene, player) {
-    const now = scene.time.now;
-    if (player.hitstun || player.freeze) return;
-    if (now < (player.nextSowTime ?? 0)) return;
-    player.nextSowTime = now + SOW.cooldownMs;
+const PLANTATION = {
+    chargeMs: 1000,
+    maxHoldMs: 1500,
+    botChargeMs: 500,
+    maxScale: 2,
+    chargeDegrees: -105,
+    pivotInMs: 200,
+    chargeTint: 0xff1a1a,
+    chargeMoveScale: 0.5,
+    range: LANDSCAPER_SWING.reach,
+    damage: { min: 0.08, max: 0.16 },
+    hitstun: 980,
+    hitFreeze: 90,
+    recoveryMs: 350,
+    tintClearMs: 400,
+    slamMs: 80,
+    slamSpeed: 2.2,
+    seedColor: 0xb3121f,
+    impact: { style: 'sharp', tint: 0xff2a2a }
+};
 
+const HIT_SEEDS = { min: 1, max: 2, speedX: { min: 80, max: 260 } };
+const SEED_HELPERS = { getMapPlatforms, getGrassPlatform, hasOwnGrassNear, plantGrass, addSceneUpdateListener };
+
+function spurtHitSeeds(scene, attacker, target, spec) {
+    if (spec.seeds === false || !target?.active) return;
+    const count = Phaser.Math.Between(HIT_SEEDS.min, HIT_SEEDS.max);
+    for (let i = 0; i < count; i++) {
+        let side = 1;
+        if (Math.random() < 0.5) side = -1;
+        const speed = Phaser.Math.Between(HIT_SEEDS.speedX.min, HIT_SEEDS.speedX.max);
+        throwSeed(SEED_HELPERS, scene, attacker, side * speed, { from: target });
+    }
+}
+
+function sowFacing(player) {
     let facingPart;
     if (player.flipX) {
         facingPart = -1;
     } else {
         facingPart = 1;
     }
-    const facing = player.lastDir.x || facingPart;
+    return player.lastDir.x || facingPart;
+}
+
+function throwSowSeeds(api, scene, player, facing) {
     scene.sound.play('whoosh');
     for (let i = 0; i < SOW.seeds; i++) {
         throwSeed(api, scene, player, facing * (SOW.spreadX.min + i * SOW.spreadX.step));
     }
 }
 
-function throwSeed(api, scene, player, velocityX) {
-    const seed = scene.add.circle(player.x, player.y - 10, SOW.radius, SOW.color)
+function spurtMalevolentSeeds(api, scene, player, target) {
+    for (let i = 0; i < SOW.seeds; i++) {
+        let side = 1;
+        if (i % 2 === 1) side = -1;
+        const speed = SOW.spreadX.min + Math.floor(i / 2) * SOW.spreadX.step;
+        throwSeed(api, scene, player, side * speed, { from: target, malevolent: true });
+    }
+}
+
+function plantationScale(charge, fraction) {
+    return charge.baseScale * (1 + (PLANTATION.maxScale - 1) * fraction);
+}
+
+function malevolentPlantation(api, scene, player) {
+    const now = scene.time.now;
+    if (player.plantationCharge || player.hitstun || player.freeze || !player.canAttack) return;
+    if (now < (player.nextSowTime ?? 0)) return;
+    const facing = sowFacing(player);
+    player.plantationCharge = { startedAt: now, facing, baseScale: getAttackSpriteScale(player, 'scytheatk') };
+    player.aimLock = { x: facing, y: 0 };
+    player.lastDir = { x: facing, y: 0 };
+    player.canAttack = false;
+    player.atk.stop();
+    api.positionAttackSprite(player, 'scytheatk');
+    player.atk.setTexture('scytheatk', 0);
+    player.isAttacking = true;
+    player.atkPose = null;
+    player.atkAngleOverride = 0;
+    player.weaponPivot = { degrees: 0 };
+}
+
+function endPlantationCharge(player) {
+    player.plantationCharge = null;
+    player.atkAngleOverride = null;
+    player.weaponPivot = null;
+    if (player.aimLock?.y === 0) player.aimLock = null;
+}
+
+function cancelPlantation(api, player) {
+    endPlantationCharge(player);
+    player.atk.clearTint();
+    player.isAttacking = false;
+    player.canAttack = true;
+    api.hideAttackSprite(player);
+}
+
+function updatePlantationCharge(api, scene, player) {
+    const charge = player.plantationCharge;
+    if (!charge) return;
+    if (!player.active || player.hitstun || player.freeze) {
+        cancelPlantation(api, player);
+        return;
+    }
+    const now = scene.time.now;
+    const elapsed = now - charge.startedAt;
+    const fraction = Math.min(1, elapsed / PLANTATION.chargeMs);
+    player.atk.setScale(plantationScale(charge, fraction));
+    player.atk.setTint(lerpColor(0xffffff, PLANTATION.chargeTint, fraction));
+    const pivotDegrees = charge.facing * PLANTATION.chargeDegrees * Math.min(1, elapsed / PLANTATION.pivotInMs);
+    player.atkAngleOverride = pivotDegrees;
+    player.weaponPivot = { degrees: pivotDegrees };
+    player.attackSlowUntil = now + 50;
+    player.attackSlowScale = PLANTATION.chargeMoveScale;
+    let held = Boolean(scene.playerInputs?.[player.slot]?.special);
+    if (player.isBot) held = elapsed < PLANTATION.botChargeMs;
+    if (held && elapsed < PLANTATION.maxHoldMs) return;
+    releasePlantation(api, scene, player, charge, fraction);
+}
+
+function releasePlantation(api, scene, player, charge, fraction) {
+    endPlantationCharge(player);
+    const now = scene.time.now;
+    player.nextSowTime = now + SOW.cooldownMs;
+    const scale = plantationScale(charge, fraction);
+    api.setAttackSprite(player, 'scytheatk');
+    player.atk.setScale(scale);
+    player.atk.setTint(lerpColor(0xffffff, PLANTATION.chargeTint, fraction));
+    scene.sound.play('whoosh', { rate: 1 - 0.25 * fraction });
+    const sequence = player.attackSequence;
+    scene.time.delayedCall(PLANTATION.tintClearMs, () => {
+        if (player.attackSequence === sequence) player.atk.clearTint();
+    });
+    const target = api.nearestEnemy(scene, player);
+    let hit = false;
+    if (target) {
+        hit = api.strike(scene, player, target, {
+            special: true,
+            range: PLANTATION.range * scale / charge.baseScale,
+            damage: Phaser.Math.Linear(PLANTATION.damage.min, PLANTATION.damage.max, fraction),
+            plankDamage: 0.1,
+            hitstun: PLANTATION.hitstun,
+            hitstunGrowth: false,
+            hitFreeze: PLANTATION.hitFreeze,
+            sound: 'slamimpact',
+            impact: PLANTATION.impact,
+            noDeathRay: true,
+            resetCombo: false,
+            bypass: { ignoreCanAttack: true },
+            onHit: (hitScene, victim) => victim.flash(),
+            seeds: false,
+            missSound: 'miss'
+        });
+    }
+    if (hit) {
+        plantationSlam(api, scene, player, target, charge.facing);
+    } else {
+        throwSowSeeds(api, scene, player, charge.facing);
+    }
+    scene.time.delayedCall(PLANTATION.recoveryMs, () => {
+        if (!player.plantationCharge) player.canAttack = true;
+    });
+}
+
+function groundBelow(api, scene, target) {
+    const body = target.body;
+    let best = null;
+    for (const platform of api.getMapPlatforms(scene)) {
+        if (!platform.active || !platform.body?.enable) continue;
+        if (target.x < platform.body.left || target.x > platform.body.right) continue;
+        if (platform.body.top < body.bottom - 4) continue;
+        if (!best || platform.body.top < best.body.top) best = platform;
+    }
+    return best;
+}
+
+function plantationSlam(api, scene, player, target, facing) {
+    const ground = groundBelow(api, scene, target);
+    if (!ground) {
+        api.applyKnockback(scene, target, 0, SLAM.crashSpeed, { noDeathRay: true, attacker: player });
+        spurtMalevolentSeeds(api, scene, player, target);
+        return;
+    }
+    const fromY = target.y;
+    const landY = ground.body.top - target.body.height / 2 - 1;
+    const slamMs = Math.max(PLANTATION.slamMs, Math.abs(landY - fromY) / PLANTATION.slamSpeed);
+    const hitAt = target.lastHitAt;
+    const startedAt = scene.time.now;
+    target.body.allowGravity = false;
+    target.setVelocity(0, 0);
+    const stop = api.addSceneUpdateListener(scene, () => {
+        if (!target.active || target.lastHitAt !== hitAt) {
+            stop();
+            if (target.body) target.body.allowGravity = true;
+            return;
+        }
+        const t = Math.min(1, (scene.time.now - startedAt) / slamMs);
+        target.setVelocity(0, 0);
+        target.y = Phaser.Math.Linear(fromY, landY, Phaser.Math.Easing.Quadratic.In(t));
+        if (t < 1) return;
+        stop();
+        target.body.allowGravity = true;
+        smackAftermath(scene, target, facing, ground.body.top);
+        spurtMalevolentSeeds(api, scene, player, target);
+    });
+}
+
+function throwSeed(api, scene, player, velocityX, { from = player, malevolent = false } = {}) {
+    let color = SOW.color;
+    if (malevolent) color = PLANTATION.seedColor;
+    const seed = scene.add.circle(from.x, from.y - 10, SOW.radius, color)
         .setStrokeStyle(1, 0x000000)
         .setDepth(player.depth + 1);
     scene.physics.add.existing(seed);
@@ -522,7 +721,14 @@ function throwSeed(api, scene, player, velocityX) {
         if (!seed.active || !(seed.body.blocked.down || seed.body.touching.down)) return;
         const platform = api.getGrassPlatform(scene, seed.x, seed.body.bottom);
         const grassY = seed.body.bottom - feetOffset;
-        if (platform && !api.hasOwnGrassNear(scene, player, seed.x, grassY, SOW.grassSpacing)) {
+        if (platform && malevolent) {
+            const near = ownGrassNear(scene, player, seed.x, grassY, SOW.grassSpacing);
+            if (near) {
+                makeGrassMalevolent(near);
+            } else {
+                api.plantGrass(scene, player, seed.x, grassY, true);
+            }
+        } else if (platform && !api.hasOwnGrassNear(scene, player, seed.x, grassY, SOW.grassSpacing)) {
             api.plantGrass(scene, player, seed.x, grassY);
         }
         removeSeed();
@@ -717,7 +923,7 @@ function updateResistanceShield(scene, player, texture = 'resistanceshield') {
     }
     player.shieldCutCount = player.grassCutCount;
     const { perCut, max } = GRASS_CUT_RESISTANCE;
-    shield.setTint(lerpColor(SHIELD.from, SHIELD.to, Math.min(player.grassCutCount * perCut, max) / max));
+    shield.setTint(lerpColor(SHIELD.from, SHIELD.to, Math.min(grassCutsThisStock(player) * perCut, max) / max));
 
     player.shieldTween?.stop();
     player.shieldTween = scene.tweens.chain({
@@ -1559,6 +1765,7 @@ function tryCrashRide(api, scene, player, victim, currentTime) {
         if (isGrounded(player)) {
             const facing = facingOf(player);
             api.spawnDirtBurst(scene, player.x - facing * CRASH_RIDE.sideOffset, player.body.bottom, 10, 4, 7, 1.2);
+            api.spawnGroundImpact(scene, player, 0, -1);
             scene.sound.play('swosh');
             stopRide(player, 'ready', { quiet: true });
             player.setVelocity(-facing * CRASH_RIDE.rebound.x, -CRASH_RIDE.rebound.y);
@@ -1825,7 +2032,7 @@ export default {
     },
     grassCutResistance: GRASS_CUT_RESISTANCE,
     variantStats: {
-        LANDSCAPER: { comboLength: LANDSCAPER_SWING.comboLength, attackCooldown: LANDSCAPER_SWING.attackCooldown, chargedHit: { range: LANDSCAPER_SWING.reach } },
+        LANDSCAPER: { impact: { style: 'sharp', tiltUp: 65 }, onLandedHit: spurtHitSeeds, grassTrail: false, comboLength: LANDSCAPER_SWING.comboLength, attackCooldown: LANDSCAPER_SWING.attackCooldown, chargedHit: { range: LANDSCAPER_SWING.reach } },
         LAWNMOWER: { grassCutResistance: false, armColor: 0x303b00 }
     },
     variantAttackSpriteScales: { LANDSCAPER: 1.35 },
@@ -1846,9 +2053,12 @@ export default {
         if (direction === 'down') return tryWhirlDrop(api, scene, attacker, currentTime);
         return tryGruelingSlam(api, scene, attacker, victim, direction, currentTime);
     }),
-    handleNeutralSpecial: sow,
-    variantNeutralSpecials: { LANDSCAPER: sow, LAWNMOWER: lawnmowerClippings },
-    update: forVariant(updateLawnmower, (api, scene, player) => updateResistanceShield(scene, player)),
+    handleNeutralSpecial: malevolentPlantation,
+    variantNeutralSpecials: { LANDSCAPER: malevolentPlantation, LAWNMOWER: lawnmowerClippings },
+    update: forVariant(updateLawnmower, (api, scene, player) => {
+        updateResistanceShield(scene, player);
+        updatePlantationCharge(api, scene, player);
+    }),
     handleHorizantalTilt: forVariant(lawnmowerAttack, (api, scene, attacker, victim) =>
         tilt(api, scene, attacker, victim, 0.6, 1, 600)),
     handleDownTilt: forVariant(lawnmowerAttack, (api, scene, attacker, victim) =>

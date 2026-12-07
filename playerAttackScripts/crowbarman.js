@@ -535,6 +535,8 @@ const GRAB_SPIN = {
     behindFrames: [4, 5],
     launchFrame: 6,
     maxMs: 800,
+    verticalAngle: 90,
+    verticalClearance: 6,
     hit: {
         damage: 0.04,
         hitstun: 500,
@@ -559,7 +561,10 @@ function dropGrab(api, scene, attacker, currentTime, hide = true) {
     target.hitstunUntil = 0;
     target.freezeUntil = 0;
     target.willDecelerate = true;
-    if (hide) api.hideAttackSprite(attacker);
+    if (hide) {
+        attacker.atk.setAngle(0);
+        api.hideAttackSprite(attacker);
+    }
     api.startSideSpecialCooldown(attacker, currentTime, attacker.dirSpecialCooldown);
     return target;
 }
@@ -580,9 +585,18 @@ function startGrabSpin(api, scene, attacker) {
     const target = grab.target;
     if (grab.releaseEvent) grab.releaseEvent.remove(false);
     grab.releaseEvent = null;
-    const flip = target.x > attacker.x;
+    let flip = target.x > attacker.x;
     const depth = target.depth;
-    grab.spin = { flip, startedAt: scene.time.now, lastHitAt: attacker.lastHitAt };
+    let animKey = 'crowbargrabspin';
+    let angle = 0;
+    if (grab.mode === 'up' || grab.mode === 'down') {
+        animKey = 'crowbargrabspintwice';
+        flip = grab.direction < 0;
+        angle = GRAB_SPIN.verticalAngle;
+        if (grab.mode === 'down') angle = -angle;
+        if (flip) angle = -angle;
+    }
+    grab.spin = { flip, angle, startedAt: scene.time.now, lastHitAt: attacker.lastHitAt, animKey };
     target.hitstunUntil = scene.time.now + GRAB_SPIN.maxMs + 100;
     attacker.attackLockedUntil = scene.time.now + GRAB_SPIN.attackLockMs;
     attacker.isAttacking = true;
@@ -592,8 +606,8 @@ function startGrabSpin(api, scene, attacker) {
         attacker.isAttacking = false;
         attacker.canAttack = true;
     };
-    attacker.atk.setOrigin(0.5).setAngle(0).setScale(1).setFlipX(flip).setVisible(true);
-    attacker.atk.play('crowbargrabspin', true);
+    attacker.atk.setOrigin(0.5).setAngle(angle).setScale(1).setFlipX(flip).setVisible(true);
+    attacker.atk.play(animKey, true);
     grab.follow = () => followGrabSpin(api, scene, attacker);
     grab.follow();
 }
@@ -617,7 +631,14 @@ function followGrabSpin(api, scene, attacker) {
         offsetXPart = hookX;
     }
     const offsetX = offsetXPart - 100;
-    target.setPosition(attacker.x + offsetX, attacker.y + hookY - 100);
+    const offsetY = hookY - 100;
+    const radians = Phaser.Math.DegToRad(spin.angle);
+    const cos = Math.cos(radians);
+    const sin = Math.sin(radians);
+    atk.setAngle(spin.angle);
+    let heldY = attacker.y + offsetX * sin + offsetY * cos;
+    if (isGrounded(attacker)) heldY = Math.min(heldY, attacker.body.bottom - (target.body.bottom - target.y));
+    target.setPosition(attacker.x + offsetX * cos - offsetY * sin, heldY);
     target.setVelocity(0, 0);
     target.body.allowGravity = false;
     let setDepthArg;
@@ -627,7 +648,8 @@ function followGrabSpin(api, scene, attacker) {
         setDepthArg = 0.01;
     }
     target.setDepth(attacker.depth + setDepthArg);
-    if (frame >= GRAB_SPIN.launchFrame || now - spin.startedAt > GRAB_SPIN.maxMs) launchFromSpin(api, scene, attacker);
+    const lastFrame = atk.anims.currentAnim?.key === spin.animKey && atk.anims.currentFrame?.isLast;
+    if ((lastFrame && frame >= GRAB_SPIN.launchFrame) || now - spin.startedAt > GRAB_SPIN.maxMs) launchFromSpin(api, scene, attacker);
 }
 
 function launchFromSpin(api, scene, attacker) {
@@ -639,19 +661,34 @@ function launchFromSpin(api, scene, attacker) {
         side = -1;
     }
     const mode = grab.mode ?? 'side';
+    const animKey = grab.spin.animKey;
+    const spinAngle = grab.spin.angle;
     const target = dropGrab(api, scene, attacker, scene.time.now, false);
-    attacker.atk.once('animationcomplete-crowbargrabspin', () => api.hideAttackSprite(attacker));
+    const putAway = () => {
+        attacker.atk.setAngle(0);
+        api.hideAttackSprite(attacker);
+    };
+    if (attacker.atk.anims.isPlaying && attacker.atk.anims.currentAnim?.key === animKey) {
+        attacker.atk.once(`animationcomplete-${animKey}`, putAway);
+    } else {
+        putAway();
+    }
     const holdAtPivot = () => {
-        if (!attacker.active || attacker.atk.anims.currentAnim?.key !== 'crowbargrabspin' || !attacker.atk.anims.isPlaying) {
+        if (!attacker.active || attacker.atk.anims.currentAnim?.key !== animKey || !attacker.atk.anims.isPlaying) {
             scene.events.off('postupdate', holdAtPivot);
             return;
         }
         attacker.atk.setPosition(attacker.x, attacker.y);
+        attacker.atk.setAngle(spinAngle);
     };
     scene.events.on('postupdate', holdAtPivot);
     scene.events.once('shutdown', () => scene.events.off('postupdate', holdAtPivot));
     scene.sound.play(GRAB_SPIN.whoosh.key, { rate: GRAB_SPIN.whoosh.rate });
     const flingDirection = attacker.lastDir.x || side;
+    if (mode !== 'side') {
+        const clearance = (attacker.body.width + target.body.width) / 2 + GRAB_SPIN.verticalClearance;
+        target.setPosition(attacker.x + flingDirection * clearance, target.y);
+    }
     target.flungAt = scene.time.now;
     const hit = GRAB_SPIN.hit;
     const growth = 1 + GRAB_SPIN.growthAt100 * Math.max(0, target.KBmultiplier - 1);
@@ -705,7 +742,8 @@ export default {
     variantDemoIdle: { DEMOLITIONIST: 'bigcrowbarslam' },
     variantDemoAnchors: { DEMOLITIONIST: { x: 35, y: -50, facesRight: true } },
     armColor: 0x1a1a1a,
-    variantStats: { DEMOLITIONIST: { armColor: 0xbe5e00, downslamAirTime: 250, chargeStyle: 'reach', chargePose: 'tuck' } },
+    impact: { style: 'smallSharp' },
+    variantStats: { DEMOLITIONIST: { impact: { style: 'blunt' }, armColor: 0xbe5e00, downslamAirTime: 250, chargeStyle: 'reach', chargePose: 'tuck' } },
     hitSounds: {
         light: ['crowbarclang1', 'crowbarclang2'],
         finisher: 'crowbarhit'

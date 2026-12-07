@@ -1475,6 +1475,7 @@ export default {
     },
     variantDemoIdle: { CHAINSAW: 'inactivechainsaw' },
     armColor: 0xc81e1e,
+    impact: { style: 'sharp', tiltUp: 25 },
     variantStats: { CHAINSAW: { armColor: 0xffc600 } },
     hitSounds: {
         light: ['axeslash1', 'axeslash2'],

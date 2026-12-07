@@ -20,7 +20,6 @@ import { CHARACTER_ROSTER } from "../characterRoster.js";
 import { createFighterDemo } from "../ui/fighterDemo.js";
 import { chosenSkin, isGoldSkinEnabled, isGoldSkinUnlocked, setGoldSkinEnabled } from "../combat/skins.js";
 import { openAdvancedInfo } from "../ui/advancedInfo.js";
-import { withCharacterInfoWarning } from "../ui/characterInfoWarning.js";
 import { botTargetKey, getBotMasterAchievement, getBotWins, getMasteryAchievement, getMasteryProgress, getMasteryWins, getRequiredAchievement, isAchievementDone, isMasteryDifficulty, isVariantUnlocked } from "../achievements.js";
 import {
     getConnectedControllers,
@@ -117,7 +116,7 @@ export class CharacterSelectScene extends Phaser.Scene {
         this.refreshGrid();
 
         const onEscape = () => {
-            if (this.settingsPanel || this.advancedInfo || this.starting || this.characterInfoWarning) return;
+            if (this.settingsPanel || this.advancedInfo || this.starting) return;
             this.goBack();
         };
         this.input.keyboard.on('keydown-ESC', onEscape);
@@ -127,7 +126,7 @@ export class CharacterSelectScene extends Phaser.Scene {
     }
 
     canOpenCharacterInfo() {
-        return !this.settingsPanel && !this.starting && !this.characterInfoWarning;
+        return !this.settingsPanel && !this.starting;
     }
 
     openCharacterInfo(afterClose) {
@@ -845,8 +844,8 @@ export class CharacterSelectScene extends Phaser.Scene {
     }
 
     startMatch() {
-        if (!this.slots[1].locked || !this.slots[2].locked || this.starting || this.characterInfoWarning) return;
-        withCharacterInfoWarning(this, () => this.beginMatch(), () => this.openCharacterInfo());
+        if (!this.slots[1].locked || !this.slots[2].locked || this.starting) return;
+        this.beginMatch();
     }
 
     beginMatch() {
@@ -912,7 +911,7 @@ export class CharacterSelectScene extends Phaser.Scene {
             });
         }
 
-        if (this.settingsPanel || this.advancedInfo || this.starting || this.characterInfoWarning) return;
+        if (this.settingsPanel || this.advancedInfo || this.starting) return;
         if (enter) this.startMatch();
         [...keyCommands, ...padCommands].forEach(([player, command]) => this.handleCommand(player, command));
     }

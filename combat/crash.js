@@ -7,6 +7,7 @@ import { clearLaunchArc } from './knockback.js';
 import { getKnockbackResistance } from './characterStats.js';
 import { spawnHitParticles } from './effects.js';
 import { scheduleDecelerate } from './blueprints.js';
+import { spawnGroundImpact } from './impacts.js';
 
 export const CRASH = {
     minSpeed: 600,
@@ -52,6 +53,7 @@ function crash(scene, player, impactX) {
     scheduleDecelerate(scene, player, player.hitstunUntil - now);
     kickSquash(player, SQUASH.limit, CRASH.holdMs);
     spawnHitParticles(scene, player, vx, vy);
+    spawnGroundImpact(scene, player, -Math.sign(impactX), 0);
 }
 
 export const PLANK_BOUNCE = {
@@ -104,6 +106,14 @@ export function bounceOffPlank(scene, player) {
         vy = null;
     }
     if (vx === null && vy === null) return;
+    let normalX = 0;
+    let normalY = 0;
+    if (vx !== null) {
+        normalX = Math.sign(vx);
+    } else {
+        normalY = Math.sign(vy);
+    }
+    spawnGroundImpact(scene, player, normalX, normalY);
     applyBounce(scene, player, vx ?? player.body.velocity.x, vy ?? player.body.velocity.y, vx !== null);
 }
 

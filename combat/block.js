@@ -68,10 +68,10 @@ function isFrozen(scene) {
     return scene.gamePaused || scene.hitFreezeUntil > scene.time.now;
 }
 
-function canDefend(player) {
+function canDefend(player, { midAttack = false } = {}) {
     return player.active && !player.hitstun && !player.freeze && !player.ledge &&
         !player.smack && !player.smackedBy && !player.activeGrab && !player.grabbedBy &&
-        !player.isAttacking && !player.isUsingSideSpecial;
+        (!player.isAttacking || midAttack) && !player.isUsingSideSpecial;
 }
 
 function canStartBlock(player) {
@@ -117,10 +117,12 @@ function airDodge(scene, player, input) {
     const length = Math.hypot(dir.x, dir.y) || 1;
     const rising = Math.max(0, -player.body.velocity.y);
     const speed = Math.max(AIR_DODGE.minSpeed, AIR_DODGE.speed - rising * AIR_DODGE.riseDamping);
+    const lengthScale = player.airDodgeScale ?? 1;
+    const invincibleMs = AIR_DODGE.invincibleMs * lengthScale;
     player.airDodgeUsed = true;
-    player.airDodgeUntil = now + AIR_DODGE.driftMs;
-    player.invincibleUntil = Math.max(player.invincibleUntil ?? 0, now + AIR_DODGE.invincibleMs);
-    player.airDodgePhaseUntil = now + AIR_DODGE.invincibleMs;
+    player.airDodgeUntil = now + AIR_DODGE.driftMs * lengthScale;
+    player.invincibleUntil = Math.max(player.invincibleUntil ?? 0, now + invincibleMs);
+    player.airDodgePhaseUntil = now + invincibleMs;
     player.setVelocity(dir.x / length * speed, Math.max(dir.y / length * speed, -AIR_DODGE.maxRise));
     player.flash?.();
     scene.sound.play(AIR_DODGE.sound, { rate: 2, volume: AIR_DODGE.volume });
@@ -302,7 +304,7 @@ export function updateBlock(scene, player, wantsBlock, input = null) {
             stopBlock(scene, player);
         } else if (!player.blocking && wantsBlock && grounded && canStartBlock(player)) {
             startBlock(scene, player);
-        } else if (pressed && !grounded && !player.airDodgeUsed && canDefend(player)) {
+        } else if (pressed && !grounded && !player.airDodgeUsed && canDefend(player, { midAttack: Boolean(player.canDodgeMidAttack) })) {
             airDodge(scene, player, input);
         }
         if (player.blocking) {

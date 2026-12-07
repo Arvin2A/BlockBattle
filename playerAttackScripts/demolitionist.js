@@ -627,6 +627,7 @@ function landTilt(api, scene, player, d, kind) {
             hitstunGrowth: false,
             hitFreeze: TILT.hitFreeze,
             sound: 'anyhit',
+            impact: 'wee',
             direction: dir,
             knockback,
             onHit: onHitValue,
@@ -876,9 +877,10 @@ function startSlamDrop(api, scene, player, d, currentTime) {
     player.afterimage = true;
 }
 
-function holdSlamDrop(scene, player, slam) {
+function holdSlamDrop(api, scene, player, slam) {
     const now = scene.time.now;
     if (isGrounded(player) || now >= slam.dropUntil || player.hitstun) {
+        if (isGrounded(player) && !player.hitstun) api.spawnGroundImpact(scene, player, 0, -1);
         slam.dropUntil = 0;
         slam.start = now - SLAM.impactMs;
         player.afterimage = false;
@@ -892,7 +894,7 @@ function updateSlam(api, scene, player, d) {
     const slam = d.slam;
     if (!slam) return;
     const now = scene.time.now;
-    if (slam.dropUntil) holdSlamDrop(scene, player, slam);
+    if (slam.dropUntil) holdSlamDrop(api, scene, player, slam);
     const elapsed = now - slam.start;
     if (!slam.landed && player.respawnFalling) {
         d.slam = null;

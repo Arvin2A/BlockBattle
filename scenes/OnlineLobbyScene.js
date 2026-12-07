@@ -20,7 +20,6 @@ import inappropriateWords from '../assets/inappropriate_words?raw';
 import { getOnlineServerHost, getServerName, isOnlineConfigured, makeInviteLink } from '../mp/serverConfig.js';
 import { CHAOS_TIERS, COLORS, HEX, darken, makeButton, makePanel } from '../ui/theme.js';
 import { openAdvancedInfo } from '../ui/advancedInfo.js';
-import { withCharacterInfoWarning } from '../ui/characterInfoWarning.js';
 import { openFighterPicker } from '../ui/fighterPicker.js';
 import { isVariantUnlocked } from '../achievements.js';
 import { getAccountName, getProfile } from '../mp/account.js';
@@ -436,7 +435,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
     }
 
     get modalOpen() {
-        return Boolean(this.advancedInfo || this.modifierList || this.modifierWarning || this.fighterPicker || this.characterInfoWarning || this.viewingProfile);
+        return Boolean(this.advancedInfo || this.modifierList || this.modifierWarning || this.fighterPicker || this.viewingProfile);
     }
 
     linkProfile(row, person) {
@@ -1679,11 +1678,8 @@ export class OnlineLobbyScene extends Phaser.Scene {
         popup.parts.forEach(part => part.destroy());
     }
 
-    afterInfoWarning(canGo, action) {
-        if (!canGo()) return;
-        withCharacterInfoWarning(this, () => {
-            if (canGo()) action();
-        }, () => this.openCharacterInfo());
+    goIfReady(canGo, action) {
+        if (canGo()) action();
     }
 
     acceptInvite() {
@@ -1691,7 +1687,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
         this.closeInvitePopup();
         const canGo = () => invite && this.selection && net.connected &&
             (this.queueState === 'idle' || this.queueState === 'queued');
-        this.afterInfoWarning(canGo, () => this.joinInvitedLobby(invite));
+        this.goIfReady(canGo, () => this.joinInvitedLobby(invite));
     }
 
     joinInvitedLobby(invite) {
@@ -2880,7 +2876,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
     }
 
     startQuick() {
-        this.afterInfoWarning(() => this.canStartOnline(), () => this.queueQuick());
+        this.goIfReady(() => this.canStartOnline(), () => this.queueQuick());
     }
 
     queueQuick() {
@@ -2903,7 +2899,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
     }
 
     createLobby() {
-        this.afterInfoWarning(() => this.canStartOnline(), () => this.sendCreateLobby());
+        this.goIfReady(() => this.canStartOnline(), () => this.sendCreateLobby());
     }
 
     sendCreateLobby() {
@@ -2922,7 +2918,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
 
     joinByCode(code) {
         this.autoJoin = null;
-        this.afterInfoWarning(() => this.canStartOnline(), () => this.sendJoinByCode(code));
+        this.goIfReady(() => this.canStartOnline(), () => this.sendJoinByCode(code));
     }
 
     sendJoinByCode(code) {
@@ -2965,7 +2961,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
             if (this.canStartOnline()) this.sendJoinRoom(room);
             return;
         }
-        this.afterInfoWarning(() => Boolean(room) && this.canStartOnline(), () => this.sendJoinRoom(room));
+        this.goIfReady(() => Boolean(room) && this.canStartOnline(), () => this.sendJoinRoom(room));
     }
 
     sendJoinRoom(room) {

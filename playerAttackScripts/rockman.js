@@ -3,6 +3,7 @@
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
 import { SIDE_SPECIAL_POWER } from '../gameSettings.js';
+import { applySkin } from '../combat/skins.js';
 
 function tilt(api, scene, attacker, victim, xMul, yMul, kbTime) {
     api.tiltAttack(scene, attacker, victim, {
@@ -183,6 +184,7 @@ function updateRockfall(api, scene, player) {
     if (isGrounded(player)) {
         player.rockfalling = false;
         api.spawnDirtBurst(scene, player.x, player.body.bottom, 14);
+        api.spawnGroundImpact(scene, player, 0, -1);
         api.triggerScreenShake(scene, ROCKFALL.shake, 200);
         startBrace(scene, player);
         return;
@@ -283,6 +285,7 @@ function tryPlungeDash(api, scene, player, target, direction, currentTime) {
     const arm = scene.add.sprite(player.x, player.y, 'slateplunge', 15)
         .setFlipX(dirX < 0)
         .setAngle(dirX * dirY * PLUNGE_DASH.angle * 180 / Math.PI);
+    applySkin(arm, player.skin);
     if (player.heated) arm.setTint(player.tintTopLeft);
     scene.objs.add(arm);
     arm.play('slateplungedash');
@@ -394,6 +397,7 @@ function tryPlunge(api, scene, player, target, direction, currentTime) {
     arm.body.setAllowGravity(false);
     arm.setFrame(0);
     arm.setFlipX(dirX < 0);
+    applySkin(arm, player.skin);
     if (player.heated) arm.setTint(player.tintTopLeft);
     scene.objs.add(arm);
 
@@ -476,6 +480,7 @@ export default {
     demoAnimations: ['slateatk', 'slateatksecond', 'slateatkthird', 'slateatktilt'],
     demoIdle: 'slateatk1',
     armColor: 0x2c2d31,
+    impact: { style: 'blunt' },
     variantStats: { SLATE: { anchorsGrapple: player => (player.slatePhase ?? 0) <= 1, hazardResistance: 2 } },
     heat: { damageScale: 1.3, slideScale: 1.3, speedScale: 1.5, resistanceScale: 0.75, rangeBonus: 10, tint: 0xff9c8a },
     hitSounds: {

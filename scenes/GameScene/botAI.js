@@ -12,7 +12,7 @@ import { isInvincible, attackIsElligible } from "../../attacks.js";
 import { handleNeutralSpecial, tryQuickslamJump } from "../../attacks.js";
 import { isBlockedByWall } from "../../combat/planks.js";
 import { botDifficulty } from "../../gameSettings.js";
-import { isUniversalBusy, tryLedgeGrab, ledgeClimb, smackDown, canSmackDown } from "../../combat/universalMoves.js";
+import { isUniversalBusy, tryLedgeGrab, ledgeClimb, smackDown, canSmackDown, smackInRange } from "../../combat/universalMoves.js";
 import { blockStyle, deflectables } from "../../combat/block.js";
 import { isTeammate } from "../../combat/targets.js";
 import { isTapeBusy, slamLandsWithin, TAPE_REACH, superPryState } from "../../playerAttackScripts/demolitionist.js";
@@ -1138,7 +1138,7 @@ export function runBotAI(scene, bot, target, fiveframecount) {
     }
 
     if (difficulty.smack && grounded && !isGrounded(target) && targetHittable &&
-        canSmackDown(scene, bot, target) && !hesitates(bot, difficulty, now)) {
+        canSmackDown(scene, bot, target) && smackInRange(bot, target) && !hesitates(bot, difficulty, now)) {
         smackDown(scene, bot, target);
         return;
     }

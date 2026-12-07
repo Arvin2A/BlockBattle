@@ -202,7 +202,7 @@ export const ACHIEVEMENTS = [
     })
 ];
 
-export const ACHIEVEMENT_CATEGORIES = ['ALL', 'UNLOCKS', 'BOT MASTER', 'MASTERY', 'EXTRA', 'SECRETS'];
+export const ACHIEVEMENT_CATEGORIES = ['ALL', 'UNLOCKS', 'BOT MASTER', 'MASTERY', 'EXTRA', 'SECRETS', 'UPCOMING'];
 
 export const UPCOMING_ACHIEVEMENTS = [
     {
@@ -212,7 +212,7 @@ export const UPCOMING_ACHIEVEMENTS = [
         iconPath: 'assets/achievements/achievements_primescytheman.png',
         description: 'This achievement isn\'t in the game yet.',
         reward: '???',
-        category: 'SECRETS',
+        category: 'UPCOMING',
         upcoming: true,
         goal: 1
     }

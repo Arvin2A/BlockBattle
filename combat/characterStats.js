@@ -84,7 +84,8 @@ export function getKnockbackResistance(target) {
     const heated = base * getHeatStat(target, 'resistanceScale');
     const grass = getCharacterStat(target, 'grassCutResistance', null);
     if (!grass) return heated;
-    return heated * (1 + Math.min((target.grassCutCount || 0) * grass.perCut, grass.max));
+    const cuts = (target.grassCutCount || 0) - (target.grassCutBase || 0);
+    return heated * (1 + Math.min(cuts * grass.perCut, grass.max));
 }
 
 export function isSuppressed(player) {

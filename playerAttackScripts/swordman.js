@@ -907,6 +907,7 @@ export default {
     },
     variantDemoIdle: { LONGSWORD: 'swordatk' },
     armColor: 0x1e0f2d,
+    impact: { style: 'sharp' },
     hitSounds: {
         light: ['swordslash1', 'swordslash2'],
         finisher: 'swordthirdhitsfx',

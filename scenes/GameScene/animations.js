@@ -2,6 +2,8 @@
 // Original source: https://github.com/Arvin2A/BlockBattle
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
+import { createImpactAnimations } from '../../combat/impacts.js';
+
 export function createGameAnimations(scene) {
     const frames = (key, config) => {
         if (scene.textures.exists(key)) {
@@ -13,6 +15,7 @@ export function createGameAnimations(scene) {
         if (scene.anims.exists(config.key) || !config.frames.length) return;
         scene.anims.create(config);
     };
+    createImpactAnimations(scene);
     // Attacks
     create({
         key: 'axeatk',
@@ -267,6 +270,20 @@ export function createGameAnimations(scene) {
         frameRate: 20,
         repeat: 0
     });
+    const spinFrame = frame => {
+        let duration = 33;
+        if (frame === 4 || frame === 5) duration = 67;
+        if (frame === 6) duration = 17;
+        return { key: 'grabspin', frame, duration };
+    };
+    if (scene.textures.exists('grabspin')) {
+        create({
+            key: 'crowbargrabspintwice',
+            frames: [0, 1, 2, 3, 4, 5, 6, 1, 2, 3, 4, 5, 6].map(spinFrame),
+            frameRate: 60,
+            repeat: 0
+        });
+    }
     create({
         key: 'crowbarslam',
         frames: frames('bigcrowbarslam', { start: 0, end: 16 }),
@@ -336,6 +353,12 @@ export function createGameAnimations(scene) {
         repeat: 0
     });
     create({
+        key: 'upgrassGrowMalevolent',
+        frames: frames('upgrassGrowMalevolent', { start: 0, end: 2 }),
+        frameRate: 0.25,
+        repeat: 0
+    });
+    create({
         key: 'woodcollect',
         frames: frames('woodcollect', { start: 0, end: 7 }),
         frameRate: 35,
@@ -357,6 +380,12 @@ export function createGameAnimations(scene) {
         key: 'uni-slam',
         frames: frames('uni-slam', { start: 0, end: 10 }),
         frameRate: 36,
+        repeat: 0
+    });
+    create({
+        key: 'uni-grab',
+        frames: frames('uni-slam', { start: 0, end: 4 }),
+        duration: 220,
         repeat: 0
     });
     create({

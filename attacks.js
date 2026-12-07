@@ -23,6 +23,7 @@ import {
     spawnHitParticles,
     triggerScreenShake
 } from './combat/effects.js';
+import { spawnImpact, spawnGroundImpact } from './combat/impacts.js';
 import {
     applyKnockback,
     lethalKnockbackScale,
@@ -335,7 +336,7 @@ export const AERIALS = {
     back: { range: 105, damage: 0.07, hitstun: 420, launch: { x: 1, y: -0.35, speed: 480, growth: 0.9 }, landingLagMs: 200 },
     up: { range: 105, extraReach: { back: 75, towardMove: 50 }, damage: 0.045, hitstun: 360, launch: { x: 0.15, y: -1, speed: 420, growth: 0.3 }, landingLagMs: 130 }
 };
-const AERIAL = { minMs: 220, recoveryMs: 350, hitFreeze: 0, landingSpeedScale: 0.4, landingSquash: -0.2, directionGraceMs: 150, maxExtraStunMs: 500, extraStunFullKB: 2, extraHitstunMs: 100, jitter: 4, jitterMs: 180 };
+const AERIAL = { minMs: 220, recoveryMs: 350, hitFreeze: 0, landingSpeedScale: 0.4, landingSquash: -0.2, directionGraceMs: 150, maxExtraStunMs: 500, extraStunFullKB: 2, extraHitstunMs: 100, jitter: 4, jitterMs: 180, impact: { heavyAboveKbPercent: 80 } };
 const NEUTRAL_AIR = { speed: 2, holdExtraMs: 120, aimRange: 220, maxDownDegrees: 20, firstHit: { damage: 0.02, hitstun: 250, hold: true } };
 const BACK_AIR = { sweepDegrees: 180, sweepMs: 200, ease: 'Sine.easeOut' };
 
@@ -577,6 +578,7 @@ export function aerialAttack(scene, attacker, target, animKey, kind, options = {
         bypass: bypassValue,
         direction: aim,
         knockback: knockbackValue,
+        impact: AERIAL.impact,
         onHit: onAerialHit
     });
     recoverAfterAttack(scene, attacker, { recovery: spec.recoveryMs ?? AERIAL.recoveryMs });
@@ -759,6 +761,7 @@ export function spikeAttack(scene, attacker, target, animKey, options = {}) {
             bypass: { verticalReach: SPIKE.verticalReach, minDot: SPIKE.minDot, solidPlatforms: true },
             direction: aim,
             fixedLaunch: !launchGrowth,
+            impact: { weaponAngle: SPIKE.leanDegrees + SPIKE.weaponExtraDegrees, facing },
             knockback: spikeLaunch(facing, launchSpeed, launchGrowth)
         });
         if (!landed) attacker.combo = 0;
@@ -901,6 +904,7 @@ export function tiltAttack(scene, attacker, target, {
         onHit: onHitValue,
         knockback: knockbackValue,
         decelerateAfter: decelerateAfterValue,
+        impact: 'wee',
         missSound: 'miss'
     });
     if (!hit) attacker.combo = 0;
@@ -932,6 +936,7 @@ export function tryAttack(scene, attacker, target, animKey, thirdAnimKey) {
 export function downslamAttack(scene, attacker) {
     attacker.isAttacking = false;
     spawnDirtBurst(scene, attacker.x, attacker.y, 16, 6, 10, 1.5);
+    spawnGroundImpact(scene, attacker, 0, -1);
     scene.sound.play('slamimpact');
 
     let hit = false;
@@ -1139,6 +1144,17 @@ export function orbitChargingWeapon(player) {
         player.atk.setPosition(
             player.x + crashDx * Math.cos(crashRadians) - crashDy * Math.sin(crashRadians),
             player.y + crashDx * Math.sin(crashRadians) + crashDy * Math.cos(crashRadians)
+        );
+        return;
+    }
+    const pivot = player.weaponPivot;
+    if (pivot && !player.activeGrab) {
+        const pivotRadians = Phaser.Math.DegToRad(pivot.degrees);
+        const pivotDx = player.atk.x - player.x;
+        const pivotDy = player.atk.y - player.y;
+        player.atk.setPosition(
+            player.x + pivotDx * Math.cos(pivotRadians) - pivotDy * Math.sin(pivotRadians),
+            player.y + pivotDx * Math.sin(pivotRadians) + pivotDy * Math.cos(pivotRadians)
         );
         return;
     }
@@ -1419,6 +1435,8 @@ const sharedAttackHelpers = {
     spawnDirtBurst,
     spawnCrater,
     spawnExplosion,
+    spawnImpact,
+    spawnGroundImpact,
     spawnHealFlash,
     damagePlank,
     removeGrass,

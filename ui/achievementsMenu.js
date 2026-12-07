@@ -31,6 +31,8 @@ const PROFILE_TITLE_WIDTH = PANEL.width - 150;
 const TABS = { x: 104, top: TOP + 22, width: 140, height: 44, gap: 10, fontSize: 18 };
 const LIST = { x: 576, y: 311, width: 740, height: 394, cardWidth: 690, cardHeight: 96 };
 const ICON_SIZE = 72;
+const EMPTY_CATEGORY_TEXT = { SECRETS: 'SECRET ACHIEVEMENTS ARE UNDERWAY' };
+const EMPTY_TEXT_PADDING = 150;
 const LOCKED_ALPHA = 0.25;
 const DESCRIPTION_WIDTH = 360;
 const REWARD_WIDTH = 170;
@@ -210,10 +212,10 @@ export class AchievementsScene extends Phaser.Scene {
         this.panel?.destroy();
         this.countText.setText(categoryCountLabel(category));
         this.styleTabs();
-        this.buildList(achievementsIn(category));
+        this.buildList(achievementsIn(category), EMPTY_CATEGORY_TEXT[category]);
     }
 
-    buildList(achievements) {
+    buildList(achievements, emptyText = null) {
         const content = this.rexUI.add.sizer({ orientation: 'y', width: LIST.cardWidth, space: { item: 10 } });
         this.panel = this.rexUI.add.scrollablePanel({
             x: this.panelX,
@@ -232,6 +234,10 @@ export class AchievementsScene extends Phaser.Scene {
             mouseWheelScroller: { focus: 2, speed: 0.1 }
         });
         achievements.forEach(achievement => content.add(this.buildCard(achievement), { expand: true }));
+        if (!achievements.length && emptyText) {
+            const message = this.add.text(0, 0, emptyText, textStyle('title', { fontSize: '22px', fill: COLORS.accent }));
+            content.add(message, { align: 'center', padding: { top: EMPTY_TEXT_PADDING } });
+        }
         this.panel.layout();
         this.panel.on('scroll', () => this.hideTip());
         clipScrollablePanel(this, this.panel, { inset: 6 });

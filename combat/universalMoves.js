@@ -9,12 +9,17 @@ import { getCharacterStat } from './characterStats.js';
 import { isInvincible } from './knockback.js';
 import { isBlockedByWall } from './planks.js';
 import { spawnDirtBurst, triggerScreenShake } from './effects.js';
-import { updateBlock, blocksHit, canBreakGrab, raiseBlock } from './block.js';
+import { updateBlock, stopBlock } from './block.js';
 import { consumePress } from '../input.js';
 import { resetHitPose } from './hitPose.js';
+import { drawEligibility, hitDebugEnabled } from './hitDebug.js';
+import { boxesOverlap, getHurtbox } from './eligibility.js';
 
 export const SMACK = {
-    range: 125,
+    range: 100,
+    backRange: 45,
+    belowTolerance: 33,
+    debugPoints: 24,
     cooldownMs: 1500,
     grabMs: 140,
     slamMs: 80,
@@ -26,6 +31,14 @@ export const SMACK = {
     arcHeight: 70,
     arcMs: 900,
     reboundAway: 240,
+    windupMs: 220,
+    whiffLagMs: 300,
+    holdMaxMs: 2000,
+    grabFrame: 4,
+    hand: { x: 30, y: -32 },
+    grip: 10,
+    backDegrees: -15,
+    tiltCancelMs: 150
 };
 
 const CLIMB_BUTTONS = ['up', 'left', 'right', 'attack', 'special', 'misc', 'block'];
@@ -112,13 +125,14 @@ function ensureArm(scene, player) {
 
 function playArm(scene, player, animKey, facing) {
     const arm = ensureArm(scene, player);
-    arm.setFlipX(facing < 0).setVisible(true);
+    arm.setFlipX(facing < 0).setRotation(0).setVisible(true);
     arm.play(animKey, true);
 }
 
 function hideArm(player) {
     if (!player.armFx) return;
     player.armFx.stop();
+    player.armFx.setRotation(0);
     player.armFx.setVisible(false);
 }
 
@@ -131,18 +145,119 @@ function syncArm(player) {
 }
 
 export function canSmackDown(scene, attacker, target) {
-    if (!target?.active || !attacker.active) return false;
+    if (!attacker.active) return false;
     if (scene.time.now < (attacker.nextSmackAt ?? 0)) return false;
     if (!isGrounded(attacker) || attacker.hitstun || attacker.freeze || attacker.isAttacking) return false;
     if (isUniversalBusy(attacker) || attacker.activeGrab || attacker.grabbedBy || attacker.isUsingSideSpecial) return false;
-    if (target.ledge || target.smackedBy || target.activeGrab || target.grabbedBy || isInvincible(target)) return false;
-    if (Math.hypot(target.x - attacker.x, target.y - attacker.y) > SMACK.range) return false;
+    return true;
+}
+
+function smackFacing(attacker) {
+    return Math.sign(attacker.lastDir?.x) || attacker.facingX || 1;
+}
+
+function smackRangeShape(attacker, facing) {
+    const floorY = attacker.body.bottom + SMACK.belowTolerance - attacker.body.height;
+    const points = [];
+    for (let i = 0; i <= SMACK.debugPoints; i++) {
+        const angle = Math.PI * 2 * i / SMACK.debugPoints;
+        const cos = Math.cos(angle);
+        let reachX = SMACK.backRange;
+        if (Math.sign(cos) === facing) reachX = SMACK.range;
+        const y = Math.min(attacker.y + Math.sin(angle) * SMACK.range, floorY);
+        points.push({ x: attacker.x + cos * reachX, y });
+    }
+    return points;
+}
+
+function hurtboxCorners(hurt) {
+    return [
+        { x: hurt.left, y: hurt.top },
+        { x: hurt.right, y: hurt.top },
+        { x: hurt.right, y: hurt.bottom },
+        { x: hurt.left, y: hurt.bottom }
+    ];
+}
+
+function smackReaches(attacker, target, facing) {
+    const hurt = getHurtbox(target);
+    if (!boxesOverlap(smackRangeShape(attacker, facing), hurtboxCorners(hurt))) return false;
     return !isBlockedByWall(attacker, target);
+}
+
+export function smackInRange(attacker, target) {
+    if (!target?.active) return false;
+    return smackReaches(attacker, target, smackFacing(attacker));
+}
+
+function smackGrabLands(scene, attacker, target, facing) {
+    if (!target?.active || target.eliminated || target.outOfBounds) return false;
+    if (target.ledge || target.smackedBy || target.activeGrab || target.grabbedBy || isInvincible(target)) return false;
+    return smackReaches(attacker, target, facing);
+}
+
+function drawSmackRange(attacker, target, facing, lands) {
+    if (!hitDebugEnabled() || !target?.body) return;
+    drawEligibility(attacker, target, {
+        hitboxes: [smackRangeShape(attacker, facing)],
+        hurtbox: getHurtbox(target),
+        eligible: lands
+    });
 }
 
 export function smackDown(scene, attacker, target) {
     if (!canSmackDown(scene, attacker, target)) return false;
-    const dir = Math.sign(target.x - attacker.x) || attacker.lastDir.x || 1;
+    const facing = smackFacing(attacker);
+    let dir = facing;
+    if (smackInRange(attacker, target)) {
+        dir = Math.sign(target.x - attacker.x) || facing;
+    }
+    attacker.smack = { phase: 'windup', target, dir, facing, elapsed: 0 };
+    attacker.canAttack = false;
+    attacker.lastDir = { x: dir, y: 0 };
+    attacker.setVelocityX(0);
+    if (attacker.lastInput) attacker.lastInput.down = scene.time.now;
+    playArm(scene, attacker, 'uni-grab', dir);
+    return true;
+}
+
+function grabWithSmack(scene, attacker, smack) {
+    const target = smack.target;
+    if (target.blocking) stopBlock(scene, target);
+    smack.phase = 'lift';
+    smack.elapsed = 0;
+    smack.targetWasStunned = target.hitstun || target.freeze;
+    smack.from = { x: target.x, y: target.y };
+    target.smackedBy = attacker;
+    target.weaponHiddenBySmack = { impacted: false };
+    target.hitstunUntil = Math.max(target.hitstunUntil ?? 0, scene.time.now + SMACK.grabMs + SMACK.holdMaxMs + SMACK.slamMs + 500);
+    target.willDecelerate = false;
+    target.body.allowGravity = false;
+    target.setVelocity(0, 0);
+    target.flash();
+    attacker.armFx?.stop();
+    attacker.armFx?.setFrame(SMACK.grabFrame);
+    scene.sound.play('grab');
+}
+
+function whiffSmack(scene, attacker, smack) {
+    smack.phase = 'whiff';
+    smack.elapsed = 0;
+    attacker.armFx?.playReverse({ key: 'uni-grab', duration: SMACK.whiffLagMs });
+    scene.sound.play('miss');
+}
+
+function smackHoldPoint(attacker, target, smack, angleDegrees) {
+    const radians = Phaser.Math.DegToRad(angleDegrees);
+    const handX = smack.dir * SMACK.hand.x;
+    const handY = SMACK.hand.y;
+    const x = attacker.x + handX * Math.cos(radians) - handY * Math.sin(radians);
+    const y = attacker.y + handX * Math.sin(radians) + handY * Math.cos(radians);
+    return { x, y: y - target.body.height / 2 + SMACK.grip };
+}
+
+function startSmackSlam(scene, attacker, smack) {
+    const target = smack.target;
     const platform = platformUnder(scene, attacker);
     let groundTop;
     if (platform) {
@@ -151,90 +266,106 @@ export function smackDown(scene, attacker, target) {
         groundTop = attacker.body.bottom;
     }
     const halfWidth = target.body.width / 2;
-    let holdX = attacker.x + dir * SMACK.reach;
+    let holdX = attacker.x + smack.dir * SMACK.reach;
     if (platform) {
         holdX = Phaser.Math.Clamp(holdX, platform.body.left + halfWidth, platform.body.right - halfWidth);
     }
-
-    if (blocksHit(scene, target, attacker, SMACK.damage)) {
-        attacker.nextSmackAt = scene.time.now + SMACK.cooldownMs;
-        attacker.lastDir = { x: dir, y: 0 };
-        attacker.setVelocityX(0);
-        playArm(scene, attacker, 'uni-slam', dir);
-        return true;
-    }
-    const targetWasStunned = target.hitstun || target.freeze;
-    const targetStunBefore = target.hitstunUntil ?? 0;
-    target.smackedBy = attacker;
-    target.weaponHiddenBySmack = { impacted: false };
-    target.hitstunUntil = Math.max(target.hitstunUntil ?? 0, scene.time.now + SMACK.grabMs + SMACK.slamMs + 500);
-    target.willDecelerate = false;
-    target.body.allowGravity = false;
-    target.setVelocity(0, 0);
-    target.flash();
-
-    attacker.smack = {
-        target,
-        dir,
-        elapsed: 0,
-        targetWasStunned,
-        targetStunBefore,
-        from: { x: target.x, y: target.y },
-        holdX,
-        holdY: groundTop - SMACK.holdHeight,
-        landY: groundTop - target.body.height / 2 - 1,
-        groundTop
-    };
-    attacker.canAttack = false;
-    attacker.lastDir = { x: dir, y: 0 };
-    attacker.setVelocityX(0);
-    attacker.nextSmackAt = scene.time.now + SMACK.cooldownMs;
-    playArm(scene, attacker, 'uni-slam', dir);
-    scene.sound.play('grab');
-    return true;
+    smack.phase = 'slam';
+    smack.elapsed = 0;
+    smack.slamFrom = { x: target.x, y: target.y };
+    smack.holdX = holdX;
+    smack.landY = groundTop - target.body.height / 2 - 1;
+    smack.groundTop = groundTop;
+    attacker.armFx?.setRotation(0);
+    attacker.armFx?.play({ key: 'uni-slam', startFrame: SMACK.grabFrame + 1 }, true);
 }
 
 function releaseSmack(scene, attacker) {
     const smack = attacker.smack;
     attacker.smack = null;
     attacker.canAttack = true;
+    attacker.nextSmackAt = scene.time.now + SMACK.cooldownMs;
+    attacker.armFx?.setRotation(0);
     if (!smack) return;
     const target = smack.target;
+    if (smack.phase === 'windup' || smack.phase === 'whiff') {
+        hideArm(attacker);
+        return;
+    }
     if (target.smackedBy === attacker) target.smackedBy = null;
     if (!target.weaponHiddenBySmack?.impacted) target.weaponHiddenBySmack = null;
     if (target.body) target.body.allowGravity = true;
+    if (smack.phase === 'lift' || smack.phase === 'hold') target.hitstunUntil = scene.time.now;
 }
 
-function stepSmack(scene, attacker, dt) {
+function smackPressed(input) {
+    if (!input) return false;
+    return Boolean(input.downPressed || input.attackPressed);
+}
+
+function stepSmack(scene, attacker, dt, input) {
     const smack = attacker.smack;
     const target = smack.target;
-    if (!target.active || !attacker.active || attacker.hitstun || target.outOfBounds) {
+    if (!attacker.active || attacker.hitstun) {
         releaseSmack(scene, attacker);
         return;
     }
-    attacker.setVelocityX(0);
+    attacker.setVelocity(0, Math.max(0, attacker.body.velocity.y));
     smack.elapsed += dt;
-    target.setVelocity(0, 0);
 
-    if (smack.elapsed < SMACK.grabMs) {
-        if (!smack.targetWasStunned && canBreakGrab(target)) {
-            target.hitstunUntil = smack.targetStunBefore;
+    if (smack.phase === 'windup') {
+        if (input?.attackPressed && smack.elapsed < SMACK.tiltCancelMs) {
             releaseSmack(scene, attacker);
-            raiseBlock(scene, target);
-            blocksHit(scene, target, attacker, SMACK.damage);
             return;
         }
-        const t = Phaser.Math.Easing.Quadratic.Out(smack.elapsed / SMACK.grabMs);
-        target.setPosition(
-            Phaser.Math.Linear(smack.from.x, smack.holdX, t),
-            Phaser.Math.Linear(smack.from.y, smack.holdY, t)
-        );
+        if (smack.elapsed < SMACK.windupMs) return;
+        const lands = smackGrabLands(scene, attacker, target, smack.facing);
+        drawSmackRange(attacker, target, smack.facing, lands);
+        if (lands) {
+            grabWithSmack(scene, attacker, smack);
+        } else {
+            whiffSmack(scene, attacker, smack);
+        }
         return;
     }
-    const slamT = (smack.elapsed - SMACK.grabMs) / SMACK.slamMs;
+    if (smack.phase === 'whiff') {
+        if (smack.elapsed >= SMACK.whiffLagMs) releaseSmack(scene, attacker);
+        return;
+    }
+    if (!target.active || target.outOfBounds) {
+        releaseSmack(scene, attacker);
+        return;
+    }
+    target.setVelocity(0, 0);
+
+    if (smack.phase === 'lift') {
+        const t = Phaser.Math.Easing.Quadratic.Out(Math.min(1, smack.elapsed / SMACK.grabMs));
+        const angle = -smack.dir * SMACK.backDegrees * t;
+        attacker.armFx?.setRotation(Phaser.Math.DegToRad(angle));
+        const hold = smackHoldPoint(attacker, target, smack, angle);
+        target.setPosition(Phaser.Math.Linear(smack.from.x, hold.x, t), Phaser.Math.Linear(smack.from.y, hold.y, t));
+        if (smack.elapsed >= SMACK.grabMs) {
+            smack.phase = 'hold';
+            smack.elapsed = 0;
+        }
+        return;
+    }
+    if (smack.phase === 'hold') {
+        const angle = -smack.dir * SMACK.backDegrees;
+        attacker.armFx?.setRotation(Phaser.Math.DegToRad(angle));
+        attacker.armFx?.setFrame(SMACK.grabFrame);
+        const hold = smackHoldPoint(attacker, target, smack, angle);
+        target.setPosition(hold.x, hold.y);
+        if (smack.elapsed >= SMACK.holdMaxMs || smackPressed(input)) startSmackSlam(scene, attacker, smack);
+        return;
+    }
+    const slamT = smack.elapsed / SMACK.slamMs;
     if (slamT < 1) {
         const t = Phaser.Math.Easing.Quadratic.In(slamT);
-        target.setPosition(smack.holdX, Phaser.Math.Linear(smack.holdY, smack.landY, t));
+        target.setPosition(
+            Phaser.Math.Linear(smack.slamFrom.x, smack.holdX, t),
+            Phaser.Math.Linear(smack.slamFrom.y, smack.landY, t)
+        );
         return;
     }
 
@@ -243,12 +374,13 @@ function stepSmack(scene, attacker, dt) {
     attacker.canAttack = false;
     const victimStunMs = SMACK.totalStunMs - SMACK.grabMs - SMACK.slamMs;
     const recoverMs = victimStunMs;
-    attacker.nextAttackTime = Math.max(attacker.nextAttackTime ?? 0, scene.time.now + recoverMs);
-    attacker.smackEndlagUntil = scene.time.now + Math.max(0, recoverMs - SMACK.specialFreeBeforeMs);
-    scene.time.delayedCall(recoverMs, () => {
+    attacker.nextAttackTime = Math.max(attacker.nextAttackTime ?? 0, scene.time.now + 500);
+    attacker.nextSmackAt = scene.time.now + SMACK.cooldownMs;
+    attacker.smackEndlagUntil = scene.time.now + 500;
+    scene.time.delayedCall(500, () => {
         if (!attacker.smack && !attacker.isUsingSideSpecial) attacker.canAttack = true;
     });
-    landHit(scene, attacker, target, smackHitSpec());
+    landHit(scene, attacker, target, { ...smackHitSpec(), unblockable: true });
     smackAftermath(scene, target, smack.dir, smack.groundTop);
 }
 
@@ -601,7 +733,7 @@ export function updateUniversalMoves(scene, player, opponent, input) {
     stepSmackArc(scene, player, dt);
     stepSmackWeapon(scene, player);
     if (player.smack) {
-        stepSmack(scene, player, dt);
+        stepSmack(scene, player, dt, input);
     } else if (input?.downPressed && canSmackDown(scene, player, opponent)) {
         smackDown(scene, player, opponent);
     }

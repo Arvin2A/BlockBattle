@@ -171,6 +171,7 @@ const MALLET_SWING = {
     hitstun: 800,
     hitFreeze: 100,
     victimShake: 8,
+    shieldCost: 0.2,
     sound: 'hammerhit',
     knockback: { x: 450, y: 300 },
     decelerateAfter: 1000,
@@ -242,6 +243,7 @@ function slowSwingRetract(attacker, animKey, slowdown = SWING_RETRACT.slowdown) 
     atk.on('animationupdate', onUpdate);
 }
 
+const SLEDGE_SWING_TIMING = { hitMs: 800, whooshMs: 750, recoveryMs: 2000 };
 const CHARGED_VERYHARDSWING = { startFrame: 7, frameRate: 24, hitMs: 240, recoveryMs: 1500, damage: 0.50 };
 
 function chargedVeryhardSwing(api, scene, attacker, target, animKey) {
@@ -266,31 +268,49 @@ function chargedVeryhardSwing(api, scene, attacker, target, animKey) {
     });
 }
 
+function interruptSwing(api, attacker) {
+    attacker.sledgeSwingBusy = false;
+    attacker.sledgeSwingLandsAt = 0;
+    attacker.combo = 0;
+    attacker.isAttacking = false;
+    attacker.atk.stop();
+    api.hideAttackSprite(attacker);
+}
+
 function veryhardSwing(api, scene, attacker, target, animKey) {
-    //Hardest swing, only used for the sledgehammer variant of hammerman.
     if (api.isChargedAttack(attacker) && api.chargeFraction(attacker) >= 1) return chargedVeryhardSwing(api, scene, attacker, target, animKey);
     api.setAttackSprite(attacker, animKey);
     slowSwingRetract(attacker, animKey);
     const swingSequence = attacker.attackSequence;
     attacker.sledgeSwingBusy = true;
-    attacker.attackBypassesHitstun = true;
-    attacker.sledgeSwingLandsAt = scene.time.now + 800;
+    attacker.sledgeSwingLandsAt = scene.time.now + SLEDGE_SWING_TIMING.hitMs;
     attacker.sledgeSwingRange = SLEDGEHAMMER_SWING.range;
-    api.afterWindup(scene, attacker, 800, () => {
-        //the delay makes slegdehammer man telegraphable and punishable, but also makes it feel like a big swing.
+    let interrupted = false;
+    const stopWatching = api.addSceneUpdateListener(scene, () => {
+        if (!attacker.sledgeSwingBusy || attacker.attackSequence !== swingSequence) {
+            stopWatching();
+            return;
+        }
+        if (!attacker.active || !attacker.hitstun) return;
+        interrupted = true;
+        stopWatching();
+        interruptSwing(api, attacker);
+    });
+    api.afterWindup(scene, attacker, SLEDGE_SWING_TIMING.hitMs, () => {
+        stopWatching();
+        if (interrupted) return;
         const hit = attacker.active && attacker.variant === "SLEDGEHAMMER" &&
-            api.strike(scene, attacker, target, { ...SLEDGEHAMMER_SWING, bypass: { ignoreAttackerStun: true, ignoreCanAttack: true } });
+            api.strike(scene, attacker, target, { ...SLEDGEHAMMER_SWING, bypass: { ignoreCanAttack: true } });
         if (!hit) attacker.combo = 0;
         attacker.canAttack = false;
         attacker.sledgeSwingBusy = false;
         api.clearQueuedStunTimers(scene, attacker, target);
     });
-    scene.time.delayedCall(2000, () => {
-        //obviously its a longer delay, its a sledgehammer. the player should be punished for using it.
+    scene.time.delayedCall(SLEDGE_SWING_TIMING.recoveryMs, () => {
         attacker.canAttack = true;
     });
-    scene.time.delayedCall(750, () => {
-        if (attacker.active && attacker.attackSequence === swingSequence) {
+    scene.time.delayedCall(SLEDGE_SWING_TIMING.whooshMs, () => {
+        if (!interrupted && attacker.active && attacker.attackSequence === swingSequence) {
             scene.sound.play('sledgewhoosh');
         }
     });
@@ -1068,6 +1088,7 @@ export default {
     variantDemoIdle: { MALLET: 'hammeratk', SLEDGEHAMMER: 'sledge_idle' },
     variantDemoAnchors: { SLEDGEHAMMER: { x: 0, y: 0 } },
     armColor: 0x072900,
+    impact: { style: 'blunt' },
     variantStats: { SLEDGEHAMMER: { armColor: 0x8a8a8a, chargePose: 'pull', chargePullFrames: 6, chargeStyle: 'pull'} },
     hitSounds: { light: 'hammerhit' },
     // Mallet swing sheets are drawn facing right and need their own nudge so

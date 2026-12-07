@@ -1,5 +1,45 @@
 # Changelog
 
+## 2026-12-06
+
+### Added
+- LANDSCAPER's neutral special is MALEVOLENT PLANTATION now, replacing SOW. It's the first neutral special you can charge: hold it for up to 1 second and your scythe swings 105 degrees back behind you, turns red and grows up to 2x its size and reach while you move at half speed. Let go to swing (it does 8% to 16% depending on the charge). If it hits, you slam them into the ground and they bounce up like SMACK DOWN, spurting 11 red seeds that grow MALEVOLENT GRASS. MALEVOLENT GRASS slows anyone standing in it to half speed and does twice as much damage as normal grass, and red seeds that land on your normal grass turn it malevolent. If it misses, you throw 11 normal seeds (SOW threw 7).
+- Fully grown grass parts around anyone standing in it.
+- Grass makes a sound now every time it hurts you.
+- A dust burst kicks up off the ground when a fighter bounces off it after being spiked hard, and when a downslam or ROCKFALL lands.
+- Hit impacts: strong hits now flash an impact on whoever gets hit, and its look depends on the fighter landing it. SWORDMAN, AXEMAN and LANDSCAPER have a sharp, spiky impact (AXEMAN's is angled 25 degrees down, LANDSCAPER's 65 degrees down). HOOKER and TRAPPER get a smaller sharp one. MALLET, SLEDGEHAMMER, SLATE, DEMOLITIONIST and TRAPPER without harpoons have a rounder blunt impact that shows up on lighter hits than the sharp one does. UP REAP always shows a blunt impact. Hits with barely any knockback show a small "wee" impact for everyone, and ANGLER shows it on every hit. Aerials only show the sharp or blunt impact once the fighter they hit is over 80% KB, and the "wee" one before that. Tilts and other hits whose knockback doesn't grow with KB always show the "wee" impact. Spikes show the fighter's own impact pointed down along the weapon. RECOIL BLAST shows a big gold blunt impact on everyone it hits.
+- GUNMAN's charged shots show a yellow blunt impact when they hit instead of an explosion. The normal 5th-shot explosion is unchanged.
+
+### Changed
+- GUNMAN's RECOIL BLAST is TRICKSHOT now. He charges with the gun pointed the way you pressed, then whips it around and fires the same piercing beam straight behind him, turning to face the shot and slowing to half speed for half a second. The shot doesn't push him anymore, so there's no dash and no rocketing up or down. While it charges he moves 1.5x faster instead of slowing down, and he can air dodge during the charge with a dodge that lasts 1.5x longer.
+- The ground dust also shows up when anyone spiked or slammed down hard lands, when GRUELING SLAM or WHIRL DROP drives someone into the floor, when WHIRL DROP, LAWNMOWER's crash ride or DEMOLITIONIST's slam drop lands, and when someone crashes into a wall or bounces off a plank.
+- Red particles come off anyone standing in MALEVOLENT GRASS.
+- LANDSCAPER doesn't grow grass by walking anymore. Every hit he lands knocks 1 or 2 seeds out of whoever he hit, and they grow grass where they land. LAWNMOWER still grows grass as he walks.
+- SCYTHEMAN's grass cut resistance is halved: each cut adds half as much, and it tops out at 1.5x instead of 2x. Losing a stock resets it.
+- GUNMAN has no light attacks, so tapping a direction then attacking always starts a charge for him, even standing still, like the CHARGE ATKS setting.
+- Cutting MALEVOLENT GRASS heals you 3%, unless you're SCYTHEMAN. SCYTHEMAN still isn't hurt by normal grass, but MALEVOLENT GRASS hurts him too (it doesn't slow him down).
+- MALLET's swing takes less than half as much shield when it's blocked (0.2 instead of 0.5).
+
+### Fixed
+- MALEVOLENT GRASS showed up dark green instead of red on some screens. It has its own dark red sprites now, so it looks the same everywhere.
+- GUNMAN's charged burst played the reload sound after every shot. It plays once now, after the last one.
+- The block sound played on the hit that broke your shield. Now only the shield break sound plays.
+- Some attacks could still start while you were stunned. No attack starts while you're stunned now.
+
+## 2026-12-04
+
+### Changed
+- SMACK DOWN can be seen coming now. Pressing down on the ground always starts it, even when nobody is in range, so the arm shows up every time. It freezes you in place while your arm reaches up over 220ms (you still fall if the ground drops out from under you), and getting hit during that cancels it. Pressing attack right after down still gives you your down light attack instead. After each grab, hit or miss, you have to wait 500ms before you can grab again. If they're still in range when the arm is up, you grab them and hold them up diagonally in front of you, both of you frozen, for up to 2 seconds, then you slam them down automatically. Press down or attack while holding them to slam early. If they got away, the arm drops back and you're stuck for 300ms. The grab goes straight through block, and blocking no longer breaks out of it. If you get hit while holding someone, you drop them and they're free right away.
+- HOOKER's up and down special flings swing the grabbed fighter around him in a vertical circle (over his head and under his feet) instead of side to side, twice before the throw, 1.5x faster than the side fling's spin, with a short pause right before they're let go. On the ground, the bottom of the swing drags them along the floor instead of through it.
+- SLEDGEHAMMER's normal swing can be interrupted now: if he gets hit before the hammer comes down, the swing is cancelled and doesn't land. His fully charged swing still can't be interrupted and lands even if he gets hit during it.
+
+### Fixed
+- ROCKMAN's PLUNGE arm (side special and the up/down dash) stayed gray with the gold skin. It's gold now.
+- Afterimages (dashes, launches, downslams) of gold fighters were drawn in their normal colors. They're gold now.
+- HOOKER's up special fling didn't send them down: it threw them from right above his head, so they landed on him and bounced back up. Up and down flings now let go of them just to the side of him, so the throw goes the right way. His crowbar also stays turned the way it was spinning until the swing finishes, instead of snapping sideways and hanging there after the throw.
+- HOOKER could grab someone from above, land, and leave them stuck under the floor, because they were held at the same spot below him. A held fighter now can't be pushed through the floor under the one holding them.
+- Fighters HOOKER grabbed were held at a fixed spot that didn't line up with his crowbar, so they floated past the end of it. They're held right on the end of the crowbar now.
+
 ## 2026-12-03
 
 ### Changed

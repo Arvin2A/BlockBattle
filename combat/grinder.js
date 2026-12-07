@@ -152,7 +152,8 @@ export function grindExplosion(api, scene, attacker, victim, {
         knockback: { x: force, y: force, lift: -0.25 },
         decelerateAfter: target => hitstun * target.KBmultiplier,
         resetCombo: false,
-        noDeathRay
+        noDeathRay,
+        impact: false
     });
     victim.flash();
     api.spawnExplosion(scene, victim, explosionScale * victim.KBmultiplier);
