@@ -26,6 +26,7 @@ const STRONG_FREEZE_SCALE = 1.25;
 const HEAVY_FREEZE_SCALE = 1.5;
 // Attacks stay locked through the death ray freeze and this long after it.
 const DEATH_RAY_ATTACK_LOCK_MS = 150;
+const DEATH_RAYS_ENABLED = false;
 const DEATH_RAY = { minSpeed: 700, edgeMinSpeed: 400, farDistance: 1200, nearDistance: 400, minFlightMs: 300, maxFlightMs: 2000, upReachScale: 0.5, attackerSlack: 10, flightMarginMs: 300 };
 const LAUNCH_FREEZE_MIN_SPEED = 400;
 const LAUNCH_ARC_HEIGHT = 0.08;
@@ -379,7 +380,7 @@ export function applyKnockback(scene, target, vx, vy, { noDeathRay = false, igno
         const strong = kbPercent >= STRONG_KB_PERCENT;
         const heavy = kbPercent >= HEAVY_KB_PERCENT;
         const violent = kbPercent >= VIOLENT_KB_PERCENT;
-        const ultra = !noDeathRay && !fixedLaunch && speed >= deathRayMinSpeed(scene, target, resistantVx, resistantVy) &&
+        const ultra = DEATH_RAYS_ENABLED && !noDeathRay && !fixedLaunch && speed >= deathRayMinSpeed(scene, target, resistantVx, resistantVy) &&
             launchAwayFromAttacker(target, attacker, resistantVx, resistantVy) &&
             launchReachesBlastZone(scene, target, resistantVx, resistantVy);
         if (!heavy && !ultra) spawnHitParticles(scene, target, resistantVx, resistantVy);

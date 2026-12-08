@@ -1828,10 +1828,11 @@ function tryCrashRide(api, scene, player, victim, currentTime) {
 const RAM_KNOCKBACK = { normal: 1 / 1.5, explode: 1.3 };
 
 const MOWER_RAM = {
-    chargeMs: 800 / 1.5,
+    chargeMs: 800,
     ring: { from: 60, to: 10, lineWidth: 3, color: 0xff6a1a, alpha: { from: 0.35, to: 0.95 } },
     rate: { from: 0.9, to: 2.2 },
     speed: 1150,
+    speedUpPerRam: 1.15,
     dashMs: 520,
     maxTilt: Math.PI * 40 / 180,
     tiltRiseMs: 420,
@@ -1864,7 +1865,7 @@ const MOWER_RAM = {
         sound: 'explosion',
         knockback: { x: 1200 * RAM_KNOCKBACK.explode, y: 1200 * RAM_KNOCKBACK.explode }
     },
-    selfLaunch: { x: 750, y: 800, hitstunMs: 650 }
+    selfLaunch: { x: 750, y: 800, hitstunMs: 650, extraStunMs: 400 }
 };
 
 function poseRideMower(player, facing, tilt) {
@@ -1930,6 +1931,7 @@ function tryMowerRam(api, scene, player, facing, currentTime) {
     let crashFrom = 0;
     let reboundAirborne = false;
     let armorSeenHitAt = player.lastHitAt;
+    const ramSpeed = MOWER_RAM.speed * Math.pow(MOWER_RAM.speedUpPerRam, player.joyrideHits ?? 0);
 
     const setPhase = next => {
         phase = next;
@@ -1979,6 +1981,7 @@ function tryMowerRam(api, scene, player, facing, currentTime) {
         player.hitstunUntil = scene.time.now + MOWER_RAM.selfLaunch.hitstunMs;
         api.applyKnockback(scene, player, -facing * MOWER_RAM.selfLaunch.x, -MOWER_RAM.selfLaunch.y, { noDeathRay: true, fixedLaunch: true });
         startTumble(player, -facing, MOWER_RAM.selfLaunch.hitstunMs);
+        api.applyStun(scene, player, MOWER_RAM.selfLaunch.hitstunMs + MOWER_RAM.selfLaunch.extraStunMs);
         finish();
     };
     const collide = foe => {
@@ -2053,7 +2056,7 @@ function tryMowerRam(api, scene, player, facing, currentTime) {
             }
             const rise = Math.min(1, elapsed / MOWER_RAM.tiltRiseMs);
             crashFrom = MOWER_RAM.maxTilt * (1 - (1 - rise) * (1 - rise));
-            player.setVelocityX(facing * MOWER_RAM.speed);
+            player.setVelocityX(facing * ramSpeed);
             poseRideMower(player, facing, crashFrom);
             api.cutNearbyGrass(scene, player.x, player.y, MOWER.rideCutRange, player);
             const foe = ramTarget(api, scene, player, facing);
@@ -2073,7 +2076,7 @@ function tryMowerRam(api, scene, player, facing, currentTime) {
                 return;
             }
             const t = Math.min(1, elapsed / MOWER_RAM.crashMs);
-            player.setVelocityX(facing * MOWER_RAM.speed * MOWER_RAM.missSlide);
+            player.setVelocityX(facing * ramSpeed * MOWER_RAM.missSlide);
             poseRideMower(player, facing, crashFrom * (1 - t * t));
             if (t < 1) return;
             if (isGrounded(player)) {
@@ -2089,7 +2092,7 @@ function tryMowerRam(api, scene, player, facing, currentTime) {
             return;
         }
         if (phase === 'missLag') {
-            player.setVelocityX(facing * MOWER_RAM.speed * MOWER_RAM.missSlide * (1 - Math.min(1, elapsed / MOWER_RAM.missLagMs)));
+            player.setVelocityX(facing * ramSpeed * MOWER_RAM.missSlide * (1 - Math.min(1, elapsed / MOWER_RAM.missLagMs)));
             if (player.mowerState === 'ride') poseRideMower(player, facing, 0);
             if (elapsed >= MOWER_RAM.missLagMs) finish();
             return;

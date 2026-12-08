@@ -21,7 +21,7 @@ var navBox = null;
 var layout = []
 var selectedIndex = 0;
 var previousInput = {};
-const CHANGELOG_VERSION = "2026-12-07-2";
+const CHANGELOG_VERSION = "2026-12-08-1";
 const CHANGELOG_CHAPTERS = [
     { label: "ALPHA", from: "2026-10-01" },
     { label: "PRE-ALPHA", from: "2026-06-01" },
@@ -185,6 +185,10 @@ export class MenuScene extends Phaser.Scene {
                 name: "VFX UPDATE + PATCHES",
                 date: "12/07/26",
                 entries: [
+                    {
+                        title: "DEATH RAYS ON BREAK",
+                        body: "Death rays are off for now. They just don't feel that good yet, so they're coming out while they get reworked, and they'll be back once they're better. Big hits still launch like normal, you just won't get the freeze and the beam.\n\n JOYRIDE got some tuning too. The rev takes a little longer, every ram that lands makes your next JOYRIDE faster until the mower blows up, and the explosion leaves LAWNMOWER stunned for a moment after his spin."
+                    },
                     {
                         title: "JOYRIDE",
                         body: "LAWNMOWER has a new side special while he's riding. He revs the engine while a ring closes in, then floors it forward and slowly pulls a wheelie. Blocking it doesn't help, and hitting him while he revs or drives won't stop him. Ram someone and he bounces way back, still riding, and can't do anything until he lands. The mower holds up for 2 rams, but the 3rd one blows it up under them and launches him spinning too. Miss and the wheelie slams back down and he keeps riding.\n\n LAUNCH works while riding too now: he stays on the mower the whole way up, and it blows up when the hit lands.\n\n Links and emails in the changelog can be clicked now."
@@ -1317,7 +1321,7 @@ export class MenuScene extends Phaser.Scene {
 
         const changelogBlurb = addLinkText(this,
             40, 180,
-            "Tournament rostering starts today, so if you haven't signed up yet, email zamanarvin@sewanhakaschools.org quick. LAWNMOWER can ram people with JOYRIDE while riding, and LANDSCAPER gets MALEVOLENT PLANTATION, a charged slam that leaves red grass.",
+            "Death rays are off for now while they get reworked, since they just don't feel that good yet. LAWNMOWER can ram people with JOYRIDE while riding, and LANDSCAPER gets MALEVOLENT PLANTATION, a charged slam that leaves red grass.",
             {
                 fontFamily: "VCROSD",
                 fontSize: "16px",

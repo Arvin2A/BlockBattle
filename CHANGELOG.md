@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-08
+
+### Changed
+- LAWNMOWER's JOYRIDE revs 1.5x longer before it takes off (0.8 seconds instead of about 0.53). Each ram that lands makes his next JOYRIDE 1.15x faster than the last, and it goes back to normal speed when the 3rd ram blows up the mower. After that explosion he's also STUNNED for 0.4 seconds past his spin.
+
+### Removed
+- Death rays are turned off for now. They don't feel that good yet, so they're out while they get reworked and will come back later. Big hits still launch like normal, just without the death ray freeze and beam.
+
 ## 2026-12-07
 
 ### Added
