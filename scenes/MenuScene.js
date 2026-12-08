@@ -21,7 +21,34 @@ var navBox = null;
 var layout = []
 var selectedIndex = 0;
 var previousInput = {};
-const CHANGELOG_VERSION = "2026-12-06-8";
+const CHANGELOG_VERSION = "2026-12-07-2";
+const CHANGELOG_CHAPTERS = [
+    { label: "ALPHA", from: "2026-10-01" },
+    { label: "PRE-ALPHA", from: "2026-06-01" },
+    { label: "INDEV", from: "2026-04-29" }
+];
+const CHANGELOG_TAB = { y: 100, height: 34 };
+const CHAPTER_SELECT = { x: 370, width: 360, olderX: 150, newerX: 590, arrowWidth: 44, upcomingX: 760, upcomingWidth: 180 };
+
+function updateDay(update) {
+    const [month, day, year] = update.date.split("/");
+    return `20${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+}
+
+function chapterOf(update) {
+    const day = updateDay(update);
+    return CHANGELOG_CHAPTERS.find(chapter => day >= chapter.from) ?? CHANGELOG_CHAPTERS[CHANGELOG_CHAPTERS.length - 1];
+}
+
+function chapterTabs(updates, upcoming) {
+    return [
+        ...CHANGELOG_CHAPTERS.map(chapter => ({
+            label: chapter.label,
+            updates: updates.filter(update => chapterOf(update) === chapter)
+        })),
+        { label: "UPCOMING", entries: upcoming }
+    ];
+}
 const ONLINE_STATUS_REFRESH_MS = 10000;
 const MIN_VERSION_COLOR_BRIGHTNESS = 170;
 
@@ -66,6 +93,44 @@ function bulletParagraphs(text) {
         if (index === 0 || trimmed === line || trimmed.startsWith("-")) return line;
         return `- ${trimmed}`;
     }).join("\n");
+}
+
+const LINK_STYLE = { color: "#7ec8ff", dragTolerance: 10, underline: { thickness: 1, offset: 3 } };
+const LINK_PATTERN = /(?:https?:\/\/[^\s]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s]*)?)/gi;
+const LINK_TRAILING = /[.,;:!?)]+$/;
+
+function linkTarget(text) {
+    if (/^https?:\/\//i.test(text)) return text;
+    if (text.includes("@")) return `mailto:${text}`;
+    return `https://${text}`;
+}
+
+function linkify(text) {
+    const links = [];
+    const tagged = text.replace(LINK_PATTERN, match => {
+        const trailing = match.match(LINK_TRAILING)?.[0] ?? "";
+        const link = match.slice(0, match.length - trailing.length);
+        const key = `link${links.length}`;
+        links.push(linkTarget(link));
+        return `[area=${key}][color=${LINK_STYLE.color}][u]${link}[/u][/color][/area]${trailing}`;
+    });
+    return { tagged, links };
+}
+
+function addLinkText(scene, x, y, text, style, clickBounds = null) {
+    const { tagged, links } = linkify(text);
+    const label = scene.rexUI.add.BBCodeText(x, y, tagged, { ...style, underline: { color: LINK_STYLE.color, ...LINK_STYLE.underline }, interactive: links.length > 0 });
+    if (links.length === 0) return label;
+    label.on("areaover", () => scene.input.setDefaultCursor("pointer"));
+    label.on("areaout", () => scene.input.setDefaultCursor("default"));
+    label.on("areaclick", (key, pointer) => {
+        if (pointer.getDistance() > LINK_STYLE.dragTolerance) return;
+        if (clickBounds && !clickBounds().contains(pointer.x, pointer.y)) return;
+        const link = links[Number(key.replace("link", ""))];
+        if (link) window.open(link, "_blank");
+    });
+    label.once("destroy", () => scene.input?.setDefaultCursor("default"));
+    return label;
 }
 
 export class MenuScene extends Phaser.Scene {
@@ -120,6 +185,10 @@ export class MenuScene extends Phaser.Scene {
                 name: "VFX UPDATE + PATCHES",
                 date: "12/07/26",
                 entries: [
+                    {
+                        title: "JOYRIDE",
+                        body: "LAWNMOWER has a new side special while he's riding. He revs the engine while a ring closes in, then floors it forward and slowly pulls a wheelie. Blocking it doesn't help, and hitting him while he revs or drives won't stop him. Ram someone and he bounces way back, still riding, and can't do anything until he lands. The mower holds up for 2 rams, but the 3rd one blows it up under them and launches him spinning too. Miss and the wheelie slams back down and he keeps riding.\n\n LAUNCH works while riding too now: he stays on the mower the whole way up, and it blows up when the hit lands.\n\n Links and emails in the changelog can be clicked now."
+                    },
                     {
                         title: "TOURNAMENT ROSTERING STARTS TODAY",
                         body: "Tournament rostering starts today. If you haven't signed up yet, do it quick: email zamanarvin@sewanhakaschools.org before the spots fill up.\n\n The two players who make it to the finals each get a digital Steam gift card."
@@ -884,6 +953,336 @@ export class MenuScene extends Phaser.Scene {
                         body: "PLEASE contact me at zamanarvin@sewanhakschools.org or zamanarvin711@gmail.com for suggestions, I really need to get things going now. And bugs too."
                     }
                 ]
+            },
+            {
+                name: "NEUTRAL SPECIALS + CONTROLLERS",
+                date: "10/10/26",
+                entries: [
+                    {
+                        title: "CONTROLLER SUPPORT",
+                        body: "You can play with a controller now, and use it to get around the menus too."
+                    },
+                    {
+                        title: "NEUTRAL SPECIALS",
+                        body: "Neutral specials are on the way for every fighter. GUNMAN goes first with a grenade throw, and CHAINSAW can quickly build a plank while airborne.\n\n GUNMAN's grenade got toned down a day later."
+                    },
+                    {
+                        title: "FISHERMAN'S HOOK",
+                        body: "The hook's lag is patched, and it can grapple onto platforms now."
+                    },
+                    {
+                        title: "SMOOTHER SCREENS",
+                        body: "Screens fade into each other now instead of cutting straight over."
+                    }
+                ]
+            },
+            {
+                name: "CHAINSAW AXEMAN",
+                date: "10/06/26",
+                entries: [
+                    {
+                        title: "CHAINSAW",
+                        body: "AXEMAN's CHAINSAW variant is playable. Cut wood with it, fill up the wood meter and build planks out of it.\n\n Planks can be built anywhere now, not just on top of platforms."
+                    },
+                    {
+                        title: "ANOTHER GUN",
+                        body: "GUNMAN's special is revamped into ANOTHER GUN."
+                    }
+                ]
+            },
+            {
+                name: "GUNMAN",
+                date: "10/05/26",
+                entries: [
+                    {
+                        title: "GUNMAN",
+                        body: "GUNMAN joins the roster with the STANDARD ISSUE variant. Modern conflicts need modern solutions, just use a gun."
+                    },
+                    {
+                        title: "VARIANT PICKING",
+                        body: "Character select shows each fighter's variants now, with bigger buttons so they're easier to pick."
+                    },
+                    {
+                        title: "BALANCE",
+                        body: "SLEDGEHAMMER hits harder, and SLATEMAN's resistance was adjusted."
+                    }
+                ]
+            },
+            {
+                name: "SLEDGEHAMMER",
+                date: "10/04/26",
+                entries: [
+                    {
+                        title: "SLEDGEHAMMER",
+                        body: "The first working variant is here: SLEDGEHAMMER for HAMMERMAN. He's a heavy hitter with slower attacks and movement, but killer damage.\n\n His special is QUICKSLAM, a slam that sends them flying up. Try jumping right after using it."
+                    }
+                ]
+            },
+            {
+                name: "ALPHA BEGINS",
+                date: "10/01/26",
+                entries: [
+                    {
+                        title: "ALPHA",
+                        body: "BLOCK BATTLE is officially in alpha. A lot of cleanup happened behind the scenes to get ready for new fighters and variants."
+                    },
+                    {
+                        title: "STORMS",
+                        body: "Weather storms have their own sound now."
+                    },
+                    {
+                        title: "BALANCE",
+                        body: "MOW reaches further, and attacks reach less far straight up unless you're actually facing up."
+                    }
+                ]
+            },
+            {
+                name: "MEGA PATCH",
+                date: "09/29/26",
+                entries: [
+                    {
+                        title: "ABOUT PRE-ALPHA",
+                        body: "These notes were written later from the game's history, so some smaller changes might be missing and the dates are when the changes landed."
+                    },
+                    {
+                        title: "SCYTHEMAN REWORK",
+                        body: "SCYTHEMAN grows grass now, and every cut makes his hits stronger. MOW is a quick swipe through the grass that hits twice as hard inside a patch."
+                    },
+                    {
+                        title: "DOWNSLAM",
+                        body: "Press down in the air to slam into the ground and hit anyone close to where you land."
+                    },
+                    {
+                        title: "HIT FREEZE",
+                        body: "Big hits freeze the action for a split second so you can feel them land."
+                    },
+                    {
+                        title: "SOUNDS AND BOTS",
+                        body: "New sound effects all over, and the bots got smarter.\n\n You can also pick a random map now."
+                    }
+                ]
+            },
+            {
+                name: "NEW DOMAIN",
+                date: "09/10/26",
+                entries: [
+                    {
+                        title: "NEW DOMAIN",
+                        body: "BLOCK BATTLE has its own domain now: https://blockbattle.gamer.gd. It used to live at arvin2a.github.io/BlockBattle, and links to the new one show a proper embed on Discord."
+                    },
+                    {
+                        title: "WEATHER",
+                        body: "Two new modifiers bring weather into the match: a sandstorm and a blizzard."
+                    },
+                    {
+                        title: "AUDIO FIXES",
+                        body: "Sound works properly in the browser now, after a few rounds of fixes."
+                    }
+                ]
+            },
+            {
+                name: "SUPER BIG UPDATE",
+                date: "09/09/26",
+                entries: [
+                    {
+                        title: "CROWBARMAN",
+                        body: "CROWBARMAN joins the roster. His special is GRAB: hold them in place for 3 seconds, then press attack again to fling them. It has a stupidly long range."
+                    },
+                    {
+                        title: "SNOWY AND MAP SELECT",
+                        body: "There's a map select screen now, and the first new map with it: SNOWY."
+                    },
+                    {
+                        title: "MODIFIERS",
+                        body: "Matches can have modifiers: SUDDEN DEATH, DOUBLE DAMAGE, HYPERACTIVE, SLUGGISH and FAST."
+                    },
+                    {
+                        title: "READY AND HOME",
+                        body: "Character select has a READY bar, and there's a button to go back home from a match."
+                    }
+                ]
+            },
+            {
+                name: "SNAPSHOT",
+                date: "06/27/26",
+                entries: [
+                    {
+                        title: "NEW SCREENS",
+                        body: "The home screen, character select and the match itself were split into their own screens, which makes them faster and easier to add to."
+                    },
+                    {
+                        title: "SMARTER BOTS",
+                        body: "The bots were rebuilt and play a lot better."
+                    },
+                    {
+                        title: "AXEMAN CHARGE POSE",
+                        body: "AXEMAN has a new pose for charging up his swing."
+                    }
+                ]
+            },
+            {
+                name: "BOTS",
+                date: "06/12/26",
+                entries: [
+                    {
+                        title: "PLAY VS CPU",
+                        body: "You can fight a bot now with PLAY VS CPU. Over the next few days bots got patched so they can't be cheesed as easily."
+                    },
+                    {
+                        title: "VISUALS",
+                        body: "A new game font, and a fade over the home screen so the buttons stand out."
+                    },
+                    {
+                        title: "BALANCE AND FIXES",
+                        body: "AXEMAN's CLEAVE is more accurate, side specials are faster and land more reliably, and the stage edges were adjusted."
+                    }
+                ]
+            },
+            {
+                name: "MOBILE + TILTS",
+                date: "06/08/26",
+                entries: [
+                    {
+                        title: "MOBILE CONTROLS",
+                        body: "Mobile is back, with on-screen buttons for both players, and you can switch between touch and keyboard."
+                    },
+                    {
+                        title: "TILTS AND LIGHT ATTACKS",
+                        body: "Tilt attacks have a cooldown, and the controls screen explains tilts and light attacks."
+                    },
+                    {
+                        title: "BALANCE AND FIXES",
+                        body: "HAMMERMAN does more damage, the ground has a thicker hitbox so you don't fall through it, and double jumping was fixed for both players."
+                    }
+                ]
+            },
+            {
+                name: "NEW HOME SCREEN",
+                date: "06/01/26",
+                entries: [
+                    {
+                        title: "NEW HOME SCREEN",
+                        body: "The home screen got redrawn into the one you know now."
+                    },
+                    {
+                        title: "BALANCE",
+                        body: "SLATEMAN reaches further and his last PLUNGE hit is stronger, tilts launch further, and HAMMERMAN's heal only works when he lands a hit."
+                    },
+                    {
+                        title: "FIXES",
+                        body: "Getting knocked out resets your KB, and SLATEMAN's PLUNGE doesn't lag the game anymore. PLUNGED fighters have a new aura."
+                    }
+                ]
+            },
+            {
+                name: "MAJOR TEST RELEASE",
+                date: "05/31/26",
+                entries: [
+                    {
+                        title: "ABOUT INDEV",
+                        body: "These notes were written later from the game's history, so some smaller changes might be missing and the dates are when the changes landed."
+                    },
+                    {
+                        title: "SLATEMAN",
+                        body: "SLATEMAN joins the roster. He starts with extra resistance, and the more damage he takes the faster he gets, but the less damage he deals.\n\n His special is PLUNGE: it makes them take 100% more knockback from the next hits for 2.5 seconds."
+                    },
+                    {
+                        title: "TILT ATTACKS",
+                        body: "Tilt attacks are in, so tapping a direction then attacking does a different swing."
+                    }
+                ]
+            },
+            {
+                name: "MOBILE TEST",
+                date: "05/26/26",
+                entries: [
+                    {
+                        title: "MOBILE",
+                        body: "Mobile support was tried out for a few days, then turned off again until it was ready."
+                    },
+                    {
+                        title: "BALANCE",
+                        body: "SCYTHEMAN got toned down, FISHERMAN's hook got bigger, and hitstun lasts longer the more KB someone has."
+                    }
+                ]
+            },
+            {
+                name: "SCYTHEMAN + HAMMERMAN",
+                date: "05/23/26",
+                entries: [
+                    {
+                        title: "SCYTHEMAN",
+                        body: "SCYTHEMAN joins the roster. His special is MOW: throw a bigger scythe like a boomerang that stuns them."
+                    },
+                    {
+                        title: "HAMMERMAN",
+                        body: "HAMMERMAN joins the roster. Every hit is a knockback attack, and his special SIPHONING REPAIR lets out 3 strikes that siphon KB from them."
+                    },
+                    {
+                        title: "COUNTDOWN AND POLISH",
+                        body: "Matches start with a countdown, the stage has an extra platform, and character select was reworked with an arena preview and key guides for both players."
+                    }
+                ]
+            },
+            {
+                name: "CHARACTER SELECT + FISHERMAN",
+                date: "05/20/26",
+                entries: [
+                    {
+                        title: "CHARACTER SELECT",
+                        body: "There's a character select screen now, so you aren't stuck with the same two fighters."
+                    },
+                    {
+                        title: "FISHERMAN",
+                        body: "FISHERMAN joins the roster, using his fishing rod as a whip. His special is GRAPPLE: throw the hook far for a chance to reel them in."
+                    }
+                ]
+            },
+            {
+                name: "CAMERA + MAP REWORK",
+                date: "05/11/26",
+                entries: [
+                    {
+                        title: "DYNAMIC CAMERA",
+                        body: "The camera follows the fight now, zooming and moving to keep both fighters in view."
+                    },
+                    {
+                        title: "MAP REWORK",
+                        body: "The stage was reworked, the ring-out edges were pushed further out, and there's a restart button."
+                    },
+                    {
+                        title: "BALANCE AND FIXES",
+                        body: "AXEMAN got buffed, side specials can't hit more than once per use, and LUNGE was fixed."
+                    }
+                ]
+            },
+            {
+                name: "HOME SCREEN",
+                date: "05/07/26",
+                entries: [
+                    {
+                        title: "HOME SCREEN",
+                        body: "The game has its first home screen."
+                    },
+                    {
+                        title: "MORE MOVES",
+                        body: "Double jumps, a push attack, a super swing and a third combo hit."
+                    },
+                    {
+                        title: "KB DISPLAY",
+                        body: "KB shows as a percentage with one decimal, and the winner gets a banner."
+                    }
+                ]
+            },
+            {
+                name: "FIRST BUILD",
+                date: "05/01/26",
+                entries: [
+                    {
+                        title: "THE BEGINNING",
+                        body: "BLOCK BATTLE starts here: a stage with ground and platforms, and two fighters, SWORDMAN and AXEMAN, swinging at each other.\n\n Each fighter's KB shows in a box at the top of the screen."
+                    }
+                ]
             }
         ];
 
@@ -916,17 +1315,17 @@ export class MenuScene extends Phaser.Scene {
             }
         );
 
-        const changelogBlurb = this.add.text(
+        const changelogBlurb = addLinkText(this,
             40, 180,
-            "Tournament rostering starts today, so if you haven't signed up yet, email zamanarvin@sewanhakaschools.org quick. LANDSCAPER gets MALEVOLENT PLANTATION, a charged scythe slam that leaves slowing red grass, and strong hits now flash sharp or blunt impacts.",
+            "Tournament rostering starts today, so if you haven't signed up yet, email zamanarvin@sewanhakaschools.org quick. LAWNMOWER can ram people with JOYRIDE while riding, and LANDSCAPER gets MALEVOLENT PLANTATION, a charged slam that leaves red grass.",
             {
                 fontFamily: "VCROSD",
                 fontSize: "16px",
-                fill: "#ffffff",
+                color: "#ffffff",
                 stroke: "#000000",
                 strokeThickness: 3,
                 lineSpacing: 8,
-                wordWrap: { width: 300 }
+                wrap: { mode: "word", width: 300 }
             }
         );
 
@@ -964,28 +1363,49 @@ export class MenuScene extends Phaser.Scene {
                 }
             ).setOrigin(0.5).setDepth(2002);
 
-            const tabs = [
-                { label: "LATEST UPDATE", updates: changelogUpdates, x: 395 },
-                { label: "UPCOMING", entries: upcomingEntries, x: 605 }
-            ];
+            const tabs = chapterTabs(changelogUpdates, upcomingEntries);
 
-            const tabObjects = tabs.map(tab => {
+            const upcomingIndex = tabs.length - 1;
+            let chapterIndex = 0;
+
+            const makeTabBox = (x, width, label) => {
                 const box = this.add.rectangle(
-                    tab.x, 100, 190, 34, 0x202020
+                    x, CHANGELOG_TAB.y, width, CHANGELOG_TAB.height, 0x202020
                 ).setStrokeStyle(2, 0x444444)
                     .setDepth(2002)
                     .setInteractive({ useHandCursor: true });
 
                 const text = this.add.text(
-                    tab.x, 100, tab.label, {
+                    x, CHANGELOG_TAB.y, label, {
                         fontFamily: "VCROSD",
                         fontSize: "16px",
                         fill: "#aaaaaa"
                     }
                 ).setOrigin(0.5).setDepth(2003);
 
-                return { tab, box, text };
+                return { box, text };
+            };
+
+            const chapterSlot = { ...makeTabBox(CHAPTER_SELECT.x, CHAPTER_SELECT.width, tabs[chapterIndex].label), tabIndex: () => chapterIndex };
+            const upcomingSlot = { ...makeTabBox(CHAPTER_SELECT.upcomingX, CHAPTER_SELECT.upcomingWidth, tabs[upcomingIndex].label), tabIndex: () => upcomingIndex };
+            const tabObjects = [chapterSlot, upcomingSlot];
+            const olderChapter = makeTabBox(CHAPTER_SELECT.olderX, CHAPTER_SELECT.arrowWidth, "<");
+            const newerChapter = makeTabBox(CHAPTER_SELECT.newerX, CHAPTER_SELECT.arrowWidth, ">");
+            const chapterArrows = [olderChapter, newerChapter];
+            chapterArrows.forEach(arrow => {
+                arrow.text.setFontSize(22).setColor("#ffffff");
+                arrow.box.on("pointerover", () => arrow.box.setFillStyle(0x333333));
+                arrow.box.on("pointerout", () => arrow.box.setFillStyle(0x202020));
             });
+
+            const refreshChapterArrows = () => {
+                let olderAlpha = 0.3;
+                if (chapterIndex < CHANGELOG_CHAPTERS.length - 1) olderAlpha = 1;
+                let newerAlpha = 0.3;
+                if (chapterIndex > 0) newerAlpha = 1;
+                [olderChapter.box, olderChapter.text].forEach(object => object.setAlpha(olderAlpha));
+                [newerChapter.box, newerChapter.text].forEach(object => object.setAlpha(newerAlpha));
+            };
 
             let activeTab = null;
             let updateIndex = 0;
@@ -1054,13 +1474,13 @@ export class MenuScene extends Phaser.Scene {
                         strokeThickness: 3
                     }).setDepth(5000);
 
-                    const body = this.add.text(0, 0, bulletParagraphs(entry.body), {
+                    const body = addLinkText(this, 0, 0, bulletParagraphs(entry.body), {
                         fontFamily: "VCROSD",
                         fontSize: "16px",
-                        fill: "#ffffff",
+                        color: "#ffffff",
                         lineSpacing: 8,
-                        wordWrap: { width: 690 }
-                    }).setDepth(5000);
+                        wrap: { mode: "word", width: 690 }
+                    }, () => changelogPanel.getBounds()).setDepth(5000);
 
                     card.add(title, {
                         proportion: 0,
@@ -1188,8 +1608,11 @@ export class MenuScene extends Phaser.Scene {
                 activeTab = index;
                 updateIndex = 0;
 
-                tabObjects.forEach((tabObject, i) => {
-                    const active = i === index;
+                chapterSlot.text.setText(tabs[chapterIndex].label);
+                refreshChapterArrows();
+
+                tabObjects.forEach(tabObject => {
+                    const active = tabObject.tabIndex() === index;
                     let fillStyle;
                     if (active) {
                         fillStyle = 0x333333;
@@ -1224,12 +1647,22 @@ export class MenuScene extends Phaser.Scene {
                 buildPanel(buildPanelArg);
             };
 
-            tabObjects.forEach((tabObject, i) => {
-                tabObject.box.on("pointerdown", () => {
-                    if (activeTab !== i) this.sound.play('hover2');
-                    selectTab(i);
-                });
-            });
+            const openTab = index => {
+                if (activeTab !== index) this.sound.play('hover2');
+                selectTab(index);
+            };
+
+            const stepChapter = step => {
+                const next = chapterIndex + step;
+                if (next < 0 || next >= CHANGELOG_CHAPTERS.length) return;
+                chapterIndex = next;
+                openTab(chapterIndex);
+            };
+
+            chapterSlot.box.on("pointerdown", () => openTab(chapterIndex));
+            upcomingSlot.box.on("pointerdown", () => openTab(upcomingIndex));
+            olderChapter.box.on("pointerdown", () => stepChapter(1));
+            newerChapter.box.on("pointerdown", () => stepChapter(-1));
 
             selectTab(0);
             
@@ -1263,6 +1696,7 @@ export class MenuScene extends Phaser.Scene {
                 modalBackground,
                 modalTitle,
                 ...tabObjects.flatMap(tabObject => [tabObject.box, tabObject.text]),
+                ...chapterArrows.flatMap(arrow => [arrow.box, arrow.text]),
                 ...selectorObjects,
                 closeBox,
                 closeText
@@ -1318,10 +1752,10 @@ export class MenuScene extends Phaser.Scene {
 
             const modalLayoutEntries = [
                 closeLayoutEntry,
-                ...tabObjects.map((tabObject, i) => ({
-                    button: tabObject.box,
-                    action: () => selectTab(i)
-                }))
+                { button: olderChapter.box, action: () => stepChapter(1) },
+                { button: chapterSlot.box, action: () => openTab(chapterIndex) },
+                { button: newerChapter.box, action: () => stepChapter(-1) },
+                { button: upcomingSlot.box, action: () => openTab(upcomingIndex) }
             ];
 
             layout.push(...modalLayoutEntries);

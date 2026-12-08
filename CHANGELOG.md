@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-07
+
+### Added
+- LAWNMOWER's side special while riding is JOYRIDE: he revs in place while a ring closes in, then floors it forward and slowly pulls a wheelie up to 40 degrees. Ramming someone does 14% and solid knockback and bounces him far back at a steep tilt while he keeps riding, stuck until he lands plus 0.3 seconds. It can't be blocked or deflected, and getting hit while he revs or rams only does damage, it doesn't stop him. Walls bounce him back too. The mower survives 2 rams that land, and the 3rd blows it up for 29% and massive knockback, launching LAWNMOWER hard in a spin too and using up the mower. The meter shows how many rams he's landed. If he misses, the wheelie slams back down and he keeps riding. EJECT is still the side special when he isn't riding.
+- Links and emails in the changelog can be clicked now.
+
+### Changed
+- LAWNMOWER's explosions do 15% more KB: PLOW's grind explosion goes from 45% to 60%, EJECT from 40% to 55% and CRASH RIDE from 20% to 35%.
+- LAWNMOWER's LAUNCH while riding keeps him on the mower the whole way up, and the mower blows up when the hit lands or when the move ends.
+
 ## 2026-12-06
 
 ### Added
@@ -923,3 +933,142 @@
 - SLATEMAN rework
 - LAWNMOWER for scytheman
 
+# History before the changelog
+
+These notes were written later from the game's history, so some smaller changes might be missing and the dates are when the changes landed.
+
+# ALPHA
+
+## 2026-10-10
+
+### NEUTRAL SPECIALS + CONTROLLERS
+- CONTROLLER SUPPORT: You can play with a controller now, and use it to get around the menus too.
+- NEUTRAL SPECIALS: Neutral specials are on the way for every fighter. GUNMAN goes first with a grenade throw, and CHAINSAW can quickly build a plank while airborne. GUNMAN's grenade got toned down a day later.
+- FISHERMAN'S HOOK: The hook's lag is patched, and it can grapple onto platforms now.
+- SMOOTHER SCREENS: Screens fade into each other now instead of cutting straight over.
+
+## 2026-10-06
+
+### CHAINSAW AXEMAN
+- CHAINSAW: AXEMAN's CHAINSAW variant is playable. Cut wood with it, fill up the wood meter and build planks out of it. Planks can be built anywhere now, not just on top of platforms.
+- ANOTHER GUN: GUNMAN's special is revamped into ANOTHER GUN.
+
+## 2026-10-05
+
+### GUNMAN
+- GUNMAN: GUNMAN joins the roster with the STANDARD ISSUE variant. Modern conflicts need modern solutions, just use a gun.
+- VARIANT PICKING: Character select shows each fighter's variants now, with bigger buttons so they're easier to pick.
+- BALANCE: SLEDGEHAMMER hits harder, and SLATEMAN's resistance was adjusted.
+
+## 2026-10-04
+
+### SLEDGEHAMMER
+- SLEDGEHAMMER: The first working variant is here: SLEDGEHAMMER for HAMMERMAN. He's a heavy hitter with slower attacks and movement, but killer damage. His special is QUICKSLAM, a slam that sends them flying up. Try jumping right after using it.
+
+## 2026-10-01
+
+### ALPHA BEGINS
+- ALPHA: BLOCK BATTLE is officially in alpha. A lot of cleanup happened behind the scenes to get ready for new fighters and variants.
+- STORMS: Weather storms have their own sound now.
+- BALANCE: MOW reaches further, and attacks reach less far straight up unless you're actually facing up.
+
+# PRE-ALPHA
+
+## 2026-09-29
+
+### MEGA PATCH
+- ABOUT PRE-ALPHA: These notes were written later from the game's history, so some smaller changes might be missing and the dates are when the changes landed.
+- SCYTHEMAN REWORK: SCYTHEMAN grows grass now, and every cut makes his hits stronger. MOW is a quick swipe through the grass that hits twice as hard inside a patch.
+- DOWNSLAM: Press down in the air to slam into the ground and hit anyone close to where you land.
+- HIT FREEZE: Big hits freeze the action for a split second so you can feel them land.
+- SOUNDS AND BOTS: New sound effects all over, and the bots got smarter. You can also pick a random map now.
+
+## 2026-09-10
+
+### NEW DOMAIN
+- NEW DOMAIN: BLOCK BATTLE has its own domain now: https://blockbattle.gamer.gd. It used to live at arvin2a.github.io/BlockBattle, and links to the new one show a proper embed on Discord.
+- WEATHER: Two new modifiers bring weather into the match: a sandstorm and a blizzard.
+- AUDIO FIXES: Sound works properly in the browser now, after a few rounds of fixes.
+
+## 2026-09-09
+
+### SUPER BIG UPDATE
+- CROWBARMAN: CROWBARMAN joins the roster. His special is GRAB: hold them in place for 3 seconds, then press attack again to fling them. It has a stupidly long range.
+- SNOWY AND MAP SELECT: There's a map select screen now, and the first new map with it: SNOWY.
+- MODIFIERS: Matches can have modifiers: SUDDEN DEATH, DOUBLE DAMAGE, HYPERACTIVE, SLUGGISH and FAST.
+- READY AND HOME: Character select has a READY bar, and there's a button to go back home from a match.
+
+## 2026-06-27
+
+### SNAPSHOT
+- NEW SCREENS: The home screen, character select and the match itself were split into their own screens, which makes them faster and easier to add to.
+- SMARTER BOTS: The bots were rebuilt and play a lot better.
+- AXEMAN CHARGE POSE: AXEMAN has a new pose for charging up his swing.
+
+## 2026-06-12
+
+### BOTS
+- PLAY VS CPU: You can fight a bot now with PLAY VS CPU. Over the next few days bots got patched so they can't be cheesed as easily.
+- VISUALS: A new game font, and a fade over the home screen so the buttons stand out.
+- BALANCE AND FIXES: AXEMAN's CLEAVE is more accurate, side specials are faster and land more reliably, and the stage edges were adjusted.
+
+## 2026-06-08
+
+### MOBILE + TILTS
+- MOBILE CONTROLS: Mobile is back, with on-screen buttons for both players, and you can switch between touch and keyboard.
+- TILTS AND LIGHT ATTACKS: Tilt attacks have a cooldown, and the controls screen explains tilts and light attacks.
+- BALANCE AND FIXES: HAMMERMAN does more damage, the ground has a thicker hitbox so you don't fall through it, and double jumping was fixed for both players.
+
+## 2026-06-01
+
+### NEW HOME SCREEN
+- NEW HOME SCREEN: The home screen got redrawn into the one you know now.
+- BALANCE: SLATEMAN reaches further and his last PLUNGE hit is stronger, tilts launch further, and HAMMERMAN's heal only works when he lands a hit.
+- FIXES: Getting knocked out resets your KB, and SLATEMAN's PLUNGE doesn't lag the game anymore. PLUNGED fighters have a new aura.
+
+# INDEV
+
+## 2026-05-31
+
+### MAJOR TEST RELEASE
+- ABOUT INDEV: These notes were written later from the game's history, so some smaller changes might be missing and the dates are when the changes landed.
+- SLATEMAN: SLATEMAN joins the roster. He starts with extra resistance, and the more damage he takes the faster he gets, but the less damage he deals. His special is PLUNGE: it makes them take 100% more knockback from the next hits for 2.5 seconds.
+- TILT ATTACKS: Tilt attacks are in, so tapping a direction then attacking does a different swing.
+
+## 2026-05-26
+
+### MOBILE TEST
+- MOBILE: Mobile support was tried out for a few days, then turned off again until it was ready.
+- BALANCE: SCYTHEMAN got toned down, FISHERMAN's hook got bigger, and hitstun lasts longer the more KB someone has.
+
+## 2026-05-23
+
+### SCYTHEMAN + HAMMERMAN
+- SCYTHEMAN: SCYTHEMAN joins the roster. His special is MOW: throw a bigger scythe like a boomerang that stuns them.
+- HAMMERMAN: HAMMERMAN joins the roster. Every hit is a knockback attack, and his special SIPHONING REPAIR lets out 3 strikes that siphon KB from them.
+- COUNTDOWN AND POLISH: Matches start with a countdown, the stage has an extra platform, and character select was reworked with an arena preview and key guides for both players.
+
+## 2026-05-20
+
+### CHARACTER SELECT + FISHERMAN
+- CHARACTER SELECT: There's a character select screen now, so you aren't stuck with the same two fighters.
+- FISHERMAN: FISHERMAN joins the roster, using his fishing rod as a whip. His special is GRAPPLE: throw the hook far for a chance to reel them in.
+
+## 2026-05-11
+
+### CAMERA + MAP REWORK
+- DYNAMIC CAMERA: The camera follows the fight now, zooming and moving to keep both fighters in view.
+- MAP REWORK: The stage was reworked, the ring-out edges were pushed further out, and there's a restart button.
+- BALANCE AND FIXES: AXEMAN got buffed, side specials can't hit more than once per use, and LUNGE was fixed.
+
+## 2026-05-07
+
+### HOME SCREEN
+- HOME SCREEN: The game has its first home screen.
+- MORE MOVES: Double jumps, a push attack, a super swing and a third combo hit.
+- KB DISPLAY: KB shows as a percentage with one decimal, and the winner gets a banner.
+
+## 2026-05-01
+
+### FIRST BUILD
+- THE BEGINNING: BLOCK BATTLE starts here: a stage with ground and platforms, and two fighters, SWORDMAN and AXEMAN, swinging at each other. Each fighter's KB shows in a box at the top of the screen.

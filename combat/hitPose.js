@@ -68,6 +68,30 @@ function leaningIntoAttack(player) {
     return typeof player.atkAngleOverride === 'number' && player.isAttacking;
 }
 
+export function spinWeaponsWithTumble(players) {
+    for (const player of players) {
+        const atk = player?.atk;
+        if (!player?.active || !atk?.active || !player.hitPosed || !player.angle || player.activeGrab) continue;
+        const radians = Phaser.Math.DegToRad(player.angle);
+        const cos = Math.cos(radians);
+        const sin = Math.sin(radians);
+        const dx = atk.x - player.x;
+        const dy = atk.y - player.y;
+        player.tumbleWeapon = { x: atk.x, y: atk.y, angle: atk.angle };
+        atk.setPosition(player.x + dx * cos - dy * sin, player.y + dx * sin + dy * cos);
+        atk.setAngle(atk.angle + player.angle);
+    }
+}
+
+export function restoreTumbleWeapons(players) {
+    for (const player of players) {
+        const saved = player?.tumbleWeapon;
+        if (!saved) continue;
+        player.tumbleWeapon = null;
+        if (player.atk?.active) player.atk.setPosition(saved.x, saved.y).setAngle(saved.angle);
+    }
+}
+
 export function updateHitPose(scene, players) {
     if (scene.gamePaused || scene.hitFreezeUntil > scene.time.now) return;
     const dt = Math.min(scene.game.loop.delta, 50) / 1000;

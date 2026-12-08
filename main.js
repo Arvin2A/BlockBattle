@@ -25,7 +25,7 @@ import { MAX_WOOD_COUNT, CHAINSAW_COOLDOWN_MS } from './playerAttackScripts/axem
 import { initiatePlayers, updateCombo } from './players.js';
 import { Commands, executeStateCommand} from './commands.js';
 import { applySquash, cancelDownslamFx, kickSquash, restoreSquash, squashOnLanding } from './combat/squash.js';
-import { resetHitPose, updateHitPose } from './combat/hitPose.js';
+import { resetHitPose, restoreTumbleWeapons, spinWeaponsWithTumble, updateHitPose } from './combat/hitPose.js';
 import { bounceOffPlank, updateCrashes } from './combat/crash.js';
 import { KILLZONE, attachKillzoneWalls } from './combat/borders.js';
 import { INFINITE_SPAN } from './scenes/GameScene/MapDefinitions.js';
@@ -233,6 +233,7 @@ class GameScene extends Phaser.Scene {
             restoreSquash(fighters());
             restoreVictimShakes(fighters());
             restoreHiddenWeapons(fighters());
+            restoreTumbleWeapons(fighters());
         };
         this.events.on('preupdate', restore);
         this.events.once('shutdown', () => this.events.off('preupdate', restore));
@@ -244,6 +245,7 @@ class GameScene extends Phaser.Scene {
         settleNoGravity(this);
         updateCrashes(this, Object.values(this.gameState.players ?? {}));
         updateHitPose(this, Object.values(this.gameState.players ?? {}));
+        spinWeaponsWithTumble(Object.values(this.gameState.players ?? {}));
         applySquash(this, Object.values(this.gameState.players ?? {}));
         applyVictimShakes(this, Object.values(this.gameState.players ?? {}));
         hideWeaponsForUniversalMoves(Object.values(this.gameState.players ?? {}));

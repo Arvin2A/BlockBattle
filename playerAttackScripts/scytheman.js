@@ -8,6 +8,7 @@ import { isGrounded, pinTarget, slamImpact } from '../combat/pin.js';
 import { addSceneUpdateListener } from '../combat/effects.js';
 import { applySkin } from '../combat/skins.js';
 import { jitterVictim } from '../combat/knockback.js';
+import { startTumble } from '../combat/hitPose.js';
 import { smackAftermath } from '../combat/universalMoves.js';
 import { getAttackSpriteScale } from '../combat/attackSprite.js';
 import { makeGrassMalevolent, ownGrassNear, getGrassPlatform, hasOwnGrassNear, plantGrass, grassCutsThisStock } from '../combat/grass.js';
@@ -934,6 +935,8 @@ function updateResistanceShield(scene, player, texture = 'resistanceshield') {
         ]
     });
 }
+const MOWER_EXPLOSION_BONUS_DAMAGE = 0.15;
+
 const MOWER = {
     scale: 0.8,
     meterColor: 0x4caf50,
@@ -965,7 +968,7 @@ const MOWER = {
     wreckRemountMs: 1000,
     wreckSelfDamage: 0.08,
     ejectKbScale: 1.5,
-    ejectDamage: 0.4,
+    ejectDamage: 0.4 + MOWER_EXPLOSION_BONUS_DAMAGE,
     ejectShieldCost: 0.45,
     ejectSplashRange: 110,
     doubleTapMs: 250
@@ -987,7 +990,7 @@ const EJECT = {
 };
 
 const PLOW_EXPLOSION = { damage: 0.25, force: 450, hitstun: 400, hitFreeze: 60, explosionScale: 0.7 };
-const PLOW_HIT = { ...PLOW_EXPLOSION, damage: 0.45, force: 412.5, hitstun: 500 };
+const PLOW_HIT = { ...PLOW_EXPLOSION, damage: 0.45 + MOWER_EXPLOSION_BONUS_DAMAGE, force: 412.5, hitstun: 500 };
 const BLOCKED_PLOW_HIT = {
     unblockable: true,
     damage: 0,
@@ -1121,6 +1124,7 @@ function cordMs(player) {
 
 function startCord(scene, player, { quiet = false } = {}) {
     player.mowerState = 'cord';
+    player.joyrideHits = 0;
     player.clippings = 0;
     player.mowerCordMs = cordMs(player);
     player.mowerCordUntil = scene.time.now + player.mowerCordMs;
@@ -1270,6 +1274,7 @@ function stopRide(player, nextState = 'ready', { quiet = false } = {}) {
 
 function wreckMower(api, scene, player) {
     stopRide(player, 'dismounted', { quiet: true });
+    player.joyrideHits = 0;
     player.clippings = 0;
     let mowerRemountAtPart;
     if (player.noAbilityCooldown) {
@@ -1464,7 +1469,7 @@ function lawnmowerAttack(api, scene, player, victim) {
 
 function lawnmowerMisc(api, scene, player) {
     setupMower(scene, player);
-    if (player.hitstun || player.freeze) return;
+    if (player.hitstun || player.freeze || player.mowerRamming || player.mowerLaunching) return;
     if (player.mowerState === 'ride') {
         stopRide(player);
         return;
@@ -1477,7 +1482,7 @@ function lawnmowerDirSpecial(api, scene, player, direction, currentTime, victim)
     setupMower(scene, player);
     const doubleTap = currentTime - player.lastTap[direction] < MOWER.doubleTapMs || player.isBot;
     player.lastTap[direction] = currentTime;
-    if (!doubleTap || player.hitstun || player.freeze) return;
+    if (!doubleTap || player.hitstun || player.freeze || player.mowerRamming) return;
     if (!['ready', 'ride', 'plow'].includes(player.mowerState)) return;
     if (direction === 'up') return tryMowerLaunch(api, scene, player, victim, currentTime);
     if (direction === 'down') return tryCrashRide(api, scene, player, victim, currentTime);
@@ -1487,6 +1492,7 @@ function lawnmowerDirSpecial(api, scene, player, direction, currentTime, victim)
     } else {
         ejectArg = 1;
     }
+    if (player.mowerState === 'ride') return tryMowerRam(api, scene, player, ejectArg, currentTime);
     eject(api, scene, player, victim, ejectArg);
 }
 
@@ -1549,7 +1555,8 @@ function tryMowerLaunch(api, scene, player, victim, currentTime) {
     if (player.hitstun || player.freeze || player.mowerLaunching) return;
     if (currentTime < player.nextSideSpecialTime) return;
     api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
-    if (player.mowerState === 'ride') stopRide(player, 'ready', { quiet: true });
+    const riding = player.mowerState === 'ride';
+    if (riding) stopEngine(player, { quiet: true });
     if (player.mowerState === 'plow') stopPlow(scene, player);
     const facing = facingOf(player);
     player.lastDir = { x: facing, y: 0 };
@@ -1557,7 +1564,13 @@ function tryMowerLaunch(api, scene, player, victim, currentTime) {
     player.mowerLaunching = true;
     player.isUsingSideSpecial = true;
     player.canAttack = false;
-    showHeldMower(player);
+    if (riding) {
+        updateMowerDirt(player, facing, false);
+        showRideMower(player, true);
+        poseRideMower(player, facing, 0);
+    } else {
+        showHeldMower(player);
+    }
     const engine = scene.sound.add('lawnmower-loop', { volume: MOWER.engineVolume, loop: true, rate: MOWER_LAUNCH.rate.from });
     engine.play();
     const { dirt, sparks } = mowerLaunchEmitters(scene, facing);
@@ -1570,6 +1583,7 @@ function tryMowerLaunch(api, scene, player, victim, currentTime) {
     let phase = 'charge';
     let dashStartedAt = 0;
     let landed = false;
+    let rideMounted = riding;
 
     const stopEffects = () => {
         engine.stop();
@@ -1581,8 +1595,23 @@ function tryMowerLaunch(api, scene, player, victim, currentTime) {
             sparks.destroy();
         });
     };
+    const blowUpRide = () => {
+        if (!rideMounted) return;
+        rideMounted = false;
+        const mowerAt = { x: player.mower.x, y: player.mower.y };
+        player.noGrassTrail = false;
+        player.renderLiftY = 0;
+        player.mowerBoostUntil = 0;
+        player.mower.setRotation(0);
+        if (!player.hitstun) player.setRotation(0);
+        startCord(scene, player, { quiet: true });
+        api.spawnExplosion(scene, mowerAt, 0.9);
+        api.triggerScreenShake(scene, 6, 200);
+        scene.sound.play('explosion');
+    };
     const finish = () => {
         removeUpdate();
+        blowUpRide();
         player.mower.setRotation(0);
         player.mowerLaunching = false;
         player.isUsingSideSpecial = false;
@@ -1593,18 +1622,28 @@ function tryMowerLaunch(api, scene, player, victim, currentTime) {
     const abortCharge = () => {
         stopEffects();
         player.mowerState = 'ready';
+        if (rideMounted) {
+            rideMounted = false;
+            player.mowerState = 'ride';
+            if (!player.hitstun) player.setRotation(0);
+            wreckMower(api, scene, player);
+        }
         finish();
     };
     const launch = () => {
         phase = 'dash';
         dashStartedAt = scene.time.now;
         stopEffects();
-        const mowerAt = { x: player.mower.x, y: player.mower.y };
-        startCord(scene, player, { quiet: true });
-        player.mower.setRotation(0);
-        api.spawnExplosion(scene, mowerAt, 0.9);
-        api.triggerScreenShake(scene, 6, 200);
-        scene.sound.play('explosion');
+        if (rideMounted) {
+            scene.sound.play('whoosh');
+        } else {
+            const mowerAt = { x: player.mower.x, y: player.mower.y };
+            startCord(scene, player, { quiet: true });
+            player.mower.setRotation(0);
+            api.spawnExplosion(scene, mowerAt, 0.9);
+            api.triggerScreenShake(scene, 6, 200);
+            scene.sound.play('explosion');
+        }
         player.afterimage = true;
         player.body.setAllowGravity(false);
         api.startDashTrail(player, MOWER_LAUNCH.fastMs);
@@ -1618,16 +1657,20 @@ function tryMowerLaunch(api, scene, player, victim, currentTime) {
         }
         if (phase === 'charge') {
             const t = Math.min(1, (now - startedAt) / MOWER_LAUNCH.chargeMs);
-            player.mower.setRotation(-facing * MOWER_LAUNCH.tilt * Math.min(1, t * 2));
-            let origin;
-            if (facing > 0) {
-                origin = MOWER.heldArm.x;
+            if (rideMounted) {
+                poseRideMower(player, facing, MOWER_LAUNCH.tilt * Math.min(1, t * 2));
             } else {
-                origin = 1 - MOWER.heldArm.x;
+                player.mower.setRotation(-facing * MOWER_LAUNCH.tilt * Math.min(1, t * 2));
+                let origin;
+                if (facing > 0) {
+                    origin = MOWER.heldArm.x;
+                } else {
+                    origin = 1 - MOWER.heldArm.x;
+                }
+                player.mower.setOrigin(origin, MOWER.heldArm.y)
+                    .setPosition(player.x + facing * MOWER.heldOffset.x, player.y + MOWER.heldOffset.y)
+                    .setFlipX(facing < 0);
             }
-            player.mower.setOrigin(origin, MOWER.heldArm.y)
-                .setPosition(player.x + facing * MOWER.heldOffset.x, player.y + MOWER.heldOffset.y)
-                .setFlipX(facing < 0);
             const backX = player.x - facing * 10;
             const backY = player.body.bottom - 10;
             dirt.setPosition(backX, backY);
@@ -1641,6 +1684,7 @@ function tryMowerLaunch(api, scene, player, victim, currentTime) {
             return;
         }
         const elapsed = now - dashStartedAt;
+        if (rideMounted) poseRideMower(player, facing, MOWER_LAUNCH.tilt);
         if (elapsed < MOWER_LAUNCH.fastMs && !landed) {
             player.setVelocity(aim.x * MOWER_LAUNCH.speed, aim.y * MOWER_LAUNCH.speed);
             const bypass = { ignoreCanAttack: true, direction: aim, minDot: MOWER_LAUNCH.minDot };
@@ -1650,6 +1694,7 @@ function tryMowerLaunch(api, scene, player, victim, currentTime) {
                 landed = true;
                 dashStartedAt = now - MOWER_LAUNCH.fastMs;
                 api.clearQueuedStunTimers(scene, player, foe);
+                blowUpRide();
             }
             return;
         }
@@ -1679,7 +1724,7 @@ const CRASH_RIDE = {
     sideOffset: 38,
     dropY: 10,
     rebound: { x: 320, y: 380 },
-    explosion: { ...PLOW_EXPLOSION, damage: 0.2, force: 500 }
+    explosion: { ...PLOW_EXPLOSION, damage: 0.2 + MOWER_EXPLOSION_BONUS_DAMAGE, force: 500 }
 };
 
 function tryCrashRide(api, scene, player, victim, currentTime) {
@@ -1780,10 +1825,314 @@ function tryCrashRide(api, scene, player, victim, currentTime) {
     });
 }
 
+const RAM_KNOCKBACK = { normal: 1 / 1.5, explode: 1.3 };
+
+const MOWER_RAM = {
+    chargeMs: 800 / 1.5,
+    ring: { from: 60, to: 10, lineWidth: 3, color: 0xff6a1a, alpha: { from: 0.35, to: 0.95 } },
+    rate: { from: 0.9, to: 2.2 },
+    speed: 1150,
+    dashMs: 520,
+    maxTilt: Math.PI * 40 / 180,
+    tiltRiseMs: 420,
+    crashMs: 90,
+    missLagMs: 250,
+    missSlide: 0.35,
+    reach: { x: 75, y: 55 },
+    rebound: { x: 840, y: 560 },
+    reboundGravity: 1500,
+    reboundTilt: Math.PI * 60 / 180,
+    reboundLandTilt: Math.PI * 25 / 180,
+    reboundMaxMs: 700,
+    landLagMs: 300,
+    explosionScale: 0.8,
+    shake: { intensity: 6, ms: 200 },
+    hitsToExplode: 3,
+    hit: {
+        damage: 0.14,
+        plankDamage: 0.1,
+        hitstun: 450,
+        hitFreeze: 100,
+        sound: 'slamimpact',
+        knockback: { x: 950 * RAM_KNOCKBACK.normal, y: 950 * RAM_KNOCKBACK.normal },
+        decelerateAfter: target => 450 * target.KBmultiplier,
+        resetCombo: false
+    },
+    explodeHit: {
+        damage: 0.14 + MOWER_EXPLOSION_BONUS_DAMAGE,
+        hitFreeze: 140,
+        sound: 'explosion',
+        knockback: { x: 1200 * RAM_KNOCKBACK.explode, y: 1200 * RAM_KNOCKBACK.explode }
+    },
+    selfLaunch: { x: 750, y: 800, hitstunMs: 650 }
+};
+
+function poseRideMower(player, facing, tilt) {
+    const angle = -facing * tilt;
+    player.renderLiftY = MOWER.rideLift;
+    player.setRotation(angle);
+    const centerY = player.y - player.renderLiftY;
+    const drop = player.body.bottom + MOWER.rideMowerDrop - centerY;
+    player.mower.setOrigin(0.5, 73 / 75)
+        .setRotation(angle)
+        .setPosition(player.x - drop * Math.sin(angle), centerY + drop * Math.cos(angle))
+        .setDepth(player.depth + 1)
+        .setFlipX(facing < 0);
+}
+
+function ramTarget(api, scene, player, facing) {
+    return api.getEnemies(scene, player).find(foe => {
+        if (!foe.active || api.isInvincible(foe)) return false;
+        const dx = foe.x - player.x;
+        if (Math.sign(dx) !== facing && Math.abs(dx) > 10) return false;
+        if (Math.abs(dx) > MOWER_RAM.reach.x || Math.abs(foe.y - player.y) > MOWER_RAM.reach.y) return false;
+        return !api.isBlockedByWall(player, foe);
+    });
+}
+
+function shrugOffRamHit(player) {
+    player.hitstunUntil = 0;
+    player.freezeUntil = 0;
+    player.forcedTumble = null;
+    player.spinSpeed = 0;
+    player.hitPosed = false;
+    player.downLaunch = null;
+    player.heavyLaunch = false;
+    player.setVelocityY(0);
+}
+
+function ramHitWall(player, facing) {
+    if (facing > 0) return player.body.blocked.right;
+    return player.body.blocked.left;
+}
+
+function tryMowerRam(api, scene, player, facing, currentTime) {
+    if (player.mowerRamming || player.mowerState !== 'ride') return;
+    if (currentTime < player.nextSideSpecialTime) return;
+    api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
+    player.lastDir = { x: facing, y: 0 };
+    player.mowerRamming = true;
+    player.mowerRamArmored = true;
+    player.isUsingSideSpecial = true;
+    player.canAttack = false;
+    player.noSpeedStretch = true;
+    if (player.squash) player.squash.motion = 0;
+    stopEngine(player, { quiet: true });
+    const engine = scene.sound.add('lawnmower-loop', { volume: MOWER.engineVolume, loop: true, rate: MOWER_RAM.rate.from });
+    engine.play();
+    const ring = scene.add.circle(player.x, player.y, MOWER_RAM.ring.from)
+        .setStrokeStyle(MOWER_RAM.ring.lineWidth, MOWER_RAM.ring.color, MOWER_RAM.ring.alpha.from)
+        .setDepth(player.depth + 2);
+    scene.objs.add(ring);
+    const startedAt = scene.time.now;
+    let phase = 'charge';
+    let phaseAt = startedAt;
+    let crashFrom = 0;
+    let reboundAirborne = false;
+    let armorSeenHitAt = player.lastHitAt;
+
+    const setPhase = next => {
+        phase = next;
+        phaseAt = scene.time.now;
+    };
+    const stopEngineSound = () => {
+        if (!engine.isPlaying && !engine.isPaused) return;
+        engine.stop();
+        engine.destroy();
+    };
+    const finish = () => {
+        removeUpdate();
+        stopEngineSound();
+        if (ring.active) ring.destroy();
+        player.mowerRamming = false;
+        player.mowerRamArmored = false;
+        player.mowerRamLag = false;
+        player.inputLocked = false;
+        player.noSpeedStretch = false;
+        player.ignoreJumpRelease = false;
+        player.body.gravity.y = 0;
+        player.isUsingSideSpecial = false;
+        player.canAttack = true;
+        player.afterimage = false;
+        if (!player.hitstun) player.setRotation(0);
+        if (player.mowerState === 'ride') {
+            poseRideMower(player, facingOf(player), 0);
+            startEngine(scene, player);
+        }
+    };
+    const explode = (foe, mowerAt) => {
+        foe.flash();
+        api.landHit(scene, player, foe, {
+            special: true,
+            unblockable: true,
+            ...MOWER_RAM.hit,
+            ...MOWER_RAM.explodeHit,
+            direction: { x: facing * 0.85, y: -0.5 }
+        });
+        stopEngineSound();
+        stopRide(player, 'ready', { quiet: true });
+        startCord(scene, player, { quiet: true });
+        api.spawnExplosion(scene, mowerAt, MOWER_RAM.explosionScale);
+        api.triggerScreenShake(scene, MOWER_RAM.shake.intensity, MOWER_RAM.shake.ms);
+        scene.sound.play('explosion');
+        player.setRotation(0);
+        player.hitstunUntil = scene.time.now + MOWER_RAM.selfLaunch.hitstunMs;
+        api.applyKnockback(scene, player, -facing * MOWER_RAM.selfLaunch.x, -MOWER_RAM.selfLaunch.y, { noDeathRay: true, fixedLaunch: true });
+        startTumble(player, -facing, MOWER_RAM.selfLaunch.hitstunMs);
+        finish();
+    };
+    const collide = foe => {
+        const mowerAt = { x: player.mower.x, y: player.mower.y };
+        let landed = false;
+        if (foe) {
+            foe.flash();
+            const nextHits = (player.joyrideHits ?? 0) + 1;
+            if (nextHits >= MOWER_RAM.hitsToExplode) {
+                explode(foe, mowerAt);
+                return;
+            }
+            landed = api.landHit(scene, player, foe, {
+                special: true,
+                unblockable: true,
+                ...MOWER_RAM.hit,
+                direction: { x: facing * 0.85, y: -0.5 }
+            });
+        }
+        if (landed) player.joyrideHits = (player.joyrideHits ?? 0) + 1;
+        player.mowerRamArmored = false;
+        stopEngineSound();
+        api.triggerScreenShake(scene, MOWER_RAM.shake.intensity / 2, MOWER_RAM.shake.ms);
+        player.afterimage = false;
+        player.mowerRamLag = true;
+        player.inputLocked = true;
+        player.inputLockReleasableAt = Infinity;
+        player.releaseInputLock = null;
+        player.ignoreJumpRelease = true;
+        player.body.gravity.y = MOWER_RAM.reboundGravity;
+        player.setVelocity(-facing * MOWER_RAM.rebound.x, -MOWER_RAM.rebound.y);
+        setPhase('rebound');
+    };
+    const removeUpdate = api.addSceneUpdateListener(scene, () => {
+        const now = scene.time.now;
+        const elapsed = now - phaseAt;
+        const armored = player.mowerRamArmored;
+        if (armored && player.lastHitAt !== armorSeenHitAt) {
+            armorSeenHitAt = player.lastHitAt;
+            shrugOffRamHit(player);
+            player.afterimage = phase !== 'charge';
+        }
+        if (!player.active || player.hitstun) {
+            finish();
+            return;
+        }
+        if (phase === 'charge') {
+            if (player.mowerState !== 'ride') {
+                finish();
+                return;
+            }
+            const t = Math.min(1, elapsed / MOWER_RAM.chargeMs);
+            ring.setPosition(player.x, player.y - player.renderLiftY)
+                .setRadius(MOWER_RAM.ring.from + (MOWER_RAM.ring.to - MOWER_RAM.ring.from) * t)
+                .setStrokeStyle(MOWER_RAM.ring.lineWidth, MOWER_RAM.ring.color,
+                    MOWER_RAM.ring.alpha.from + (MOWER_RAM.ring.alpha.to - MOWER_RAM.ring.alpha.from) * t);
+            engine.setRate(MOWER_RAM.rate.from + (MOWER_RAM.rate.to - MOWER_RAM.rate.from) * t);
+            player.setVelocity(0, Math.min(player.body.velocity.y, 0));
+            poseRideMower(player, facing, 0);
+            if (t < 1) return;
+            ring.destroy();
+            player.afterimage = true;
+            api.startDashTrail(player, MOWER_RAM.dashMs);
+            scene.sound.play('whoosh');
+            setPhase('dash');
+            return;
+        }
+        if (phase === 'dash') {
+            if (player.mowerState !== 'ride') {
+                finish();
+                return;
+            }
+            const rise = Math.min(1, elapsed / MOWER_RAM.tiltRiseMs);
+            crashFrom = MOWER_RAM.maxTilt * (1 - (1 - rise) * (1 - rise));
+            player.setVelocityX(facing * MOWER_RAM.speed);
+            poseRideMower(player, facing, crashFrom);
+            api.cutNearbyGrass(scene, player.x, player.y, MOWER.rideCutRange, player);
+            const foe = ramTarget(api, scene, player, facing);
+            if (foe || ramHitWall(player, facing)) {
+                collide(foe);
+                return;
+            }
+            if (elapsed >= MOWER_RAM.dashMs) {
+                player.afterimage = false;
+                setPhase('crash');
+            }
+            return;
+        }
+        if (phase === 'crash') {
+            if (player.mowerState !== 'ride') {
+                finish();
+                return;
+            }
+            const t = Math.min(1, elapsed / MOWER_RAM.crashMs);
+            player.setVelocityX(facing * MOWER_RAM.speed * MOWER_RAM.missSlide);
+            poseRideMower(player, facing, crashFrom * (1 - t * t));
+            if (t < 1) return;
+            if (isGrounded(player)) {
+                api.spawnDirtBurst(scene, player.x + facing * 30, player.body.bottom, 8, 3, 6, 1);
+                api.spawnGroundImpact(scene, player, 0, -1, 0.6);
+            }
+            scene.sound.play('swosh');
+            player.mowerRamArmored = false;
+            player.inputLocked = true;
+            player.inputLockReleasableAt = Infinity;
+            player.releaseInputLock = null;
+            setPhase('missLag');
+            return;
+        }
+        if (phase === 'missLag') {
+            player.setVelocityX(facing * MOWER_RAM.speed * MOWER_RAM.missSlide * (1 - Math.min(1, elapsed / MOWER_RAM.missLagMs)));
+            if (player.mowerState === 'ride') poseRideMower(player, facing, 0);
+            if (elapsed >= MOWER_RAM.missLagMs) finish();
+            return;
+        }
+        if (phase === 'rebound') {
+            const grounded = isGrounded(player);
+            if (!reboundAirborne && grounded) player.setVelocityY(-MOWER_RAM.rebound.y);
+            if (!grounded) reboundAirborne = true;
+            const landed = reboundAirborne && grounded;
+            if (!landed && elapsed >= MOWER_RAM.reboundMaxMs) {
+                player.setRotation(0);
+                if (player.mowerState === 'ride') poseRideMower(player, facing, 0);
+                finish();
+                return;
+            }
+            const push = 1 - Math.min(1, elapsed / MOWER_RAM.reboundMaxMs);
+            player.setVelocityX(-facing * MOWER_RAM.rebound.x * push);
+            const arc = Phaser.Math.Clamp((player.body.velocity.y + MOWER_RAM.rebound.y) / (2 * MOWER_RAM.rebound.y), 0, 1);
+            let settle = 0;
+            if (reboundAirborne) settle = arc * arc * (3 - 2 * arc);
+            const tilt = MOWER_RAM.reboundTilt + (MOWER_RAM.reboundLandTilt - MOWER_RAM.reboundTilt) * settle;
+            if (player.mowerState === 'ride') poseRideMower(player, facing, tilt);
+            else player.setRotation(-facing * tilt);
+            if (!landed) return;
+            player.setVelocityX(0);
+            player.setRotation(0);
+            if (player.mowerState === 'ride') poseRideMower(player, facing, 0);
+            player.body.gravity.y = 0;
+            player.ignoreJumpRelease = false;
+            api.spawnDirtBurst(scene, player.x, player.body.bottom, 8, 3, 6, 1);
+            setPhase('landLag');
+            return;
+        }
+        player.setVelocityX(0);
+        if (player.mowerState === 'ride') poseRideMower(player, facing, 0);
+        if (elapsed >= MOWER_RAM.landLagMs) finish();
+    });
+}
+
 function lawnmowerClippings(api, scene, player, victim) {
     setupMower(scene, player);
     const now = scene.time.now;
-    if (player.hitstun || player.freeze || player.clippings < 1 || isWithoutMower(player)) return;
+    if (player.hitstun || player.freeze || player.clippings < 1 || isWithoutMower(player) || player.mowerRamming) return;
     if (now < player.nextClippingsTime) return;
     player.nextClippingsTime = now + CLIPPINGS.cooldownMs;
     player.clippings -= 1;
@@ -1894,7 +2243,7 @@ function updateLawnmower(api, scene, player, victim) {
     holdGrinderInPlace(scene, player, holdGrinderInPlaceArg);
 
     if (player.mowerState === 'ride') {
-        if (player.hitstun || player.freeze || !player.active) {
+        if (!player.mowerRamArmored && (player.hitstun || player.freeze || !player.active)) {
             wreckMower(api, scene, player);
             updateMowerDirt(player, facing, false);
             return;
@@ -1909,6 +2258,10 @@ function updateLawnmower(api, scene, player, victim) {
         const running = boost > 1 ||
             Math.abs(player.body.velocity.x) > player.baseMovementSpeed * MOWER.rideRunSpeed;
         showRideMower(player, running);
+        if (player.mowerRamming) {
+            updateMowerDirt(player, facing, false);
+            return;
+        }
         if (player.crashRiding) {
             player.mower.setOrigin(0.5, 0.5)
                 .setRotation(facing * Math.PI / 2)
@@ -1978,7 +2331,7 @@ function lawnmowerMeter(scene, player) {
     }
     let label;
     if (player.mowerState === 'ride') {
-        label = 'RIDING';
+        label = `RIDING  RAMS ${player.joyrideHits ?? 0}/${MOWER_RAM.hitsToExplode}`;
     } else if (player.mowerState === 'plow') {
         label = 'PLOWING';
     } else if (player.mowerState === 'launch') {
