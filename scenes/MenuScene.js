@@ -21,7 +21,7 @@ var navBox = null;
 var layout = []
 var selectedIndex = 0;
 var previousInput = {};
-const CHANGELOG_VERSION = "2026-12-08-1";
+const CHANGELOG_VERSION = "2026-12-08-2";
 const CHANGELOG_CHAPTERS = [
     { label: "ALPHA", from: "2026-10-01" },
     { label: "PRE-ALPHA", from: "2026-06-01" },
@@ -187,7 +187,7 @@ export class MenuScene extends Phaser.Scene {
                 entries: [
                     {
                         title: "DEATH RAYS ON BREAK",
-                        body: "Death rays are off for now. They just don't feel that good yet, so they're coming out while they get reworked, and they'll be back once they're better. Big hits still launch like normal, you just won't get the freeze and the beam.\n\n JOYRIDE got some tuning too. The rev takes a little longer, every ram that lands makes your next JOYRIDE faster until the mower blows up, and the explosion leaves LAWNMOWER stunned for a moment after his spin."
+                        body: "Death rays are off for now. They just don't feel that good yet, so they're coming out while they get reworked, and they'll be back once they're better. Big hits still launch like normal, you just won't get the freeze and the beam.\n\n JOYRIDE got some tuning too. The rev takes a little longer, every ram that lands makes your next JOYRIDE faster until the mower blows up, and the explosion leaves LAWNMOWER stunned for a moment after his spin. Ramming someone or a wall with it has a new crash sound now, and when it misses the engine just revs down."
                     },
                     {
                         title: "JOYRIDE",

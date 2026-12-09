@@ -1830,7 +1830,7 @@ const RAM_KNOCKBACK = { normal: 1 / 1.5, explode: 1.3 };
 const MOWER_RAM = {
     chargeMs: 800,
     ring: { from: 60, to: 10, lineWidth: 3, color: 0xff6a1a, alpha: { from: 0.35, to: 0.95 } },
-    rate: { from: 0.9, to: 2.2 },
+    rate: { from: 0.9, to: 2.2, revDownTo: 1 },
     speed: 1150,
     speedUpPerRam: 1.15,
     dashMs: 520,
@@ -1854,7 +1854,7 @@ const MOWER_RAM = {
         plankDamage: 0.1,
         hitstun: 450,
         hitFreeze: 100,
-        sound: 'slamimpact',
+        sound: 'lawnmower-crash',
         knockback: { x: 950 * RAM_KNOCKBACK.normal, y: 950 * RAM_KNOCKBACK.normal },
         decelerateAfter: target => 450 * target.KBmultiplier,
         resetCombo: false
@@ -2002,6 +2002,8 @@ function tryMowerRam(api, scene, player, facing, currentTime) {
             });
         }
         if (landed) player.joyrideHits = (player.joyrideHits ?? 0) + 1;
+        if (landed || !foe) scene.sound.play('cannonexplosion');
+        if (!foe) scene.sound.play('lawnmower-crash');
         player.mowerRamArmored = false;
         stopEngineSound();
         api.triggerScreenShake(scene, MOWER_RAM.shake.intensity / 2, MOWER_RAM.shake.ms);
@@ -2083,7 +2085,6 @@ function tryMowerRam(api, scene, player, facing, currentTime) {
                 api.spawnDirtBurst(scene, player.x + facing * 30, player.body.bottom, 8, 3, 6, 1);
                 api.spawnGroundImpact(scene, player, 0, -1, 0.6);
             }
-            scene.sound.play('swosh');
             player.mowerRamArmored = false;
             player.inputLocked = true;
             player.inputLockReleasableAt = Infinity;
@@ -2092,6 +2093,8 @@ function tryMowerRam(api, scene, player, facing, currentTime) {
             return;
         }
         if (phase === 'missLag') {
+            const revDown = Math.min(1, elapsed / MOWER_RAM.missLagMs);
+            engine.setRate(MOWER_RAM.rate.to + (MOWER_RAM.rate.revDownTo - MOWER_RAM.rate.to) * revDown);
             player.setVelocityX(facing * ramSpeed * MOWER_RAM.missSlide * (1 - Math.min(1, elapsed / MOWER_RAM.missLagMs)));
             if (player.mowerState === 'ride') poseRideMower(player, facing, 0);
             if (elapsed >= MOWER_RAM.missLagMs) finish();

@@ -2,6 +2,9 @@
 
 ## 2026-12-08
 
+### Added
+- A new crash sound plays when LAWNMOWER's JOYRIDE rams someone or runs into a wall, layered with the SNOWY cannon's explosion sound. When JOYRIDE misses, the engine revs down instead of playing a whoosh.
+
 ### Changed
 - LAWNMOWER's JOYRIDE revs 1.5x longer before it takes off (0.8 seconds instead of about 0.53). Each ram that lands makes his next JOYRIDE 1.15x faster than the last, and it goes back to normal speed when the 3rd ram blows up the mower. After that explosion he's also STUNNED for 0.4 seconds past his spin.
 
