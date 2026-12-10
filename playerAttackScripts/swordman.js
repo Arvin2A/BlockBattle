@@ -653,6 +653,7 @@ const LUNGE_COMBO = {
     minDot: 0.3,
     carryDistance: 70,
     carryHoldMs: 150,
+    landedAttackLockMs: 400,
     first: {
         damage: 0.12,
         plankDamage: 0,
@@ -771,6 +772,7 @@ function tryLungeCombo(api, scene, player, direction, currentTime) {
         }
         combo.landed = api.strike(scene, player, foe, { special: true, ...spec, range: LUNGE_COMBO.range, bypass, direction: combo.aim, singleTarget: true });
         if (combo.landed) api.clearQueuedStunTimers(scene, player, foe);
+        if (combo.landed) combo.hitSomeone = true;
         if (combo.landed && combo.dash === 0) {
             combo.carried = foe;
             carryInFront(scene, player, foe, combo.aim);
@@ -794,6 +796,9 @@ function tryLungeCombo(api, scene, player, direction, currentTime) {
         player.afterimage = false;
         if (!player.hitstun) {
             player.setVelocity(player.body.velocity.x / LUNGE_COMBO.endSlowdown, player.body.velocity.y / LUNGE_COMBO.endSlowdown);
+        }
+        if (combo.hitSomeone) {
+            player.attackLockedUntil = Math.max(player.attackLockedUntil ?? 0, scene.time.now + LUNGE_COMBO.landedAttackLockMs);
         }
         api.hideAttackSprite(player);
     };
