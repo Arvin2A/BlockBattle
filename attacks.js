@@ -337,7 +337,7 @@ export const AERIALS = {
     up: { range: 105, extraReach: { back: 75, towardMove: 50 }, damage: 0.045, hitstun: 360, launch: { x: 0.15, y: -1, speed: 420, growth: 0.3 }, landingLagMs: 130 }
 };
 const AERIAL = { minMs: 220, recoveryMs: 350, hitFreeze: 0, landingSpeedScale: 0.4, landingSquash: -0.2, directionGraceMs: 90, maxExtraStunMs: 500, extraStunFullKB: 2, extraHitstunMs: 100, jitter: 4, jitterMs: 180, impact: { heavyAboveKbPercent: 80 } };
-const NEUTRAL_AIR = { speed: 2, holdExtraMs: 120, aimRange: 220, maxDownDegrees: 20, firstHit: { damage: 0.02, hitstun: 250, hold: true } };
+const NEUTRAL_AIR = { speed: 2, holdExtraMs: 120, aimRange: 220, maxDownDegrees: 20, recatchGraceMs: 200, firstHit: { damage: 0.02, hitstun: 250, hold: true } };
 const BACK_AIR = { sweepDegrees: 180, sweepMs: 200, ease: 'Sine.easeOut' };
 
 export function hasAerials(attacker) {
@@ -560,7 +560,18 @@ export function aerialAttack(scene, attacker, target, animKey, kind, options = {
             holdInPlace(hitScene, victim, options.holdMs ?? spec.hitstun);
             holdInPlace(hitScene, attacker, options.attackerHoldMs ?? 0);
         }
+        if (kind === 'neutral' && options.followUp) {
+            const stunEnds = Math.max(victim.hitstunUntil ?? 0, victim.stunUntil ?? 0);
+            victim.neutralAirImmune = { from: attacker, until: stunEnds + NEUTRAL_AIR.recatchGraceMs };
+        }
     };
+    let skipTargetValue = null;
+    if (kind === 'neutral') {
+        skipTargetValue = victim => {
+            const immune = victim.neutralAirImmune;
+            return Boolean(immune) && immune.from === attacker && scene.time.now < immune.until;
+        };
+    }
     let knockbackValue = aerialLaunch(spec.launch, sideOf);
     if (spec.hold) knockbackValue = () => ({ x: 0, y: 0 });
     const hitstun = spec.hitstun + AERIAL.extraHitstunMs;
@@ -579,7 +590,8 @@ export function aerialAttack(scene, attacker, target, animKey, kind, options = {
         direction: aim,
         knockback: knockbackValue,
         impact: AERIAL.impact,
-        onHit: onAerialHit
+        onHit: onAerialHit,
+        skipTarget: skipTargetValue
     });
     recoverAfterAttack(scene, attacker, { recovery: spec.recoveryMs ?? AERIAL.recoveryMs });
     const startedAt = scene.time.now;

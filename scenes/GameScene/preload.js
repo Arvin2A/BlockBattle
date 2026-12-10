@@ -859,6 +859,26 @@ export function preloadFighterSprites() {
         }
     );
 
+    this.load.image('sandman', 'assets/sprites/rockman/rockman-sand.png');
+
+    this.load.spritesheet(
+        'sandslashdown',
+        'assets/sprites/rockman/sandslashdown.png',
+        {
+            frameWidth: 50,
+            frameHeight: 125
+        }
+    );
+
+    this.load.spritesheet(
+        'sandslashup',
+        'assets/sprites/rockman/sandslashup.png',
+        {
+            frameWidth: 50,
+            frameHeight: 125
+        }
+    );
+
     // =====================================================
     // CROWBARMAN
     // =====================================================
@@ -945,6 +965,7 @@ export function preloadCharacterIcons() {
         ['hammerman', 'assets/sprites/hammerman/hammerman-default.png'],
         ['sledgehammerman', 'assets/sprites/hammerman/hammerman-sledgehammer.png'],
         ['rockman', 'assets/sprites/rockman/rockman-default-1.png'],
+        ['sandman', 'assets/sprites/rockman/rockman-sand.png'],
         ['crowbarman', 'assets/sprites/crowbarman/crowbarman-default.png'],
         ['demolitionistman', 'assets/sprites/crowbarman/crowbarman-demolishionist.png'],
         ['gunman', 'assets/sprites/gunman/gunman-default.png']

@@ -2546,7 +2546,7 @@ function updateKB(scene) {
 
         let speedScaling = 1;
         let damageScale = 1;
-        if (player.name === "ROCKMAN") {
+        if (player.name === "ROCKMAN" && player.variant === 'SLATE') {
             speedScaling = ROCKMAN_START_SPEED + (player.KBmultiplier - 1) * ROCKMAN_SPEED_PER_KB;
             damageScale = Math.max(0.1, 1 - (player.KBmultiplier - 1) * 0.35);
         }
@@ -2577,7 +2577,7 @@ function updateKB(scene) {
 
         if (player.lastKBmultiplier !== player.KBmultiplier) {
 
-            if (player.name === "ROCKMAN") {
+            if (player.name === "ROCKMAN" && player.variant === 'SLATE') {
                 const phase = ROCKMAN_PHASES.filter(({ minKB }) => player.KBmultiplier >= minKB).length - 1;
                 const { texture, resistance } = ROCKMAN_PHASES[phase];
                 player.setTexture(texture);

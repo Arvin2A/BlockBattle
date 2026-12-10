@@ -100,6 +100,7 @@ export function spawnImpact(scene, target, impact, launchX) {
     if (impact.tint !== undefined) sprite.setTint(impact.tint);
     scene.objs.add(sprite);
     sprite.play(style.key);
+    sprite.anims.timeScale = impact.speed ?? 1;
     sprite.once(`animationcomplete-${style.key}`, () => sprite.destroy());
 }
 
@@ -123,5 +124,10 @@ export function spawnGroundImpact(scene, player, normalX, normalY, scale = 1) {
 
 export function showHitImpact(scene, attacker, target, speed, launchX, override) {
     const impact = pickImpact(attacker, target, speed, override);
-    if (impact) spawnImpact(scene, target, impact, launchX);
+    if (!impact) return;
+    let shown = impact;
+    if (impact.style === 'wee') {
+        shown = { scale: fighterImpact(attacker)?.weeScale, ...impact };
+    }
+    spawnImpact(scene, target, shown, launchX);
 }

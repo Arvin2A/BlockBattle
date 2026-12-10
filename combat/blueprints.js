@@ -107,7 +107,13 @@ export function playHitSound(scene, attacker, sound) {
     } else {
         key = sound;
     }
-    if (key) scene.sound.play(key);
+    if (!key) return;
+    if (typeof key === 'string') {
+        scene.sound.play(key);
+        return;
+    }
+    const rate = Phaser.Math.FloatBetween(key.rate?.min ?? 1, key.rate?.max ?? 1);
+    scene.sound.play(key.key, { rate, volume: key.volume ?? 1 });
 }
 
 const COMBO_WINDOW = { minMs: 600, afterCooldownMs: 250 };
@@ -382,7 +388,7 @@ export function strike(scene, attacker, target, spec = {}) {
     let anyEligible = false;
     let hit = false;
     for (const victim of victims) {
-        if (!victim || !attackIsElligible(attacker, victim, range, options)) continue;
+        if (!victim || spec.skipTarget?.(victim) || !attackIsElligible(attacker, victim, range, options)) continue;
         anyEligible = true;
         if (landHit(scene, attacker, victim, spec)) hit = true;
     }

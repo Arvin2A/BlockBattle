@@ -23,6 +23,10 @@ export const CHARACTER_VARIANT_TEXTURES = {
         MALLET: 'hammerman',
         SLEDGEHAMMER: 'sledgehammerman'
     },
+    rockman: {
+        SLATE: 'rockman',
+        SAND: 'sandman'
+    },
     crowbarman: {
         HOOKER: 'crowbarman',
         DEMOLITIONIST: 'demolitionistman'

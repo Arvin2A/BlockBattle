@@ -475,25 +475,90 @@ const unlessPlunging = handler => (api, scene, attacker, ...args) => {
     return handler(api, scene, attacker, ...args);
 };
 
+const SAND_SLASH = {
+    downAnim: 'sandslashdown',
+    upAnim: 'sandslashup',
+    comboLength: 2,
+    spriteScale: 1.25,
+    frameHeight: 125,
+    spriteRaise: 20,
+    hitboxBuffer: 10
+};
+
+function sandSlashHit() {
+    const halfHeight = SAND_SLASH.frameHeight * SAND_SLASH.spriteScale / 2;
+    const up = SAND_SLASH.spriteRaise + halfHeight + SAND_SLASH.hitboxBuffer;
+    const down = halfHeight - SAND_SLASH.spriteRaise + SAND_SLASH.hitboxBuffer;
+    return { bypass: { verticalReach: { up, down }, hitbox: { width: 2 * Math.max(up, down) } } };
+}
+
+function sandAttack(api, scene, attacker, victim) {
+    if (scene.time.now < attacker.nextAttackTime) return;
+    if (!attacker.canAttack || attacker.hitstun) return;
+    let animKey;
+    if (attacker.combo === 1) {
+        animKey = SAND_SLASH.upAnim;
+    } else {
+        animKey = SAND_SLASH.downAnim;
+    }
+    if (api.tryAerial(scene, attacker, victim, animKey)) return;
+    // TODO: GLASS FIST. Raise SAND_SLASH.comboLength to 3, and when attacker.combo >= SAND_SLASH.comboLength - 1 call api.thirdAttack with the GLASS FIST punch-and-shatter animation, so the 3rd hit is the finisher.
+    if (api.aimsDown(attacker)) {
+        api.spikeAttack(scene, attacker, victim, SAND_SLASH.downAnim);
+    } else if (api.wantsPush(attacker)) {
+        api.pushAttack(scene, attacker, victim, animKey, sandSlashHit());
+    } else {
+        api.attack(scene, attacker, victim, animKey, sandSlashHit());
+    }
+    attacker.nextAttackTime = scene.time.now + api.getAttackCooldown(attacker);
+}
+
+function sandNotBuiltYet() {
+    return undefined;
+}
+
+function forSand(sand, slate) {
+    return (api, scene, attacker, ...rest) => {
+        if (attacker.variant === 'SAND') {
+            return sand(api, scene, attacker, ...rest);
+        }
+        return slate(api, scene, attacker, ...rest);
+    };
+}
+
 export default {
-    spikeAnimation: () => 'slateatk',
+    spikeAnimation: player => {
+        if (player.variant === 'SAND') return SAND_SLASH.downAnim;
+        return 'slateatk';
+    },
     demoAnimations: ['slateatk', 'slateatksecond', 'slateatkthird', 'slateatktilt'],
     demoIdle: 'slateatk1',
+    variantDemoAnimations: { SAND: [SAND_SLASH.downAnim, SAND_SLASH.upAnim] },
+    variantDemoIdle: { SAND: false },
     armColor: 0x2c2d31,
     impact: { style: 'blunt' },
-    variantStats: { SLATE: { anchorsGrapple: player => (player.slatePhase ?? 0) <= 1, hazardResistance: 2 } },
+    variantStats: {
+        SLATE: { anchorsGrapple: player => (player.slatePhase ?? 0) <= 1, hazardResistance: 2 },
+        // TODO: LOOSE GRAIN passive and SAND's own DESERT heat buff (GLASS slashes) go here. Right now he shares SLATE's heat block below.
+        SAND: {
+            comboLength: SAND_SLASH.comboLength,
+            impact: { style: 'sharp', weeScale: 0.5 },
+            hitSounds: { light: { key: 'slash', rate: { min: 1.25, max: 1.5 }, volume: 0.5 }, finisher: 'scythethirdhitsfx' }
+        }
+    },
     heat: { damageScale: 1.3, slideScale: 1.3, speedScale: 1.5, resistanceScale: 0.75, rangeBonus: 10, tint: 0xff9c8a },
     hitSounds: {
         light: ['slatelight1', 'slatelight2'],
         finisher: 'slatepunch'
     },
     // His arms are drawn facing right.
-    rightFacingAttackSprites: ['slateatk1'],
+    rightFacingAttackSprites: ['slateatk1', SAND_SLASH.downAnim, SAND_SLASH.upAnim],
+    textureAttackSpriteScales: { [SAND_SLASH.downAnim]: SAND_SLASH.spriteScale, [SAND_SLASH.upAnim]: SAND_SLASH.spriteScale },
     textureAttackSpriteOffsets: {
         slateatk1: { x: 5, y: -10, up: { x: 28, y: 15 }, down: { x: -28, y: 15 } }
     },
     // Second hit of the combo punches with the other arm, like SWORDMAN's back swing.
-    handleAttack: unlessPlunging((api, scene, attacker, victim) => {
+    handleAttack: forSand(sandAttack, unlessPlunging((api, scene, attacker, victim) => {
         let tryAttackArg;
         if (attacker.combo === 1) {
             tryAttackArg = 'slateatksecond';
@@ -502,27 +567,30 @@ export default {
         }
         return api.tryAttack(scene, attacker, victim,
                 tryAttackArg, 'slateatkthird');
-    }),
+    })),
     aerialVariants: ['SLATE'],
     upSpecialVariants: ['SLATE'],
     downSpecialVariants: ['SLATE'],
-    handleDirSpecial: (api, scene, attacker, direction, currentTime, victim) => {
+    // TODO: SAND's specials. Side: DUNE SURF. Up: DUST DEVIL. Down: SINKHOLE. Add 'SAND' to upSpecialVariants / downSpecialVariants once they exist.
+    handleDirSpecial: forSand(sandNotBuiltYet, (api, scene, attacker, direction, currentTime, victim) => {
         if (direction === 'up' || direction === 'down') {
             return tryPlungeDash(api, scene, attacker, victim, direction, currentTime);
         }
         return tryPlunge(api, scene, attacker, victim, direction, currentTime);
-    },
+    }),
     update: (api, scene, player) => {
         updatePlungeMovement(api, scene, player);
         updateBrace(api, scene, player);
     },
     onMatchEnd: (scene, player) => stopBrace(player),
     handleNeutralSpecial: unlessPlunging(brace),
-    variantNeutralSpecials: { SLATE: unlessPlunging(brace) },
-    handleHorizantalTilt: unlessPlunging((api, scene, attacker, victim) =>
-        tilt(api, scene, attacker, victim, 0.6, 1, 600)),
-    handleDownTilt: unlessPlunging((api, scene, attacker, victim) =>
-        tilt(api, scene, attacker, victim, 0, 2, 300)),
-    handleUpTilt: unlessPlunging((api, scene, attacker, victim) =>
-        tilt(api, scene, attacker, victim, 0, 0.88, 300))
+    // TODO: SAND's neutral special, SANDBAG.
+    variantNeutralSpecials: { SLATE: unlessPlunging(brace), SAND: sandNotBuiltYet },
+    // TODO: SAND's tilts (wide sand sweeps) and aerials (add 'SAND' to aerialVariants).
+    handleHorizantalTilt: forSand(sandNotBuiltYet, unlessPlunging((api, scene, attacker, victim) =>
+        tilt(api, scene, attacker, victim, 0.6, 1, 600))),
+    handleDownTilt: forSand(sandNotBuiltYet, unlessPlunging((api, scene, attacker, victim) =>
+        tilt(api, scene, attacker, victim, 0, 2, 300))),
+    handleUpTilt: forSand(sandNotBuiltYet, unlessPlunging((api, scene, attacker, victim) =>
+        tilt(api, scene, attacker, victim, 0, 0.88, 300)))
 };

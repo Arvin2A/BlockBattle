@@ -366,7 +366,7 @@ export function initiatePlayers(scene, matchSettings) {
     });
 
     for (const player of Object.values(players)) {
-        if (player.name === 'ROCKMAN') {
+        if (player.name === 'ROCKMAN' && player.variant === 'SLATE') {
             player.playerKBresistance = 2;
             player.slateTrail = scene.add.particles(player.x, player.y, '__WHITE', {
                 // Spawn spread out, get flung upward, then gravity pulls them
@@ -441,10 +441,16 @@ export function initiatePlayers(scene, matchSettings) {
                 spriteArg2
             );
         } else if (p.name == "ROCKMAN") {
+            let rockmanAtkTexture;
+            if (p.variant === 'SAND') {
+                rockmanAtkTexture = 'sandslashdown';
+            } else {
+                rockmanAtkTexture = 'slateatk1';
+            }
             p.atk = scene.add.sprite(
                 p.x + (p.lastDir.x * 50),
                 p.y + (p.lastDir.y * 50),
-                'slateatk1'
+                rockmanAtkTexture
             );
         } else if (p.name === "CROWBARMAN") {
             p.atk = scene.add.sprite(

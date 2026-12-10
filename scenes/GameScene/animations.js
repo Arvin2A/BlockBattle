@@ -241,6 +241,18 @@ export function createGameAnimations(scene) {
         repeat: 0
     });
     create({
+        key: 'sandslashdown',
+        frames: frames('sandslashdown', { start: 0, end: 8 }),
+        frameRate: 36,
+        repeat: 0
+    });
+    create({
+        key: 'sandslashup',
+        frames: frames('sandslashup', { start: 0, end: 8 }),
+        frameRate: 36,
+        repeat: 0
+    });
+    create({
         key: 'slateatkthird',
         frames: frames('slateatk1', { start: 30, end: 48 }),
         frameRate: 60,
