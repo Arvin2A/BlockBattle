@@ -478,7 +478,7 @@ const unlessPlunging = handler => (api, scene, attacker, ...args) => {
 const SAND_SLASH = {
     downAnim: 'sandslashdown',
     upAnim: 'sandslashup',
-    comboLength: 2,
+    comboLength: 3,
     spriteScale: 1.25,
     frameHeight: 125,
     spriteRaise: 20,
@@ -492,6 +492,173 @@ function sandSlashHit() {
     return { bypass: { verticalReach: { up, down }, hitbox: { width: 2 * Math.max(up, down) } } };
 }
 
+const GLASS_FIST = {
+    anim: 'glassfist',
+    missAnim: 'glassfistmiss',
+    shatterAnim: 'glassfistshatter',
+    frameSize: 125,
+    crackFrame: 9,
+    fistBox: { x: 65, y: 29, width: 57, height: 39 },
+    lifetimeMs: 3000,
+    fadeMs: 500,
+    hit: {
+        damage: 0.10,
+        hitFreeze: 200,
+        sound: 'glassbreak',
+        knockback: { x: 675, y: 250, onDown: 'popUp' }
+    },
+    selfHit: {
+        damage: 0.05,
+        hitstun: 250,
+        hitstunGrowth: false,
+        knockback: { x: 250, y: 200, growth: false },
+        unblockable: true
+    },
+    selfExtraStunMs: 400
+};
+
+function spawnGlassFist(api, scene, attacker, landed) {
+    api.positionAttackSprite(attacker, GLASS_FIST.anim);
+    const atk = attacker.atk;
+    const fist = scene.add.sprite(atk.x, atk.y, 'glassfist', 0)
+        .setScale(atk.scaleX)
+        .setFlipX(atk.flipX)
+        .setAngle(atk.angle)
+        .setDepth(atk.depth);
+    atk.setVisible(false);
+    api.applySkin(fist, attacker.skin);
+    scene.objs.add(fist);
+
+    const firstOffset = api.getAttackSpriteOffset(attacker, SAND_SLASH.upAnim);
+    const base = { x: atk.x - firstOffset.x, y: atk.y - firstOffset.y };
+    const poses = {
+        [SAND_SLASH.upAnim]: { scale: SAND_SLASH.spriteScale, offset: firstOffset },
+        [GLASS_FIST.anim]: { scale: 1, offset: api.getAttackSpriteOffset(attacker, GLASS_FIST.anim) }
+    };
+    let dropped = false;
+    fist.on('animationupdate', (_animation, frame) => {
+        const pose = poses[frame.textureKey];
+        if (!pose) return;
+        fist.setScale(pose.scale);
+        if (!dropped) fist.setPosition(base.x + pose.offset.x, base.y + pose.offset.y);
+    });
+
+    if (landed) {
+        fist.play(GLASS_FIST.anim);
+        fist.once(`animationcomplete-${GLASS_FIST.anim}`, () => {
+            scene.tweens.add({ targets: fist, alpha: 0, duration: GLASS_FIST.fadeMs, onComplete: () => fist.destroy() });
+        });
+        return;
+    }
+
+    scene.physics.add.existing(fist);
+    const box = GLASS_FIST.fistBox;
+    let offsetX = box.x;
+    if (fist.flipX) offsetX = GLASS_FIST.frameSize - box.x - box.width;
+    fist.body.setSize(box.width, box.height).setOffset(offsetX, box.y);
+    fist.body.setAllowGravity(false);
+
+    let collider = null;
+    const stopColliding = () => {
+        collider?.destroy();
+        collider = null;
+    };
+    const remove = () => {
+        if (!fist.active) return;
+        stopColliding();
+        expire.remove(false);
+        scene.events.off('shutdown', remove);
+        fist.destroy();
+    };
+    const shatter = () => {
+        stopColliding();
+        fist.body.setAllowGravity(false);
+        fist.body.setVelocity(0, 0);
+        fist.play(GLASS_FIST.shatterAnim);
+        scene.sound.play(GLASS_FIST.hit.sound);
+        fist.once(`animationcomplete-${GLASS_FIST.shatterAnim}`, () => {
+            scene.tweens.add({ targets: fist, alpha: 0, duration: GLASS_FIST.fadeMs, onComplete: remove });
+        });
+    };
+    const expire = scene.time.delayedCall(GLASS_FIST.lifetimeMs, remove);
+    scene.events.once('shutdown', remove);
+    collider = scene.physics.add.collider(fist, api.getMapPlatforms(scene), shatter, () => fist.body.allowGravity);
+
+    fist.play(GLASS_FIST.missAnim);
+    fist.once(`animationcomplete-${GLASS_FIST.missAnim}`, () => {
+        dropped = true;
+        fist.body.setAllowGravity(true);
+    });
+}
+
+function glassFist(api, scene, attacker, victim) {
+    const facing = attacker.facingX || Math.sign(attacker.lastDir.x) || 1;
+    const animation = scene.anims.get(GLASS_FIST.anim);
+    const frameMs = 1000 / animation.frameRate;
+    const crackIndex = animation.frames.findIndex(frame =>
+        frame.textureKey === GLASS_FIST.anim && String(frame.textureFrame) === String(GLASS_FIST.crackFrame));
+    const crackDelay = crackIndex * frameMs;
+    const aim = { x: attacker.lastDir.x, y: attacker.lastDir.y };
+    let knockbackY = GLASS_FIST.hit.knockback.y;
+    if (aim.y !== 0) knockbackY = GLASS_FIST.hit.knockback.x;
+    const caught = [];
+    const slashSound = scene.sound.add('slash');
+    slashSound.once('complete', () => slashSound.destroy());
+    slashSound.play();
+    const hit = api.strike(scene, attacker, victim, {
+        ...api.STANDARD_HITS.jab,
+        ...sandSlashHit(),
+        stun: null,
+        knockback: null,
+        hitstun: crackDelay,
+        resetCombo: false,
+        sound: null,
+        onHit: (hitScene, target) => {
+            api.applyStun(hitScene, target, crackDelay);
+            caught.push(target);
+        }
+    });
+    spawnGlassFist(api, scene, attacker, hit);
+    if (hit) {
+        const finisher = api.STANDARD_HITS.finisher;
+        const knockDelay = GLASS_FIST.hit.hitFreeze + frameMs;
+        scene.time.delayedCall(crackDelay, () => {
+            if (slashSound.isPlaying) {
+                slashSound.stop();
+                slashSound.destroy();
+            }
+            scene.time.delayedCall(knockDelay, () => scene.sound.play(GLASS_FIST.hit.sound));
+            for (const target of caught) {
+                if (!target.active) continue;
+                api.landHit(scene, attacker, target, {
+                    ...finisher,
+                    ...GLASS_FIST.hit,
+                    unblockable: true,
+                    sound: null,
+                    hitstun: finisher.hitstun + knockDelay,
+                    decelerateAfter: finisher.decelerateAfter + knockDelay,
+                    direction: aim,
+                    knockback: { ...GLASS_FIST.hit.knockback, y: knockbackY, delay: knockDelay },
+                    onHit: (hitScene, struck) => api.applyStun(hitScene, struck, knockDelay)
+                });
+            }
+            api.landHit(scene, attacker, attacker, {
+                ...GLASS_FIST.selfHit,
+                hitstun: GLASS_FIST.selfHit.hitstun + knockDelay,
+                knockback: { ...GLASS_FIST.selfHit.knockback, delay: knockDelay },
+                direction: { x: -facing, y: 0 }
+            });
+            api.applyStun(scene, attacker, knockDelay + GLASS_FIST.selfHit.hitstun + GLASS_FIST.selfExtraStunMs);
+        });
+    } else {
+        attacker.combo = 0;
+    }
+    api.clearQueuedStunTimers(scene, attacker, victim);
+    const lockMs = animation.frames.length * frameMs;
+    attacker.attackLockedUntil = Math.max(attacker.attackLockedUntil ?? 0, scene.time.now + lockMs);
+    api.recoverAfterAttack(scene, attacker, { recovery: lockMs, hideAfter: null });
+}
+
 function sandAttack(api, scene, attacker, victim) {
     if (scene.time.now < attacker.nextAttackTime) return;
     if (!attacker.canAttack || attacker.hitstun) return;
@@ -502,8 +669,9 @@ function sandAttack(api, scene, attacker, victim) {
         animKey = SAND_SLASH.downAnim;
     }
     if (api.tryAerial(scene, attacker, victim, animKey)) return;
-    // TODO: GLASS FIST. Raise SAND_SLASH.comboLength to 3, and when attacker.combo >= SAND_SLASH.comboLength - 1 call api.thirdAttack with the GLASS FIST punch-and-shatter animation, so the 3rd hit is the finisher.
-    if (api.aimsDown(attacker)) {
+    if (attacker.combo >= SAND_SLASH.comboLength - 1) {
+        glassFist(api, scene, attacker, victim);
+    } else if (api.aimsDown(attacker)) {
         api.spikeAttack(scene, attacker, victim, SAND_SLASH.downAnim);
     } else if (api.wantsPush(attacker)) {
         api.pushAttack(scene, attacker, victim, animKey, sandSlashHit());
@@ -552,10 +720,11 @@ export default {
         finisher: 'slatepunch'
     },
     // His arms are drawn facing right.
-    rightFacingAttackSprites: ['slateatk1', SAND_SLASH.downAnim, SAND_SLASH.upAnim],
+    rightFacingAttackSprites: ['slateatk1', SAND_SLASH.downAnim, SAND_SLASH.upAnim, GLASS_FIST.anim],
     textureAttackSpriteScales: { [SAND_SLASH.downAnim]: SAND_SLASH.spriteScale, [SAND_SLASH.upAnim]: SAND_SLASH.spriteScale },
     textureAttackSpriteOffsets: {
-        slateatk1: { x: 5, y: -10, up: { x: 28, y: 15 }, down: { x: -28, y: 15 } }
+        slateatk1: { x: 5, y: -10, up: { x: 28, y: 15 }, down: { x: -28, y: 15 } },
+        [GLASS_FIST.anim]: { x: 0, y: -16 }
     },
     // Second hit of the combo punches with the other arm, like SWORDMAN's back swing.
     handleAttack: forSand(sandAttack, unlessPlunging((api, scene, attacker, victim) => {

@@ -879,6 +879,15 @@ export function preloadFighterSprites() {
         }
     );
 
+    this.load.spritesheet(
+        'glassfist',
+        'assets/sprites/rockman/glassfist.png',
+        {
+            frameWidth: 125,
+            frameHeight: 125
+        }
+    );
+
     // =====================================================
     // CROWBARMAN
     // =====================================================

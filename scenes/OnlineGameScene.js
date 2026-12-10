@@ -19,7 +19,7 @@ import { QuickChat } from './OnlineQuickChat.js';
 import { COLORS, FONTS, makeButton, makePanel, textStyle } from '../ui/theme.js';
 import { CHARACTER_ROSTER } from '../characterRoster.js';
 import { addTouchAssist } from '../ui/touchAssist.js';
-import { addSettingsButton, useMatchVolume, usesThumbstick } from '../ui/settings.js';
+import { ACTION_KEYBIND_OPTIONS, addSettingsButton, getActionKeys, useMatchVolume, usesThumbstick } from '../ui/settings.js';
 import { addThumbstick } from '../ui/touchJoystick.js';
 import { hasMiscButton } from '../attacks.js';
 import { PLAYER_COLORS, isTeamMode } from '../matchModes.js';
@@ -31,12 +31,22 @@ const KEY_BINDINGS = {
     KeyD: 'right', ArrowRight: 'right',
     KeyW: 'up', ArrowUp: 'up',
     KeyS: 'down', ArrowDown: 'down',
-    KeyE: 'attack', ShiftLeft: 'attack', ShiftRight: 'attack',
-    KeyQ: 'special', Slash: 'special',
+    ShiftLeft: 'attack', ShiftRight: 'attack',
+    Slash: 'special',
     AltLeft: 'misc', AltRight: 'misc',
-    KeyR: 'block', Period: 'block'
+    Period: 'block'
 };
-const CAPTURED_KEYS = 'W,A,S,D,UP,DOWN,LEFT,RIGHT,E,SHIFT,ALT,Q,FORWARD_SLASH,R,PERIOD';
+const ACTION_LETTERS = [...new Set(ACTION_KEYBIND_OPTIONS.flatMap(option => Object.values(getActionKeys(option))))];
+const CAPTURED_KEYS = ['W,A,S,D,UP,DOWN,LEFT,RIGHT,SHIFT,ALT,FORWARD_SLASH,PERIOD', ...ACTION_LETTERS].join(',');
+
+function buttonForKey(code) {
+    if (KEY_BINDINGS[code]) return KEY_BINDINGS[code];
+    const actionKeys = getActionKeys();
+    for (const button of ['attack', 'special', 'block']) {
+        if (code === `Key${actionKeys[button]}`) return button;
+    }
+    return null;
+}
 
 
 const FRAME_MS = 1000 / 60;
@@ -176,7 +186,7 @@ export class OnlineGameScene extends Phaser.Scene {
                 this.events.emit('online-escape');
                 return;
             }
-            const button = KEY_BINDINGS[event.code];
+            const button = buttonForKey(event.code);
             if (!button) return;
             if (!event.repeat && !this.keysHeld.has(event.code)) this.keyPresses[button] = true;
             this.keysHeld.add(event.code);
@@ -184,8 +194,7 @@ export class OnlineGameScene extends Phaser.Scene {
             this.flushInput();
         });
         keyboard.on('keyup', event => {
-            if (!KEY_BINDINGS[event.code]) return;
-            this.keysHeld.delete(event.code);
+            if (!this.keysHeld.delete(event.code)) return;
             this.flushInput();
         });
 
@@ -217,7 +226,10 @@ export class OnlineGameScene extends Phaser.Scene {
     flushInput() {
         if (this.matchOver || this.spectator) return;
         const held = emptyButtons();
-        for (const code of this.keysHeld) held[KEY_BINDINGS[code]] = true;
+        for (const code of this.keysHeld) {
+            const button = buttonForKey(code);
+            if (button) held[button] = true;
+        }
         for (const button of INPUT_BUTTONS) {
             held[button] ||= this.padInput.held[button] || this.touchInput.held[button];
         }

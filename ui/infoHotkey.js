@@ -3,6 +3,7 @@
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
 import { openAdvancedInfo } from './advancedInfo.js';
+import { actionKeyInMatch } from './settings.js';
 
 const IGNORED_SCENES = ['AchievementToastScene'];
 
@@ -39,6 +40,7 @@ export function installCharacterInfoHotkey(game) {
     const onKeyDown = event => {
         if (event.code !== 'KeyI' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
         if (isTyping()) return;
+        if (actionKeyInMatch(game, event.code)) return;
         toggleCharacterInfo(game);
     };
     window.addEventListener('keydown', onKeyDown);

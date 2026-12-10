@@ -253,6 +253,24 @@ export function createGameAnimations(scene) {
         repeat: 0
     });
     create({
+        key: 'glassfist',
+        frames: [...frames('sandslashup', { start: 0, end: 2 }), ...frames('glassfist', { start: 0, end: 14 })],
+        frameRate: 24,
+        repeat: 0
+    });
+    create({
+        key: 'glassfistmiss',
+        frames: [...frames('sandslashup', { start: 0, end: 2 }), ...frames('glassfist', { start: 0, end: 8 })],
+        frameRate: 24,
+        repeat: 0
+    });
+    create({
+        key: 'glassfistshatter',
+        frames: frames('glassfist', { start: 9, end: 11 }),
+        frameRate: 24,
+        repeat: 0
+    });
+    create({
         key: 'slateatkthird',
         frames: frames('slateatk1', { start: 30, end: 48 }),
         frameRate: 60,

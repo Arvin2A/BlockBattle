@@ -9,7 +9,7 @@ import { COLORS, FONTS, HEX, makePanel, textStyle } from './ui/theme.js';
 import { PLAYER_COLORS, buildRoster, isTeamMode } from './matchModes.js';
 import { isAlive, nearestEnemy } from './combat/targets.js';
 import { addTouchAssist } from './ui/touchAssist.js';
-import { addSettingsButton, applyVolume, getAttackTrigger, getScreenShakeScale, openSettings, useMatchVolume, usesThumbstick } from './ui/settings.js';
+import { addSettingsButton, applyVolume, ACTION_KEYBIND_OPTIONS, getActionKeybinds, getActionKeys, getAttackTrigger, getScreenShakeScale, openSettings, useMatchVolume, usesThumbstick } from './ui/settings.js';
 import { buttonTexture, getButtonTint, skinButton } from './ui/matchButtons.js';
 import { openConfirm } from './ui/confirmDialog.js';
 import { openAdvancedInfo } from './ui/advancedInfo.js';
@@ -334,12 +334,10 @@ var player;
 var cursors;
 
 var wasd;
-var attackKey1;
 var attackKey2;
-var chainsawModeKey1;
 var chainsawModeKey2;
-var blockKey1;
 var blockKey2;
+var actionKeySets = {};
 var lastWinScores = '';
 var inputMode = {};
 var mobileControls = {
@@ -674,21 +672,16 @@ function pollLocalInput(scene, slot) {
         keys = cursors;
     }
     let attackKey;
-    if (isP1) {
-        attackKey = attackKey1;
-    } else {
-        attackKey = attackKey2;
-    }
     let modeKey;
-    if (isP1) {
-        modeKey = chainsawModeKey1;
-    } else {
-        modeKey = chainsawModeKey2;
-    }
     let blockKey;
     if (isP1) {
-        blockKey = blockKey1;
+        const actionKeys = actionKeySets[getActionKeybinds()];
+        attackKey = actionKeys.attack;
+        modeKey = actionKeys.special;
+        blockKey = actionKeys.block;
     } else {
+        attackKey = attackKey2;
+        modeKey = chainsawModeKey2;
         blockKey = blockKey2;
     }
     const mobile = mobileControls[slot];
@@ -1410,12 +1403,18 @@ function create() {
         showHitDebugToggle(this, toggleHitDebug());
         this.debugButton?.refresh();
     });
-    attackKey1 = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
     attackKey2 = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT);
-    chainsawModeKey1 = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.Q);
     chainsawModeKey2 = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.FORWARD_SLASH);
-    blockKey1 = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.R);
     blockKey2 = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.PERIOD);
+    actionKeySets = {};
+    for (const option of ACTION_KEYBIND_OPTIONS) {
+        const keys = getActionKeys(option);
+        actionKeySets[option] = {
+            attack: this.input.keyboard.addKey(keys.attack),
+            special: this.input.keyboard.addKey(keys.special),
+            block: this.input.keyboard.addKey(keys.block)
+        };
+    }
 
     cursors = this.input.keyboard.createCursorKeys();
     wasd = this.input.keyboard.addKeys({ up: 'W', left: 'A', down: 'S', right: 'D' });
