@@ -161,6 +161,19 @@ export const ACHIEVEMENTS = [
             return 0;
         }
     }),
+    variantUnlock({
+        id: 'UNLOCK_SAND',
+        name: 'WEATHERED',
+        as: ['rockman', 'SLATE'],
+        unlocks: ['rockman', 'SAND'],
+        description: 'win a match while you\'re at 100% KB or more.',
+        counts: result => {
+            if (result.won && result.finalKB >= 2) {
+                return 1;
+            }
+            return 0;
+        }
+    }),
     {
         id: 'BLOCK_HEAD',
         name: 'WHAT A DAMN BLOCKHEAD!',

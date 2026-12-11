@@ -474,6 +474,7 @@ export function initiatePlayers(scene, matchSettings) {
         }
         p.atk.setScale(getCharacterScript(p)?.variantAttackSpriteScales?.[p.variant] ?? 1);
         applySkin(p.atk, p.skin);
+        p.atk.glassOwner = p;
         scene.objs.add(p.atk);
     }
 

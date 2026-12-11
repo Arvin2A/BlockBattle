@@ -128,6 +128,15 @@ function airDodge(scene, player, input) {
     scene.sound.play(AIR_DODGE.sound, { rate: 2, volume: AIR_DODGE.volume });
 }
 
+function escapeByAirDodge(scene, player, input) {
+    const escape = player.dodgeEscape;
+    player.dodgeEscape = null;
+    player.hitstunUntil = scene.time.now;
+    player.freezeUntil = scene.time.now - 1;
+    escape();
+    airDodge(scene, player, input);
+}
+
 export function isAirDodgePhasing(player) {
     return player.scene.time.now < (player.airDodgePhaseUntil ?? 0);
 }
@@ -300,7 +309,9 @@ export function updateBlock(scene, player, wantsBlock, input = null) {
         const dt = Math.min(scene.game.loop.delta, 50) / 1000;
         holdShieldBreak(scene, player, dt * 1000);
         const grounded = isGrounded(player);
-        if (player.blocking && (!wantsBlock || !canHoldBlock(player))) {
+        if (pressed && player.dodgeEscape && !player.airDodgeUsed && player.active && !player.eliminated) {
+            escapeByAirDodge(scene, player, input);
+        } else if (player.blocking && (!wantsBlock || !canHoldBlock(player))) {
             stopBlock(scene, player);
         } else if (!player.blocking && wantsBlock && grounded && canStartBlock(player)) {
             startBlock(scene, player);

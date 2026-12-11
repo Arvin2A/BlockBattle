@@ -1606,6 +1606,7 @@ function specialFits(bot, dx, dy, grounded) {
             if (bot.variant === 'SLEDGEHAMMER') return false;
             return adx < 80 && ady < 100;
         case 'ROCKMAN':
+            if (bot.variant === 'SAND') return grounded && adx > 120 && adx < 450 && ady < 120;
             return adx < SLIDE_TRIGGER.maxDx && ady < SLIDE_TRIGGER.maxDy;
         case 'CROWBARMAN':
             if (bot.variant === 'DEMOLITIONIST') return grounded && adx < 220 && ady < 80;

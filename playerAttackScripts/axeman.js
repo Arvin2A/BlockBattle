@@ -7,6 +7,7 @@ import { grindExplosion, grindTick, setGrindFloat, ALWAYS_ON_GRINDERS, interrupt
 import { MIN_ABILITY_COOLDOWN_MS, SIDE_SPECIAL_POWER } from '../gameSettings.js';
 import { jitterVictim } from '../combat/knockback.js';
 import { planksLastForever } from '../modifiers.js';
+import { applySkin } from '../combat/skins.js';
 
 export const MAX_WOOD_COUNT = 225;
 const WOOD_PER_TICK = 10;
@@ -304,27 +305,103 @@ function destroyPlank(api, scene, plank) {
     plank.destroy();
 }
 
-export function damagePlank(api, scene, plank, damage = 0.02) {
+const WALL_CRACKS = [
+    { above: 0.75, stage: 0 },
+    { above: 0.50, stage: 1 },
+    { above: 0.25, stage: 2 },
+    { above: -Infinity, stage: 3 }
+];
+
+const WALL_FLING = {
+    speedX: { min: 250, max: 450 },
+    speedY: { min: 600, max: 800 },
+    spinDegrees: { min: 540, max: 900 },
+    lifeMs: 1500
+};
+
+const WALL_FADE = { ms: 350, dust: [0xd8c4a0, 0xc8ae80, 0xeadcbf] };
+
+export function fadeOutWall(scene, plank) {
+    plank = plank.plankParent ?? plank;
+    if (!plank.active || plank.broken) return;
+    plank.broken = true;
+    plank.expireEvent?.remove(false);
+    scene.planks.remove(plank, false, false);
+    if (plank.body) plank.body.enable = false;
+    spawnDirtBurstForWall(scene, plank);
+    scene.tweens.add({ targets: plank, alpha: 0, duration: WALL_FADE.ms, onComplete: () => plank.destroy() });
+}
+
+function spawnDirtBurstForWall(scene, plank) {
+    const burst = scene.add.particles(plank.x, plank.y, '__WHITE', {
+        x: { min: -20, max: 20 },
+        y: { min: -30, max: 30 },
+        speedX: { min: -60, max: 60 },
+        speedY: { min: -40, max: 40 },
+        gravityY: 300,
+        scale: { start: 2, end: 0.5 },
+        alpha: { start: 0.9, end: 0 },
+        tint: WALL_FADE.dust,
+        lifespan: 450,
+        emitting: false
+    });
+    scene.objs.add(burst);
+    burst.explode(24);
+    scene.time.delayedCall(600, () => burst.destroy());
+}
+
+export function wallTextureKey(plank) {
+    return plank.wallTexture ?? plank.texture.key;
+}
+
+function crackWall(plank, healthRatio) {
+    const base = wallTextureKey(plank);
+    plank.wallTexture = base;
+    const stage = WALL_CRACKS.find(step => healthRatio > step.above).stage;
+    let key = base;
+    if (stage > 0) key = `${base}_crack${stage}`;
+    if (plank.texture.key !== key && plank.scene.textures.exists(key)) plank.setTexture(key);
+}
+
+function flingWall(scene, plank, fromX) {
+    if (!plank.visible) return;
+    let side;
+    if (fromX === null || fromX === undefined) {
+        side = Phaser.Math.RND.sign();
+    } else {
+        side = Math.sign(plank.x - fromX) || 1;
+    }
+    const debris = scene.physics.add.image(plank.x, plank.y, plank.texture.key)
+        .setOrigin(plank.originX, plank.originY)
+        .setAngle(plank.angle)
+        .setDepth(plank.depth);
+    applySkin(debris, plank.skin);
+    scene.objs.add(debris);
+    debris.body.checkCollision.none = true;
+    debris.setVelocity(
+        side * Phaser.Math.FloatBetween(WALL_FLING.speedX.min, WALL_FLING.speedX.max),
+        -Phaser.Math.FloatBetween(WALL_FLING.speedY.min, WALL_FLING.speedY.max)
+    );
+    debris.setAngularVelocity(side * Phaser.Math.FloatBetween(WALL_FLING.spinDegrees.min, WALL_FLING.spinDegrees.max));
+    scene.time.delayedCall(WALL_FLING.lifeMs, () => debris.destroy());
+}
+
+export function damagePlank(api, scene, plank, damage = 0.02, fromX = null) {
     plank = plank.plankParent ?? plank;
     if (!plank.active || plank.broken || !Number.isFinite(damage) || damage <= 0) return;
 
     plank.health = Math.max(0, plank.health - damage);
 
-    const healthRatio = plank.health / plank.maxHealth;
-
-    if (healthRatio > 0.75) {
-        plank.setAlpha(1);
-    } else if (healthRatio > 0.50) {
-        plank.setAlpha(0.75);
-    } else if (healthRatio > 0.25) {
-        plank.setAlpha(0.5);
-    } else {
-        plank.setAlpha(0.25);
-    }
+    crackWall(plank, plank.health / plank.maxHealth);
 
     scene.sound.play('axeslash1');
 
     if (plank.health > 0) return;
+    if (plank.fadesOnBreak) {
+        fadeOutWall(scene, plank);
+        return;
+    }
+    flingWall(scene, plank, fromX);
     if (plank.finalStand) finalStand(api, scene, plank);
     else destroyPlank(api, scene, plank);
 }
@@ -346,12 +423,17 @@ function breakPlanksWithChainsaw(api, scene, attacker) {
 
         // Steel planks resist chainsaws.
         if (
-            plank.texture.key === 'strongsteel' ||
-            plank.texture.key === 'lightsteel'
+            wallTextureKey(plank) === 'strongsteel' ||
+            wallTextureKey(plank) === 'lightsteel'
         ) {
-            damagePlank(api, scene, plank, 0.01);
+            damagePlank(api, scene, plank, 0.01, attacker.x);
         } else {
             // Regular wooden planks are destroyed instantly.
+            if ((plank.plankParent ?? plank).fadesOnBreak) {
+                fadeOutWall(scene, plank);
+                continue;
+            }
+            flingWall(scene, plank.plankParent ?? plank, attacker.x);
             destroyPlank(api, scene, plank);
         }
     }
@@ -536,7 +618,7 @@ function floorPlankUnder(scene, attacker) {
     if (!attacker.body.touching.down) return null;
     const feet = attacker.body.bottom;
     return scene.planks.getChildren().find(plank =>
-        plank.active && !plank.plankParent && plank.owner && plank.texture.key === 'plank' && plank.angle === 0 &&
+        plank.active && !plank.plankParent && plank.owner && wallTextureKey(plank) === 'plank' && plank.angle === 0 &&
         Math.abs(plank.body.top - feet) <= BUILD.standSlack &&
         attacker.body.right > plank.body.left && attacker.body.left < plank.body.right) ?? null;
 }
@@ -1196,7 +1278,7 @@ function stickInSurface(api, scene, axe, from, to) {
     const planks = scene.planks?.getChildren().filter(plank => plank.active && plank.body?.enable) ?? [];
     for (const plank of planks) {
         if (!Phaser.Geom.Intersects.LineToRectangle(path, plank.body)) continue;
-        api.damagePlank(scene, plank, AXE_THROW.plankDamage);
+        api.damagePlank(scene, plank, AXE_THROW.plankDamage, from.x);
         if (!plank.active) continue;
         let xValue;
         if (to.x < plank.x) {

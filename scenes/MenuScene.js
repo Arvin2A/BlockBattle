@@ -21,7 +21,7 @@ var navBox = null;
 var layout = []
 var selectedIndex = 0;
 var previousInput = {};
-const CHANGELOG_VERSION = "2026-12-08-2";
+const CHANGELOG_VERSION = "2026-12-11-1";
 const CHANGELOG_CHAPTERS = [
     { label: "ALPHA", from: "2026-10-01" },
     { label: "PRE-ALPHA", from: "2026-06-01" },
@@ -185,6 +185,14 @@ export class MenuScene extends Phaser.Scene {
                 name: "VFX UPDATE + PATCHES",
                 date: "12/07/26",
                 entries: [
+                    {
+                        title: "SAND ROCKMAN",
+                        body: "ROCKMAN's second variant is here: SAND, loose sand that slashes high and low. His 3rd hit hardens into a GLASS FIST that cracks and launches them hard, but the backlash knocks him around too. To unlock him, win a match as SLATE while you're at 100% KB or more.\n\n Double tap sideways to spin up a big dust devil that rolls forward and carries anyone it catches. Up special turns him into a spinning top that slows everyone it hits, and down special crashes him into the ground, squashing him flat, and leaves a sinkhole that sinks and slows anyone standing in it. His neutral special throws sandbags that turn into flimsy little walls.\n\n His slashes turn to glass in the DESERT heat ray and get soggy in the JUNGLE rain. Mastering ROCKMAN gets you gold SAND too."
+                    },
+                    {
+                        title: "CRACKED WALLS",
+                        body: "Walls don't fade out anymore when they take damage. CHAINSAW's planks and MALLET's and SLEDGEHAMMER's steel walls crack instead, and the cracks spread the more you hit them until chunks start chipping off. Break one and it goes flying off spinning, away from whoever broke it. Gold walls crack too.\n\n There's a new ACTION KEYBINDS setting: keep E, Q and R, or switch to J, K and L (L blocks). The settings menu scrolls now, so it's a lot shorter.\n\n Charged attacks reach a bit further, and the weapon swings down further out to match. LONGSWORD can't attack for a moment after DOUBLE LUNGE lands, and a neutral aerial can't catch the same fighter again right after letting them go."
+                    },
                     {
                         title: "DEATH RAYS ON BREAK",
                         body: "Death rays are off for now. They just don't feel that good yet, so they're coming out while they get reworked, and they'll be back once they're better. Big hits still launch like normal, you just won't get the freeze and the beam.\n\n JOYRIDE got some tuning too. The rev takes a little longer, every ram that lands makes your next JOYRIDE faster until the mower blows up, and the explosion leaves LAWNMOWER stunned for a moment after his spin. Ramming someone or a wall with it has a new crash sound now, and when it misses the engine just revs down."
@@ -1292,10 +1300,6 @@ export class MenuScene extends Phaser.Scene {
 
         const upcomingEntries = [
             {
-                title: "SANDSTONE ROCKMAN",
-                body: "ROCKMAN is getting his second variant, SANDSTONE."
-            },
-            {
                 title: "LUMBERER, DAGGER + LANDSCAPER REDESIGNS",
                 body: "AXEMAN's LUMBERER, SWORDMAN's DAGGER and SCYTHEMAN's LANDSCAPER are getting redesigned, and all three will finally have arms."
             },
@@ -1321,7 +1325,7 @@ export class MenuScene extends Phaser.Scene {
 
         const changelogBlurb = addLinkText(this,
             40, 180,
-            "Death rays are off for now while they get reworked, since they just don't feel that good yet. LAWNMOWER can ram people with JOYRIDE while riding, and LANDSCAPER gets MALEVOLENT PLANTATION, a charged slam that leaves red grass.",
+            "SAND ROCKMAN is here: sand slashes, a GLASS FIST that shatters, a rolling dust devil and sinkholes. Win as SLATE at 100% KB or more to unlock him. Walls crack and fly off when broken now, too.",
             {
                 fontFamily: "VCROSD",
                 fontSize: "16px",

@@ -1704,6 +1704,8 @@ function clearStatusEffects(player) {
         netted: false,
         nettedBy: null,
         clippedUntil: 0,
+        slowedUntil: 0,
+        slowedScale: 1,
         suppressedUntil: 0,
         plunged: false,
         jitterUntil: 0,
@@ -2467,6 +2469,33 @@ function updateClippedStatus(scene, player, clipped) {
     else if (!clipped && shed.emitting) shed.stop();
 }
 
+const SLOWED_SHED_TINT = [0xd8c4a0, 0xc8ae80, 0xeadcbf];
+
+function updateSlowedStatus(scene, player, slowed) {
+    if (!player.slowedShed && slowed) {
+        player.slowedShed = scene.add.particles(player.x, player.y, '__WHITE', {
+            x: { min: -18, max: 18 },
+            y: { min: -18, max: 18 },
+            speedY: { min: 20, max: 70 },
+            speedX: { min: -25, max: 25 },
+            gravityY: 300,
+            scale: { start: 2, end: 0.5 },
+            alpha: { start: 0.9, end: 0 },
+            tint: SLOWED_SHED_TINT,
+            lifespan: 400,
+            frequency: 50,
+            quantity: 1,
+            emitting: false
+        });
+        scene.objs.add(player.slowedShed);
+    }
+    const shed = player.slowedShed;
+    if (!shed) return;
+    shed.setPosition(player.x, player.y);
+    if (slowed && !shed.emitting) shed.start();
+    else if (!slowed && shed.emitting) shed.stop();
+}
+
 function setWeatherTint(sprite, tint, flag) {
     if (!sprite) return;
     const current = sprite.tintTopLeft;
@@ -2492,8 +2521,10 @@ function updateWeatherEffects(player, weather) {
     } else {
         tint = weather?.tint;
     }
+    let attackTint = tint;
+    if (tint !== undefined) attackTint = getCharacterStat(player, 'wetAttackTint', tint);
     setWeatherTint(player, tint, 'weatherTinted');
-    setWeatherTint(player.atk, tint, 'weatherTinted');
+    setWeatherTint(player.atk, attackTint, 'weatherTinted');
 }
 
 function updateKB(scene) {
@@ -2560,6 +2591,8 @@ function updateKB(scene) {
         }
         const clipped = scene.time.now < (player.clippedUntil ?? 0);
         if (clipped) speedScaling *= CLIPPED_SPEED_SCALE;
+        const slowed = scene.time.now < (player.slowedUntil ?? 0);
+        if (slowed) speedScaling *= player.slowedScale ?? 1;
         if (isSuppressed(player)) speedScaling *= SUPPRESSED_SPEED_SCALE;
         speedScaling *= player.moveSpeedScale ?? 1;
         speedScaling *= player.grassSpeedScale ?? 1;
@@ -2569,6 +2602,7 @@ function updateKB(scene) {
         damageScale *= hazardWeakness(player, weather?.damageScale ?? 1);
         updateWeatherEffects(player, weather);
         updateClippedStatus(scene, player, clipped);
+        updateSlowedStatus(scene, player, slowed);
         player.playerSpeedScaling = speedScaling;
         player.baseDamageScale = damageScale;
         player.choppedMark.visible = player.chopped;

@@ -2,7 +2,7 @@
 // Original source: https://github.com/Arvin2A/BlockBattle
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
-import { preloadGoldTextures } from '../../combat/skins.js';
+import { preloadGlassTextures, preloadGoldTextures } from '../../combat/skins.js';
 import { preloadImpactTextures } from '../../combat/impacts.js';
 import { MASTERY_ICON_FILES, UPCOMING_ACHIEVEMENTS } from '../../achievements.js';
 
@@ -379,6 +379,7 @@ export function preload() {
     this.load.audio('harvest', 'audio/harvest.wav');
     this.load.audio('damn', 'audio/daaaaaamn.wav');
     this.load.audio('glassbreak', 'audio/glassbreak.wav');
+    this.load.audio('glasspunch', 'audio/glasspunch.wav');
     this.load.audio('icebreak', 'audio/icebreak.wav');
     this.load.audio('block', 'audio/block.wav');
     this.load.audio('longswordparry', 'audio/longswordparry.wav');
@@ -721,6 +722,11 @@ export function preloadFighterSprites() {
         'strongsteel',
         'assets/sprites/hammerman/thicksteelplank.png'
     );
+    for (const stage of [1, 2, 3]) {
+        this.load.image(`plank_crack${stage}`, `assets/sprites/axeman/plank-crack${stage}.png`);
+        this.load.image(`lightsteel_crack${stage}`, `assets/sprites/hammerman/steelplank-crack${stage}.png`);
+        this.load.image(`strongsteel_crack${stage}`, `assets/sprites/hammerman/thicksteelplank-crack${stage}.png`);
+    }
 
 
     this.load.spritesheet(
@@ -860,6 +866,15 @@ export function preloadFighterSprites() {
     );
 
     this.load.image('sandman', 'assets/sprites/rockman/rockman-sand.png');
+    this.load.image('sandstonespin', 'assets/sprites/rockman/sandstonespin.png');
+    this.load.image('dustdevil', 'assets/sprites/rockman/dustdevil.png');
+    this.load.image('sinkhole', 'assets/sprites/rockman/sinkhole.png');
+    this.load.spritesheet('sandbagpull', 'assets/sprites/rockman/sandbagpull.png', { frameWidth: 150, frameHeight: 150 });
+    this.load.image('lilsandbag', 'assets/sprites/rockman/lilsandbag.png');
+    this.load.image('placedsandbag', 'assets/sprites/rockman/placedsandbag.png');
+    for (const stage of [1, 2, 3]) {
+        this.load.image(`placedsandbag_crack${stage}`, `assets/sprites/rockman/placedsandbag-crack${stage}.png`);
+    }
 
     this.load.spritesheet(
         'sandslashdown',
@@ -873,6 +888,24 @@ export function preloadFighterSprites() {
     this.load.spritesheet(
         'sandslashup',
         'assets/sprites/rockman/sandslashup.png',
+        {
+            frameWidth: 50,
+            frameHeight: 125
+        }
+    );
+
+    this.load.spritesheet(
+        'sandstonedown',
+        'assets/sprites/rockman/sandstonedown.png',
+        {
+            frameWidth: 50,
+            frameHeight: 125
+        }
+    );
+
+    this.load.spritesheet(
+        'sandstoneup',
+        'assets/sprites/rockman/sandstoneup.png',
         {
             frameWidth: 50,
             frameHeight: 125
@@ -959,6 +992,7 @@ export function preloadFighterSprites() {
     );
     this.load.spritesheet('shotgunfire', 'assets/sprites/gunman/shotgunfire.png', { frameWidth: 100, frameHeight: 100 });
     preloadGoldTextures(this.load);
+    preloadGlassTextures(this.load);
 }
 
 export function preloadCharacterIcons() {

@@ -98,7 +98,10 @@ export function applySquash(scene, players) {
                 squash.motion = 0;
             }
         }
+        const flatShape = player.flatSquash;
         const flat = getFlatSquash(player, scene.time.now);
+        const flatHeight = flatShape?.height ?? FLAT_SQUASH.height;
+        const flatWidth = flatShape?.width ?? FLAT_SQUASH.width;
         const lift = player.renderLiftY ?? 0;
         const squashed = Math.abs(squash.value) >= 0.002 || flat > 0;
         const stretching = squash.motion >= 0.002 && flat <= 0;
@@ -122,7 +125,7 @@ export function applySquash(scene, players) {
         if ((!held || squash.shownY === undefined) && scene.time.now >= (squash.nextChopAt ?? 0)) {
             let shownYPart;
             if (flat > 0) {
-                shownYPart = 1 - FLAT_SQUASH.height * flat;
+                shownYPart = 1 - flatHeight * flat;
             } else if (squashed) {
                 shownYPart = 1 + squash.value;
             } else {
@@ -131,7 +134,7 @@ export function applySquash(scene, players) {
             squash.shownY = shownYPart * motionY;
             let shownXPart;
             if (flat > 0) {
-                shownXPart = 1 + FLAT_SQUASH.width * flat;
+                shownXPart = 1 + flatWidth * flat;
             } else if (squashed) {
                 shownXPart = 1 - squash.value * SQUASH.widthPerStretch;
             } else {

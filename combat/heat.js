@@ -53,12 +53,13 @@ function clearBurn(player) {
 }
 
 function setHeated(player, heated) {
-    const tint = getCharacterStat(player, 'heat', null)?.tint;
+    const heat = getCharacterStat(player, 'heat', null);
+    const tint = heat?.tint;
     player.heated = Boolean(heated && tint !== undefined);
     if (tint === undefined) return;
     if (player.heated) {
         player.setTint(tint);
-        player.atk?.setTint(tint);
+        player.atk?.setTint(heat.attackTint ?? tint);
     } else if (player.heatTinted) {
         player.clearTint();
         player.atk?.clearTint();

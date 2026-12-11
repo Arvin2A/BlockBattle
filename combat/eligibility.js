@@ -31,6 +31,7 @@ export const DEFAULT_BYPASS_OPTIONS = Object.freeze({
     minDot: null,
     verticalReach: null,
     hitbox: null,
+    extraLength: 0,
     cone: false,
     shape: null,
     showHitbox: false,
@@ -116,7 +117,7 @@ export function spriteRegion(sprite, region) {
 }
 
 export function getHitboxes(attacker, range, options) {
-    const { ignoreFacing, allowTargetBelow, direction, minDot, hitbox, verticalReach, cone, shape } = options;
+    const { ignoreFacing, allowTargetBelow, direction, minDot, hitbox, verticalReach, cone, shape, extraLength } = options;
     if (shape) {
         let polygons = shape;
         if (typeof shape === 'function') polygons = shape();
@@ -136,7 +137,7 @@ export function getHitboxes(attacker, range, options) {
         if (across > 0) acrossMax += across;
         else acrossMin += across;
     }
-    const boxes = [orientedBox(origin, aim, hitbox?.back ?? HITBOX.back, hitbox?.length ?? range, acrossMin, acrossMax)];
+    const boxes = [orientedBox(origin, aim, hitbox?.back ?? HITBOX.back, (hitbox?.length ?? range) + (extraLength ?? 0), acrossMin, acrossMax)];
     if (allowTargetBelow) {
         const halfWidth = range * HITBOX.belowHalfWidthScale;
         boxes.push(boxCorners(origin.x - halfWidth, origin.y + HITBOX.belowStart, origin.x + halfWidth, origin.y + range));

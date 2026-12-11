@@ -253,6 +253,18 @@ export function createGameAnimations(scene) {
         repeat: 0
     });
     create({
+        key: 'sandstonedown',
+        frames: frames('sandstonedown', { start: 0, end: 8 }),
+        frameRate: 36,
+        repeat: 0
+    });
+    create({
+        key: 'sandstoneup',
+        frames: frames('sandstoneup', { start: 0, end: 8 }),
+        frameRate: 36,
+        repeat: 0
+    });
+    create({
         key: 'glassfist',
         frames: [...frames('sandslashup', { start: 0, end: 2 }), ...frames('glassfist', { start: 0, end: 14 })],
         frameRate: 24,
@@ -268,6 +280,12 @@ export function createGameAnimations(scene) {
         key: 'glassfistshatter',
         frames: frames('glassfist', { start: 9, end: 11 }),
         frameRate: 24,
+        repeat: 0
+    });
+    create({
+        key: 'sandbagpull',
+        frames: frames('sandbagpull', { start: 0, end: 17 }),
+        frameRate: 30,
         repeat: 0
     });
     create({

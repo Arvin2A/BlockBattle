@@ -520,7 +520,7 @@ export function getFlatSquash(player, now) {
     const elapsed = now - flat.startedAt;
     const holdMs = flat.holdMs ?? FLAT_SQUASH.holdMs;
     if (elapsed < holdMs) return 1;
-    const t = (elapsed - holdMs) / FLAT_SQUASH.easeMs;
+    const t = (elapsed - holdMs) / (flat.easeMs ?? FLAT_SQUASH.easeMs);
     if (t >= 1) {
         player.flatSquash = null;
         return 0;

@@ -1183,14 +1183,15 @@ function plowThroughPlanks(api, scene, player) {
     for (const plank of [...(scene.planks?.getChildren() ?? [])]) {
         if (!plank.active || !plank.body?.enable) continue;
         if (!Phaser.Geom.Intersects.RectangleToRectangle(bounds, plank.body)) continue;
-        const steel = plank.texture.key === 'strongsteel' || plank.texture.key === 'lightsteel';
+        const wallKey = plank.wallTexture ?? plank.texture.key;
+        const steel = wallKey === 'strongsteel' || wallKey === 'lightsteel';
         let damagePlankArg;
         if (steel) {
             damagePlankArg = MOWER.steelPlankDamage;
         } else {
             damagePlankArg = plank.health;
         }
-        api.damagePlank(scene, plank, damagePlankArg);
+        api.damagePlank(scene, plank, damagePlankArg, player.x);
     }
 }
 
@@ -1394,7 +1395,7 @@ function eject(api, scene, player, victim, direction) {
     colliders.push(
         scene.physics.add.collider(mower, solid, hitsWall),
         scene.physics.add.collider(mower, scene.planks, (_mower, plank) => {
-            if (plank.health > 0) api.damagePlank(scene, plank, plank.health);
+            if (plank.health > 0) api.damagePlank(scene, plank, plank.health, mower.x);
             explode(false);
         })
     );

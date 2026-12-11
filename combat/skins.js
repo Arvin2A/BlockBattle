@@ -23,6 +23,21 @@ export const GOLD_TEXTURES = [
     { key: 'rockmanphase1', path: 'assets/sprites/rockman/rockman-default-2-gold.png' },
     { key: 'rockmanphase2', path: 'assets/sprites/rockman/rockman-default-3-gold.png' },
     { key: 'rockmanphase3', path: 'assets/sprites/rockman/rockman-default-4-gold.png' },
+    { key: 'sandman', path: 'assets/sprites/rockman/rockman-sand-gold.png' },
+    { key: 'sandstonespin', path: 'assets/sprites/rockman/sandstonespin-gold.png' },
+    { key: 'dustdevil', path: 'assets/sprites/rockman/dustdevil-gold.png' },
+    { key: 'sinkhole', path: 'assets/sprites/rockman/sinkhole-gold.png' },
+    { key: 'lilsandbag', path: 'assets/sprites/rockman/lilsandbag-gold.png' },
+    { key: 'placedsandbag', path: 'assets/sprites/rockman/placedsandbag-gold.png' },
+    { key: 'placedsandbag_crack1', path: 'assets/sprites/rockman/placedsandbag-crack1-gold.png' },
+    { key: 'placedsandbag_crack2', path: 'assets/sprites/rockman/placedsandbag-crack2-gold.png' },
+    { key: 'placedsandbag_crack3', path: 'assets/sprites/rockman/placedsandbag-crack3-gold.png' },
+    { key: 'sandbagpull', path: 'assets/sprites/rockman/sandbagpull-gold.png', frame: [150, 150] },
+    { key: 'sandslashdown', path: 'assets/sprites/rockman/sandslashdown-gold.png', frame: [50, 125] },
+    { key: 'sandslashup', path: 'assets/sprites/rockman/sandslashup-gold.png', frame: [50, 125] },
+    { key: 'sandstonedown', path: 'assets/sprites/rockman/sandstonedown-gold.png', frame: [50, 125] },
+    { key: 'sandstoneup', path: 'assets/sprites/rockman/sandstoneup-gold.png', frame: [50, 125] },
+    { key: 'glassfist', path: 'assets/sprites/rockman/glassfist-gold.png', frame: [125, 125] },
     { key: 'crowbarman', path: 'assets/sprites/crowbarman/crowbarman-default-gold.png' },
     { key: 'demolitionistman', path: 'assets/sprites/crowbarman/crowbarman-demolishionist-gold.png' },
     { key: 'gunman', path: 'assets/sprites/gunman/gunman-default-gold.png' },
@@ -86,8 +101,40 @@ export const GOLD_TEXTURES = [
     { key: 'lilcrowbar', path: 'assets/sprites/crowbarman/lilcrowbar-gold.png' },
     { key: 'plank', path: 'assets/sprites/axeman/plank-gold.png' },
     { key: 'lightsteel', path: 'assets/sprites/hammerman/steelplank-gold.png' },
-    { key: 'strongsteel', path: 'assets/sprites/hammerman/thicksteelplank-gold.png' }
+    { key: 'strongsteel', path: 'assets/sprites/hammerman/thicksteelplank-gold.png' },
+    { key: 'plank_crack1', path: 'assets/sprites/axeman/plank-crack1-gold.png' },
+    { key: 'plank_crack2', path: 'assets/sprites/axeman/plank-crack2-gold.png' },
+    { key: 'plank_crack3', path: 'assets/sprites/axeman/plank-crack3-gold.png' },
+    { key: 'lightsteel_crack1', path: 'assets/sprites/hammerman/steelplank-crack1-gold.png' },
+    { key: 'lightsteel_crack2', path: 'assets/sprites/hammerman/steelplank-crack2-gold.png' },
+    { key: 'lightsteel_crack3', path: 'assets/sprites/hammerman/steelplank-crack3-gold.png' },
+    { key: 'strongsteel_crack1', path: 'assets/sprites/hammerman/thicksteelplank-crack1-gold.png' },
+    { key: 'strongsteel_crack2', path: 'assets/sprites/hammerman/thicksteelplank-crack2-gold.png' },
+    { key: 'strongsteel_crack3', path: 'assets/sprites/hammerman/thicksteelplank-crack3-gold.png' }
 ];
+
+const GLASS_SUFFIX = '_glass';
+
+export const GLASS_TEXTURES = [
+    { key: 'sandslashdown', path: 'assets/sprites/rockman/sandslashdown-glass.png', frame: [50, 125] },
+    { key: 'sandslashup', path: 'assets/sprites/rockman/sandslashup-glass.png', frame: [50, 125] },
+    { key: 'sandstonedown', path: 'assets/sprites/rockman/sandstonedown-glass.png', frame: [50, 125] },
+    { key: 'sandstoneup', path: 'assets/sprites/rockman/sandstoneup-glass.png', frame: [50, 125] }
+];
+
+export function preloadGlassTextures(load) {
+    for (const { key, path, frame } of GLASS_TEXTURES) {
+        load.spritesheet(key + GLASS_SUFFIX, path, { frameWidth: frame[0], frameHeight: frame[1] });
+    }
+}
+
+export function renderTextureKey(sprite, key) {
+    if (sprite.glassOwner?.heated) {
+        const glassKey = key + GLASS_SUFFIX;
+        if (sprite.scene.textures.exists(glassKey)) return glassKey;
+    }
+    return skinTextureKey(sprite.scene, key, sprite.skin);
+}
 
 export function preloadGoldTextures(load) {
     for (const { key, path, frame } of GOLD_TEXTURES) {
@@ -107,8 +154,8 @@ export function skinTextureKey(scene, key, skin) {
 
 function swapToSkin(sprite) {
     const frame = sprite.frame;
-    if (!sprite.skin || !frame?.texture) return null;
-    const key = skinTextureKey(sprite.scene, frame.texture.key, sprite.skin);
+    if ((!sprite.skin && !sprite.glassOwner) || !frame?.texture) return null;
+    const key = renderTextureKey(sprite, frame.texture.key);
     if (key === frame.texture.key) return null;
     const skinned = sprite.scene.textures.getFrame(key, frame.name);
     if (!skinned) return null;

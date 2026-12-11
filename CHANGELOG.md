@@ -1,5 +1,33 @@
 # Changelog
 
+## 2026-12-11
+
+### Added
+- SAND ROCKMAN, ROCKMAN's 2nd variant. Unlock him with WEATHERED: as SLATE ROCKMAN, win a match while you're at 100% KB or more (online, or vs a NORMAL CPU or harder, no modifiers).
+  - SAND SLASH: a combo of sand slashes that reach unusually high and low. Slashes that knock back are packed into harder sandstone.
+  - GLASS FIST: the 3rd combo hit and his ground charged attack. A slash holds them while the sand hardens into a glass fist, and the crack launches them hard. SAND takes 5% backlash, gets launched just as high, pushed back a third as far and stunned half as long, then stays stunned 0.4 seconds more. A full charge skips the slash and goes straight to the punch.
+  - SIDE SPECIAL, DUST DEVIL TOSS (double tap): he spins up a 250px dust devil, rides it, hops out the back and sends it rolling forward. It carries anyone it catches for small hits, then lets go with a light push as it fades. Fighters caught in the air can air dodge out at the cost of their air dodge, but not fighters caught on the ground.
+  - UP SPECIAL, DUST-TOP DEVIL: he flattens into a spinning top for 10 quick hits and a last hit that always launches the same distance, slowing everyone hit for 2.5 seconds.
+  - DOWN SPECIAL, SINKHOLE: he crashes straight down, squashes flat and springs back up. Anyone where he lands takes 4% and a small pop, and the spot becomes a sinkhole for 6 seconds that sinks and slows anyone standing in it.
+  - NEUTRAL SPECIAL, SANDBAG: he throws a sandbag that knocks back anyone it hits and lands as a short wall that never times out but tears open fast. Up to 2 at once. His own hits only chip them unless it's a full charge or GLASS FIST.
+  - His slashes turn to glass in the DESERT heat ray and go dark like wet sand in the JUNGLE rain.
+- Gold SAND for ROCKMASTER, including all of his slashes, the GLASS FIST, dust devil, sandbags and sinkhole.
+
+## 2026-12-10
+
+### Added
+- Walls crack as they take damage instead of fading out. CHAINSAW's planks, MALLET's steel walls and SLEDGEHAMMER's thick steel wall each have 3 crack stages (below 75%, 50% and 25% health), and the last stage chips off the edges. Gold walls crack too.
+- Broken walls fly off spinning, away from whoever broke them, instead of just disappearing. Walls that run out of time still vanish like before.
+- A new ACTION KEYBINDS setting: EQR (attack E, special Q, block R, the default) or JKL (attack J, special K, block L). It works in local matches, against bots and online.
+
+### Changed
+- The settings menu scrolls (mouse wheel, drag or the scrollbar), so it's shorter.
+- Charged attacks aimed sideways reach 40px further, and the weapon pivots back and crashes down 40px further out to match.
+- LONGSWORD can't attack for 0.4 seconds after DOUBLE LUNGE lands.
+
+### Fixed
+- A neutral aerial can't catch the same fighter again until 0.2 seconds after they recover from it, so it can't be looped.
+
 ## 2026-12-08
 
 ### Added

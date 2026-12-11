@@ -10,7 +10,7 @@
 // Players never run game logic, they only see the result and send inputs.
 
 import { getScreenShakeScale, hitParticlesEnabled } from '../ui/settings.js';
-import { skinTextureKey } from '../combat/skins.js';
+import { renderTextureKey } from '../combat/skins.js';
 
 const ROOT = 0;
 const LATE_SOUND_MS = 250;
@@ -122,8 +122,8 @@ function serialize(obj) {
     switch (obj.type) {
         case 'Image':
         case 'Sprite':
-            if (obj.skin && obj.texture) {
-                state.k = skinTextureKey(obj.scene, obj.texture.key, obj.skin);
+            if ((obj.skin || obj.glassOwner) && obj.texture) {
+                state.k = renderTextureKey(obj, obj.texture.key);
             } else {
                 state.k = obj.texture?.key;
             }

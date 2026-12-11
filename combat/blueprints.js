@@ -227,6 +227,7 @@ function chargeBoost(attacker, special, now) {
 }
 
 const CHARGED_HIT_FREEZE_MS = 150;
+export const CHARGE_REACH_X = 40;
 
 function chargeFreezeBonus(attacker, special, now) {
     return CHARGED_HIT_FREEZE_MS * (activeCharge(attacker, special, now)?.fraction ?? 0);
@@ -248,6 +249,7 @@ export function landHit(scene, attacker, target, spec = {}) {
         noDeathRay = false,
         ignoreResistance = false,
         onHit = null,
+        onLaunch = null,
         unblockable = false,
         ranged = false,
         shieldCost = null,
@@ -317,6 +319,7 @@ export function landHit(scene, attacker, target, spec = {}) {
     } else {
         launch = rawLaunch;
     }
+    onLaunch?.(target, rawLaunch, target.hitstunUntil - now);
     onHit?.(scene, target);
     let totalHitFreezeMs = hitFreezeMs;
     if (chargeFreeze) totalHitFreezeMs += chargeFreezeBonus(attacker, special, now);
@@ -378,7 +381,10 @@ export function strike(scene, attacker, target, spec = {}) {
     const plankDamage = spec.plankDamage ?? spec.damage ?? 0;
     damagePlanksInAttack(attacker, plankDamage * getAttackDamageScale(attacker));
     if (!spec.noGrassCut) cutGrassInSwing(attacker, range);
-    const options = { ...bypass, direction: direction ?? bypass.direction ?? null };
+    const aim = direction ?? bypass.direction ?? attacker.lastDir;
+    let extraLength = bypass.extraLength ?? 0;
+    if (activeCharge(attacker, spec.special, scene.time.now) && (aim?.y ?? 0) === 0) extraLength += CHARGE_REACH_X;
+    const options = { ...bypass, direction: direction ?? bypass.direction ?? null, extraLength };
     let victims;
     if (spec.singleTarget || !target) {
         victims = [target];
