@@ -10,7 +10,7 @@ import { MAPS } from '../scenes/GameScene/MapDefinitions.js';
 import { toAsciiName } from './nameFilter.js';
 
 // Bump this whenever messages change so old tabs get a clear "refresh" error.
-export const PROTOCOL_VERSION = 24;
+export const PROTOCOL_VERSION = 25;
 
 export const RECONNECT_GRACE_MS = { lobby: 60000, match: 20000, menu: 15000 };
 
@@ -96,8 +96,8 @@ export function cleanInviteCode(code) {
     return null;
 }
 
-const RESULT_COUNTS = ['timesKOd', 'grassCut', 'counters', 'blocks'];
-const RESULT_FLAGS = ['won', 'untouchedKO', 'flingKO', 'qualifies', 'noModifiers'];
+const RESULT_COUNTS = ['timesKOd', 'grassCut', 'counters', 'blocks', 'joyrideHits', 'otherHits'];
+const RESULT_FLAGS = ['won', 'untouchedKO', 'flingKO', 'platformParryHit', 'qualifies', 'noModifiers'];
 
 export function cleanMatchResult(raw) {
     if (!raw || typeof raw !== 'object') return null;

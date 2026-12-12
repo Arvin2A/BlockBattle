@@ -375,7 +375,7 @@ function hitWhileDeflected(api, scene, flight) {
         if (motion.hit.has(fighter) || !fighter.active || fighter.eliminated || api.isInvincible(fighter)) continue;
         if (!touchesVisual(visual, fighter)) continue;
         motion.hit.add(fighter);
-        api.landHit(scene, motion.by, fighter, {
+        const landed = api.landHit(scene, motion.by, fighter, {
             special: true,
             damage,
             hitstun: 700,
@@ -390,6 +390,7 @@ function hitWhileDeflected(api, scene, flight) {
             }),
             decelerateAfter: 900
         });
+        if (landed && motion.by.stats) motion.by.stats.platformParryHit = true;
     }
 }
 

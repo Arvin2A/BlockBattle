@@ -1968,6 +1968,7 @@ function tryMowerRam(api, scene, player, facing, currentTime) {
         api.landHit(scene, player, foe, {
             special: true,
             unblockable: true,
+            joyride: true,
             ...MOWER_RAM.hit,
             ...MOWER_RAM.explodeHit,
             direction: { x: facing * 0.85, y: -0.5 }
@@ -1998,6 +1999,7 @@ function tryMowerRam(api, scene, player, facing, currentTime) {
             landed = api.landHit(scene, player, foe, {
                 special: true,
                 unblockable: true,
+                joyride: true,
                 ...MOWER_RAM.hit,
                 direction: { x: facing * 0.85, y: -0.5 }
             });

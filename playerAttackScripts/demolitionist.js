@@ -43,9 +43,9 @@ const TAPE = {
 const PUNCH = {
     length: 250,
     chargedReachScale: 1.7,
-    extendMs: 300,
-    cycleMs: 1000,
-    minRetractMs: 100,
+    extendMs: 300 / 1.4,
+    cycleMs: 1000 / 1.4,
+    minRetractMs: 100 / 1.4,
     parriedRetractScale: 0.25,
     recoil: { push: 650, lift: 200, lockMs: 250 },
     hit: {

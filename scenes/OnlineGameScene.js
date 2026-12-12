@@ -331,7 +331,10 @@ export class OnlineGameScene extends Phaser.Scene {
         this.matchOver = true;
         this.matchRunning = false;
         this.endMessage = message;
-        if (message.result) showAchievementToasts(this, recordMatchResult(message.result), { delay: 1200 });
+        if (message.result) {
+            const result = { ...message.result, banter: this.quickChat?.banterSent ?? 0 };
+            showAchievementToasts(this, recordMatchResult(result), { delay: 1200 });
+        }
         this.logNetStats();
         this.events.emit('online-end', message);
     }

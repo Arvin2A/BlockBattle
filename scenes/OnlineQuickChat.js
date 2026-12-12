@@ -3,7 +3,7 @@
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
 import { net } from '../mp/client.js';
-import { QUICK_CHAT_CATEGORIES, QUICK_CHAT_PHRASES, QuickChatLimiter } from '../mp/quickChat.js';
+import { QUICK_CHAT_CATEGORIES, QUICK_CHAT_PHRASES, QuickChatLimiter, isBanter } from '../mp/quickChat.js';
 import { COLORS } from '../ui/theme.js';
 import { BUBBLE, bubbleAlpha, createBubbleText } from '../ui/speechBubble.js';
 
@@ -56,6 +56,7 @@ export class QuickChat {
         this.getPlayerObject = getPlayerObject;
         this.worldToScreen = worldToScreen;
         this.limiter = new QuickChatLimiter();
+        this.banterSent = 0;
         this.isOpen = false;
         this.activeCategory = null;
         this.phraseRows = [];
@@ -225,6 +226,7 @@ export class QuickChat {
     send(phrase) {
         if (!this.limiter.tryUse(Date.now())) return;
         net.send({ t: 'chat', m: phrase });
+        if (isBanter(phrase)) this.banterSent += 1;
         if (this.isOpen) this.close();
     }
 

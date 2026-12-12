@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-12
+
+### Added
+- The 3rd new secret achievement, with its own icon. All 3 from this update are out now.
+
 ## 2026-12-11
 
 ### Added
@@ -12,10 +17,12 @@
   - NEUTRAL SPECIAL, SANDBAG: he throws a sandbag that knocks back anyone it hits and lands as a short wall that never times out but tears open fast. Up to 2 at once. His own hits only chip them unless it's a full charge or GLASS FIST.
   - His slashes turn to glass in the DESERT heat ray and go dark like wet sand in the JUNGLE rain.
 - Gold SAND for ROCKMASTER, including all of his slashes, the GLASS FIST, dust devil, sandbags and sinkhole.
+- 3 new SECRET category achievements, each with its own icon.
 - ALPHA TESTER, a new EXTRA achievement with its own icon. It can't be earned in a match: every account made before PRE-BETA gets it, including accounts that already exist (it shows up the next time they open the game).
 - Achievements given or taken away by the developer reach you right away if you're signed in: instantly while you're in the online menus, otherwise within 30 seconds, with an unlock popup for anything new.
 
 ### Changed
+- DEMOLITIONIST's TAPE PUNCH is 1.4x faster: the fist shoots out and winds back in 1.4x quicker, so each punch takes about 0.71 seconds instead of 1.
 - SLATE's SLIDE no longer has its last hit. If the blade misses, pulling the dagger back in doesn't hit anymore.
 - PLUNGED lasts 1 second longer (about 2.7 seconds instead of 1.7) but adds 60% more knockback instead of 100%.
 - HARD and VERY HARD CPUs now use up and down specials: diagonal dashes and lunges at fighters above or below them, grapples, UP REAP, WHIRLWIND, DUST-TOP DEVIL, and the air-only dives and drops when they're over the stage. VERY HARD CPUs also use neutral specials like FISH THROW, AXE THROW, SANDBAG, the SHOTGUN, MALEVOLENT PLANTATION, SHEATHE, and BRACE to heal when they're far away. CHAINSAW is left out on purpose.

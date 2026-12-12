@@ -197,6 +197,55 @@ export const ACHIEVEMENTS = [
         }
     },
     {
+        id: 'PARRY_HARD',
+        name: 'PARRY HARD',
+        icon: 'achievement_parryhard',
+        iconPath: 'assets/achievements/achievements_parryhard.png',
+        description: 'Parry something much greater than you think you can, and send it hurling at anyone.',
+        reward: 'NONE',
+        category: 'SECRETS',
+        goal: 1,
+        counts: result => {
+            if (result.qualifies && result.platformParryHit) {
+                return 1;
+            }
+            return 0;
+        }
+    },
+    {
+        id: 'SPEEDDEMON',
+        name: 'SPEEDDEMON',
+        icon: 'achievement_speeddemon',
+        iconPath: 'assets/achievements/achievements_speeddemon.png',
+        description: 'Vehicular MANslaughter, JOYRIDE EM TILL THE END!',
+        reward: 'NONE',
+        category: 'SECRETS',
+        goal: 1,
+        counts: result => {
+            if (result.won && result.qualifies && playingAs(result, 'scytheman', 'LAWNMOWER') &&
+                result.joyrideHits > 0 && result.otherHits === 0) {
+                return 1;
+            }
+            return 0;
+        }
+    },
+    {
+        id: 'TOXICITY',
+        name: 'TOXICITY',
+        icon: 'achievement_toxicity',
+        iconPath: 'assets/achievements/achievements_toxicity.png',
+        description: 'Don\'t get too cocky.',
+        reward: 'NONE',
+        category: 'SECRETS',
+        goal: 1,
+        counts: result => {
+            if (!result.won && result.banter >= 3) {
+                return 1;
+            }
+            return 0;
+        }
+    },
+    {
         id: 'ALPHA_TESTER',
         name: 'ALPHA TESTER',
         icon: 'achievement_alphatester',

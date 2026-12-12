@@ -23,6 +23,10 @@ export const QUICK_CHAT_CATEGORIES = [
 
 export const QUICK_CHAT_PHRASES = new Set(QUICK_CHAT_CATEGORIES.flatMap(category => category.phrases));
 
+export function isBanter(phrase) {
+    return QUICK_CHAT_CATEGORIES.find(category => category.name === 'banter').phrases.includes(phrase);
+}
+
 export const QUICK_CHAT_COOLDOWN_MS = 700;
 export const QUICK_CHAT_BURST_LIMIT = 4;
 export const QUICK_CHAT_BURST_WINDOW_MS = 12000;

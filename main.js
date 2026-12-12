@@ -1337,7 +1337,7 @@ function create() {
         this.physics.add.collider(player, this.gameState.map.topPlatforms);
         this.physics.add.collider(player, this.planks, () => bounceOffPlank(this, player), (_player, plank) => plank.solidFor?.(player) ?? true);
 
-        player.stats = { kos: 0, maxKB: player.KBmultiplier, damageDealt: 0, blocks: 0, counters: 0, timesKOd: 0, untouchedKO: false, flingKO: false };
+        player.stats = { kos: 0, maxKB: player.KBmultiplier, damageDealt: 0, blocks: 0, counters: 0, timesKOd: 0, untouchedKO: false, flingKO: false, platformParryHit: false, joyrideHits: 0, otherHits: 0 };
         player.statsLastKB = player.KBmultiplier;
         player.wasGrounded = true;
         player.launchTrail = this.add.particles(player.x, player.y, '__WHITE', {
@@ -3334,6 +3334,9 @@ function matchResultFor(scene, player, winners, noModifiers, cpu = null) {
         finalKB: player.KBmultiplier,
         untouchedKO: player.stats.untouchedKO,
         flingKO: player.stats.flingKO,
+        platformParryHit: player.stats.platformParryHit,
+        joyrideHits: player.stats.joyrideHits,
+        otherHits: player.stats.otherHits,
         noModifiers,
         qualifies: qualifiesForAchievements({
             online: scene.online, noModifiers, cpuDifficulty: cpu?.difficulty,

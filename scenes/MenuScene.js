@@ -22,7 +22,7 @@ var navBox = null;
 var layout = []
 var selectedIndex = 0;
 var previousInput = {};
-const CHANGELOG_VERSION = "2026-12-11-5";
+const CHANGELOG_VERSION = "2026-12-12-1";
 const CHANGELOG_CHAPTERS = RELEASE_STAGES;
 const CHANGELOG_TAB = { y: 100, height: 34 };
 const CHAPTER_SELECT = { x: 370, width: 360, olderX: 150, newerX: 590, arrowWidth: 44, upcomingX: 760, upcomingWidth: 180 };
@@ -182,6 +182,10 @@ export class MenuScene extends Phaser.Scene {
                 name: "SAND ROCKMAN",
                 date: "12/11/26",
                 entries: [
+                    {
+                        title: "SECRET ACHIEVEMENTS",
+                        body: "3 new SECRET category achievements have been released, let's see if you can get them...\n\n DEMOLITIONIST's TAPE PUNCH is 1.4x faster now, so the fist shoots out and winds back in quicker and he can punch more often."
+                    },
                     {
                         title: "ALPHA TESTER",
                         body: "There's a new achievement in EXTRA: ALPHA TESTER. You can't earn it in a match. Make an account before PRE-BETA and it's yours, and if you already have one, you'll get it the next time you open the game.\n\n If you're signed in, anything the developer gives you shows up right away with an unlock popup, even mid-session."
