@@ -6,6 +6,7 @@ import Phaser from 'phaser';
 import { addSettingsButton } from '../ui/settings.js';
 import { showAchievementToasts } from '../ui/achievementsMenu.js';
 import { takeUnlocksReachedOnLoad } from '../achievements.js';
+import { RELEASE_STAGES } from '../releaseStages.js';
 
 import { changeBotMode, simulationMode } from "../gameSettings.js";
 import { preloadMenu } from "./GameScene/preload.js";
@@ -21,12 +22,8 @@ var navBox = null;
 var layout = []
 var selectedIndex = 0;
 var previousInput = {};
-const CHANGELOG_VERSION = "2026-12-11-3";
-const CHANGELOG_CHAPTERS = [
-    { label: "ALPHA", from: "2026-10-01" },
-    { label: "PRE-ALPHA", from: "2026-06-01" },
-    { label: "INDEV", from: "2026-04-29" }
-];
+const CHANGELOG_VERSION = "2026-12-11-5";
+const CHANGELOG_CHAPTERS = RELEASE_STAGES;
 const CHANGELOG_TAB = { y: 100, height: 34 };
 const CHAPTER_SELECT = { x: 370, width: 360, olderX: 150, newerX: 590, arrowWidth: 44, upcomingX: 760, upcomingWidth: 180 };
 
@@ -182,12 +179,12 @@ export class MenuScene extends Phaser.Scene {
 
         const changelogUpdates = [
             {
-                name: "VFX UPDATE + PATCHES",
-                date: "12/07/26",
+                name: "SAND ROCKMAN",
+                date: "12/11/26",
                 entries: [
                     {
                         title: "ALPHA TESTER",
-                        body: "There's a new achievement in EXTRA: ALPHA TESTER. You can't earn it in a match. It gets handed out to people who played BLOCK BATTLE!! during the alpha.\n\n If you're signed in to an account, anything given to you shows up right away with an unlock popup, even mid-session."
+                        body: "There's a new achievement in EXTRA: ALPHA TESTER. You can't earn it in a match. Make an account before PRE-BETA and it's yours, and if you already have one, you'll get it the next time you open the game.\n\n If you're signed in, anything the developer gives you shows up right away with an unlock popup, even mid-session."
                     },
                     {
                         title: "SMARTER CPUS",
@@ -200,7 +197,13 @@ export class MenuScene extends Phaser.Scene {
                     {
                         title: "CRACKED WALLS",
                         body: "Walls don't fade out anymore when they take damage. CHAINSAW's planks and MALLET's and SLEDGEHAMMER's steel walls crack instead, and the cracks spread the more you hit them until chunks start chipping off. Break one and it goes flying off spinning, away from whoever broke it. Gold walls crack too.\n\n There's a new ACTION KEYBINDS setting: keep E, Q and R, or switch to J, K and L (L blocks). The settings menu scrolls now, so it's a lot shorter.\n\n Charged attacks reach a bit further, and the weapon swings down further out to match. LONGSWORD can't attack for a moment after DOUBLE LUNGE lands, and a neutral aerial can't catch the same fighter again right after letting them go."
-                    },
+                    }
+                ]
+            },
+            {
+                name: "VFX UPDATE + PATCHES",
+                date: "12/07/26",
+                entries: [
                     {
                         title: "DEATH RAYS ON BREAK",
                         body: "Death rays are off for now. They just don't feel that good yet, so they're coming out while they get reworked, and they'll be back once they're better. Big hits still launch like normal, you just won't get the freeze and the beam.\n\n JOYRIDE got some tuning too. The rev takes a little longer, every ram that lands makes your next JOYRIDE faster until the mower blows up, and the explosion leaves LAWNMOWER stunned for a moment after his spin. Ramming someone or a wall with it has a new crash sound now, and when it misses the engine just revs down."

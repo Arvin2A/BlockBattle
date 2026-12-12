@@ -201,7 +201,7 @@ export const ACHIEVEMENTS = [
         name: 'ALPHA TESTER',
         icon: 'achievement_alphatester',
         iconPath: 'assets/achievements/achievements_alphatester.png',
-        description: 'Played BLOCK BATTLE!! back in the alpha. You can\'t earn this one, it\'s handed out by the developer.',
+        description: 'Made a BLOCK BATTLE!! account before PRE-BETA. You can\'t earn this one in a match.',
         reward: 'NONE',
         category: 'EXTRA',
         goal: 1,

@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 import { editSaveText, mergeSaveTexts, saveHasItem } from '../achievements.js';
 import { SAVE_TRANSFER, cleanAccountName, isAccountPasswordValid } from '../mp/protocol.js';
 import { loadNameFilter } from './nameFilter.js';
+import { joinedBeforeStage } from '../releaseStages.js';
 import { createRateLimiter, readJson } from './requests.js';
 
 const scrypt = promisify(crypto.scrypt);
@@ -23,6 +24,7 @@ const RATE_WINDOW_MS = 10 * 60 * 1000;
 const LIMITS = { signup: 3, login: 15, loginName: 10, sync: 60, account: 20, profile: 60, check: 60 };
 const MAX_REVOKES = 200;
 const BACKUPS_KEPT = 30;
+const STAGE_REWARDS = [{ key: 'achievement:ALPHA_TESTER', before: 'PRE-BETA' }];
 
 const tokenHash = token => crypto.createHash('sha256').update(token).digest('hex');
 const nameKey = name => name.toLowerCase();
@@ -49,6 +51,19 @@ export function createAccounts(dataDir, log) {
     const accounts = new Map();
     const byToken = new Map();
 
+    const giveStageRewards = account => {
+        const keys = STAGE_REWARDS
+            .filter(reward => joinedBeforeStage(account.createdAt, reward.before))
+            .filter(reward => !(account.revokes ?? []).some(entry => entry.key === reward.key))
+            .filter(reward => !saveHasItem(account.save, reward.key))
+            .map(reward => reward.key);
+        if (!keys.length) return false;
+        account.save = editSaveText(account.save, keys, true);
+        account.adminRev = (account.adminRev ?? 0) + 1;
+        account.updatedAt = Date.now();
+        return true;
+    };
+
     try {
         const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
         for (const account of Object.values(raw.accounts ?? {})) {
@@ -56,6 +71,12 @@ export function createAccounts(dataDir, log) {
             account.tokens.forEach(hash => byToken.set(hash, account));
         }
         log(`Accounts loaded (${accounts.size})`);
+        const rewarded = [...accounts.values()].filter(giveStageRewards).length;
+        if (rewarded) {
+            log(`Stage rewards given to ${rewarded} account(s)`);
+            fs.writeFileSync(`${file}.tmp`, JSON.stringify({ accounts: Object.fromEntries(accounts) }));
+            fs.renameSync(`${file}.tmp`, file);
+        }
     } catch (error) {
         if (error.code !== 'ENOENT') log(`Could not read ${file}: ${error.message}`);
     }
@@ -132,6 +153,7 @@ export function createAccounts(dataDir, log) {
         if (accounts.has(nameKey(name))) return [409, { error: 'taken' }];
         const account = { name, salt, hash, save: null, tokens: [], createdAt: Date.now(), updatedAt: Date.now() };
         mergeInto(account, body.save);
+        giveStageRewards(account);
         accounts.set(nameKey(name), account);
         const token = issueToken(account);
         scheduleWrite();
@@ -148,6 +170,7 @@ export function createAccounts(dataDir, log) {
         const account = accounts.get(nameKey(name));
         if (!account || !(await passwordMatches(account, body.password))) return [401, { error: 'wrong_login' }];
         mergeInto(account, body.save);
+        giveStageRewards(account);
         const token = issueToken(account);
         scheduleWrite();
         return signedIn(account, token);
@@ -160,6 +183,7 @@ export function createAccounts(dataDir, log) {
         if (!account) return [401, { error: 'signed_out' }];
         const before = account.save;
         mergeInto(account, body.save, cleanRev(body.rev));
+        giveStageRewards(account);
         if (account.save !== before) scheduleWrite();
         return [200, { name: account.name, save: account.save, rev: account.adminRev ?? 0 }];
     }
