@@ -16,11 +16,16 @@ export function readAccount() {
     }
 }
 
-export function writeAccount(name, token) {
+export function writeAccount(name, token, rev = 0) {
     try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ name, token }));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ name, token, rev }));
     } catch {
     }
+}
+
+export function writeAccountRev(rev) {
+    const account = readAccount();
+    if (account) writeAccount(account.name, account.token, rev);
 }
 
 export function clearAccount() {

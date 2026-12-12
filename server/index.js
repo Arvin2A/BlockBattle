@@ -35,6 +35,7 @@ import { createIceProvider, describeIceSetup } from './ice.js';
 import { createDiscordNotifier } from './discord.js';
 import { createSaveTransfers } from './saveTransfer.js';
 import { createAccounts } from './accounts.js';
+import { startAdminSocket } from './admin.js';
 import { DEFAULT_PORT, MP_PATH } from '../mp/protocol.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -50,6 +51,7 @@ const MAX_MATCHES = Math.max(1, Number(process.env.BB_MAX_MATCHES) || 4);
 const GAME_URL = process.env.BB_GAME_URL || `http://127.0.0.1:${PORT}${BASE_PATH}`;
 const MANUAL_AUTHORITY = process.env.BB_AUTHORITY === 'manual';
 const DATA_DIR = path.resolve(process.env.BB_DATA_DIR || path.join(ROOT, 'server-data'));
+const ADMIN_SOCKET = path.resolve(process.env.BB_ADMIN_SOCKET || path.join(DATA_DIR, 'admin.sock'));
 
 const log = message => console.log(`[${new Date().toLocaleTimeString()}] ${message}`);
 
@@ -113,6 +115,8 @@ const lobby = new Lobby({
     }
 });
 
+const adminSocket = startAdminSocket({ socketPath: ADMIN_SOCKET, dataDir: DATA_DIR, accounts, lobby, log });
+
 const serveStatic = createStaticHandler(path.join(ROOT, 'dist'), BASE_PATH);
 const saveTransfers = createSaveTransfers(log);
 const SAVE_ROUTES = {
@@ -121,6 +125,7 @@ const SAVE_ROUTES = {
     [`${MP_PATH}/account/signup`]: accounts.signup,
     [`${MP_PATH}/account/login`]: accounts.login,
     [`${MP_PATH}/account/sync`]: accounts.sync,
+    [`${MP_PATH}/account/check`]: accounts.check,
     [`${MP_PATH}/account/logout`]: accounts.logout,
     [`${MP_PATH}/account/password`]: accounts.changePassword,
     [`${MP_PATH}/account/profile`]: accounts.profile
@@ -279,6 +284,7 @@ function shutdown() {
     shuttingDown = true;
     log('Shutting down...');
     accounts.flush();
+    adminSocket.close();
     lobby.shutdown();
     chrome?.stop();
     sockets.clients.forEach(ws => ws.terminate());

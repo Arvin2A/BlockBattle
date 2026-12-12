@@ -270,6 +270,13 @@ export class Lobby {
         return randomId(3).toUpperCase();
     }
 
+    notifyAccounts(names) {
+        const wanted = new Set(names.map(name => name.toLowerCase()));
+        for (const client of this.clients.values()) {
+            if (client.account && wanted.has(client.account.toLowerCase())) sendJson(client.ws, { t: 'saveChanged' });
+        }
+    }
+
     accountForToken(token) {
         if (typeof token === 'string' && token.length <= 100) {
             return this.accountName(token);

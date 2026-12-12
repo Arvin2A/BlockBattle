@@ -196,6 +196,18 @@ export const ACHIEVEMENTS = [
             return 0;
         }
     },
+    {
+        id: 'ALPHA_TESTER',
+        name: 'ALPHA TESTER',
+        icon: 'achievement_alphatester',
+        iconPath: 'assets/achievements/achievements_alphatester.png',
+        description: 'Played BLOCK BATTLE!! back in the alpha. You can\'t earn this one, it\'s handed out by the developer.',
+        reward: 'NONE',
+        category: 'EXTRA',
+        goal: 1,
+        grantOnly: true,
+        counts: () => 0
+    },
     ...BOT_MASTER_LEVELS.map(level => ({
         id: level.id,
         name: `BOT MASTER ${level.numeral}`,
@@ -512,7 +524,113 @@ function parseSave(text) {
 export function mergeSaveTexts(storedText, incomingText) {
     const incoming = parseSave(incomingText);
     if (!incoming) return null;
+    for (const achievement of ACHIEVEMENTS) {
+        if (achievement.grantOnly) delete incoming.done[achievement.id];
+    }
     return JSON.stringify(combineSaves(parseSave(storedText) ?? emptySave(), incoming));
+}
+
+export const SAVE_ITEM_SHORTCUTS = [
+    'ACHIEVEMENT_ID',
+    'unlock:<fighter>:<VARIANT>',
+    'mastery:<fighter>',
+    'botmaster:<DIFFICULTY>',
+    'botWin:<DIFFICULTY>:<fighter>:<VARIANT>',
+    'masteryWin:<fighter>:<fighter>:<VARIANT>'
+];
+
+export function parseSaveItem(key) {
+    if (typeof key !== 'string') return null;
+    const parts = key.split(':');
+    if (parts[0] === 'achievement' && parts.length === 2) {
+        const achievement = ACHIEVEMENTS.find(each => each.id === parts[1]);
+        if (!achievement) return null;
+        return { kind: 'achievement', key, achievement };
+    }
+    if (parts.length !== 4) return null;
+    const target = `${parts[2]}:${parts[3]}`;
+    if (parts[0] === 'botWin') {
+        if (!BOT_MASTER_LEVELS.some(level => level.difficulty === parts[1]) || !BOT_TARGETS.includes(target)) return null;
+        return { kind: 'botWin', key, group: 'botWins', owner: parts[1], target };
+    }
+    if (parts[0] === 'masteryWin') {
+        if (!MASTERIES.some(mastery => mastery.character === parts[1]) || !MASTERY_TARGETS.includes(target)) return null;
+        return { kind: 'masteryWin', key, group: 'masteryWins', owner: parts[1], target };
+    }
+    return null;
+}
+
+export function expandSaveItem(spec) {
+    if (typeof spec !== 'string' || !spec) return null;
+    const parts = spec.split(':');
+    if (parts.length === 1) return expandSaveItem(`achievement:${spec}`);
+    if (parts[0] === 'unlock' && parts.length === 3) {
+        const unlock = getVariantUnlockAchievement(parts[1], parts[2]);
+        if (!unlock) return null;
+        return [`achievement:${unlock.id}`];
+    }
+    if (parts[0] === 'mastery' && parts.length === 2) {
+        const mastery = getMasteryAchievement(parts[1]);
+        if (!mastery) return null;
+        return [`achievement:${mastery.id}`, ...MASTERY_TARGETS.map(target => `masteryWin:${parts[1]}:${target}`)];
+    }
+    if (parts[0] === 'botmaster' && parts.length === 2) {
+        const level = getBotMasterAchievement(parts[1]);
+        if (!level) return null;
+        return [`achievement:${level.id}`, ...BOT_TARGETS.map(target => `botWin:${parts[1]}:${target}`)];
+    }
+    if (!parseSaveItem(spec)) return null;
+    return [spec];
+}
+
+export function listSaveItems() {
+    return [
+        ...ACHIEVEMENTS.map(achievement => `achievement:${achievement.id}`),
+        ...BOT_MASTER_LEVELS.flatMap(level => BOT_TARGETS.map(target => `botWin:${level.difficulty}:${target}`)),
+        ...MASTERIES.flatMap(mastery => MASTERY_TARGETS.map(target => `masteryWin:${mastery.character}:${target}`))
+    ];
+}
+
+function changeItem(edited, item, granting) {
+    if (item.kind === 'achievement') {
+        const id = item.achievement.id;
+        delete edited.progress[id];
+        if (granting) {
+            edited.done[id] = true;
+        } else {
+            delete edited.done[id];
+        }
+        return;
+    }
+    const group = edited[item.group];
+    const wins = (group[item.owner] ?? []).filter(target => target !== item.target);
+    if (granting) wins.push(item.target);
+    if (wins.length) {
+        group[item.owner] = wins;
+    } else {
+        delete group[item.owner];
+    }
+}
+
+export function editSaveText(text, keys, granting) {
+    const edited = parseSave(text) ?? emptySave();
+    for (const key of keys) {
+        const item = parseSaveItem(key);
+        if (item) changeItem(edited, item, granting);
+    }
+    return JSON.stringify(edited);
+}
+
+export function saveHasItem(text, key) {
+    const item = parseSaveItem(key);
+    const parsed = parseSave(text);
+    if (!item || !parsed) return false;
+    if (item.kind === 'achievement') return Boolean(parsed.done[item.achievement.id]);
+    return (parsed[item.group][item.owner] ?? []).includes(item.target);
+}
+
+export function describeSave(text) {
+    return parseSave(text) ?? emptySave();
 }
 
 export function viewingSave(text, build) {
@@ -528,6 +646,17 @@ export function viewingSave(text, build) {
 export function resetSaveData() {
     save = emptySave();
     writeSave();
+}
+
+export function replaceSaveData(text) {
+    const incoming = parseSave(text);
+    if (!incoming) return [];
+    const before = save;
+    save = incoming;
+    writeSave();
+    return ACHIEVEMENTS
+        .filter(achievement => save.done[achievement.id] && !before.done[achievement.id])
+        .map(achievement => ({ achievement, before: 0, after: achievement.goal, completed: true }));
 }
 
 export function mergeSaveData(text) {

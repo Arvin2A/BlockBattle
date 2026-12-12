@@ -4,7 +4,7 @@
 
 import { preloadGlassTextures, preloadGoldTextures } from '../../combat/skins.js';
 import { preloadImpactTextures } from '../../combat/impacts.js';
-import { MASTERY_ICON_FILES, UPCOMING_ACHIEVEMENTS } from '../../achievements.js';
+import { ACHIEVEMENTS, MASTERY_ICON_FILES, UPCOMING_ACHIEVEMENTS } from '../../achievements.js';
 
 export function preloadAchievementsButton() {
     this.load.image('achievementsButton', 'assets/ui/buttons/achievementsButton.png');
@@ -15,7 +15,9 @@ export function preloadAchievementIcons() {
     ['BlockHead', 'BotMasterI', 'BotMasterII', 'BotMasterIII', 'BotMasterIV']
         .forEach(name => this.load.image(`achievement_${name}`, `assets/achievements/achievement_${name}.png`));
     MASTERY_ICON_FILES.forEach(({ key, path }) => this.load.image(key, path));
-    UPCOMING_ACHIEVEMENTS.forEach(({ icon, iconPath }) => this.load.image(icon, iconPath));
+    [...ACHIEVEMENTS, ...UPCOMING_ACHIEVEMENTS]
+        .filter(achievement => achievement.iconPath)
+        .forEach(({ icon, iconPath }) => this.load.image(icon, iconPath));
     preloadCharacterIcons.call(this);
 }
 

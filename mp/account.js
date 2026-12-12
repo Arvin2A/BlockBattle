@@ -2,18 +2,21 @@
 // Original source: https://github.com/Arvin2A/BlockBattle
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
-import { getSaveData, mergeSaveData, onSaveChanged, resetSaveData } from '../achievements.js';
-import { clearAccount, readAccount, writeAccount } from './accountStore.js';
+import { getSaveData, mergeSaveData, onSaveChanged, replaceSaveData, resetSaveData } from '../achievements.js';
+import { clearAccount, readAccount, writeAccount, writeAccountRev } from './accountStore.js';
+import { net } from './client.js';
 import { postJson } from './postJson.js';
 import { getHomeHttpUrl, isOnlineConfigured } from './serverConfig.js';
 
 const SYNC_DELAY_MS = 1500;
+const CHECK_EVERY_MS = 30000;
 
 let lastSynced = null;
 let lastSyncAt = null;
 let syncTimer = null;
 let syncing = null;
 let started = false;
+let onAdminChange = () => {};
 
 function post(route, body) {
     if (isOnlineConfigured()) {
@@ -22,8 +25,19 @@ function post(route, body) {
     return Promise.resolve({ error: 'offline' });
 }
 
-function takeServerSave(result) {
-    if (result.save) mergeSaveData(result.save);
+function knownRev() {
+    return readAccount()?.rev ?? 0;
+}
+
+function takeServerSave(result, sentSave) {
+    const rev = result.rev;
+    if (sentSave && result.save && Number.isInteger(rev) && rev > knownRev()) {
+        const granted = replaceSaveData(result.save);
+        writeAccountRev(rev);
+        if (granted.length) onAdminChange(granted);
+    } else if (result.save) {
+        mergeSaveData(result.save);
+    }
     lastSynced = getSaveData();
     lastSyncAt = Date.now();
 }
@@ -40,7 +54,7 @@ async function enter(route, name, password) {
     const result = await post(route, { name, password, save: getSaveData() });
     if (result.error) return result;
     writeAccount(result.name, result.token);
-    takeServerSave(result);
+    takeServerSave(result, true);
     return { name: result.name };
 }
 
@@ -56,11 +70,11 @@ export function syncAccount() {
     const account = readAccount();
     if (!account) return Promise.resolve({ error: 'signed_out' });
     if (syncing) return syncing;
-    syncing = post('sync', { token: account.token, save: getSaveData() }).then(result => {
+    syncing = post('sync', { token: account.token, save: getSaveData(), rev: account.rev ?? 0 }).then(result => {
         syncing = null;
         if (result.error === 'signed_out') clearAccount();
         if (result.error) return result;
-        takeServerSave(result);
+        takeServerSave(result, true);
         return {};
     });
     return syncing;
@@ -86,8 +100,8 @@ export async function changePassword(oldPassword, newPassword) {
     const result = await post('password', { token: account.token, oldPassword, newPassword });
     if (result.error === 'signed_out') clearAccount();
     if (result.error) return result;
-    writeAccount(result.name, result.token);
-    takeServerSave(result);
+    writeAccount(result.name, result.token, knownRev());
+    takeServerSave(result, false);
     return {};
 }
 
@@ -95,9 +109,19 @@ export function getProfile(name) {
     return post('profile', { name });
 }
 
-export function startAccountSync() {
+async function checkForAdminChange() {
+    const account = readAccount();
+    if (!account || document.hidden) return;
+    const result = await post('check', { token: account.token });
+    if (Number.isInteger(result.rev) && result.rev > knownRev()) syncAccount();
+}
+
+export function startAccountSync(adminChangeListener = () => {}) {
     if (started) return;
     started = true;
+    onAdminChange = adminChangeListener;
+    setInterval(checkForAdminChange, CHECK_EVERY_MS);
+    net.on('saveChanged', () => syncAccount());
     onSaveChanged(() => {
         if (!readAccount() || syncTimer) return;
         syncTimer = setTimeout(() => {

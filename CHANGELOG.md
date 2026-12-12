@@ -12,6 +12,8 @@
   - NEUTRAL SPECIAL, SANDBAG: he throws a sandbag that knocks back anyone it hits and lands as a short wall that never times out but tears open fast. Up to 2 at once. His own hits only chip them unless it's a full charge or GLASS FIST.
   - His slashes turn to glass in the DESERT heat ray and go dark like wet sand in the JUNGLE rain.
 - Gold SAND for ROCKMASTER, including all of his slashes, the GLASS FIST, dust devil, sandbags and sinkhole.
+- ALPHA TESTER, a new EXTRA achievement with its own icon. It can't be earned in a match, the developer hands it out to people who played during the alpha.
+- Achievements given or taken away by the developer reach you right away if you're signed in: instantly while you're in the online menus, otherwise within 30 seconds, with an unlock popup for anything new.
 
 ### Changed
 - SLATE's SLIDE no longer has its last hit. If the blade misses, pulling the dagger back in doesn't hit anymore.

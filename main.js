@@ -309,7 +309,10 @@ loadFont().then(() => {
         installCharacterInfoHotkey(game);
         applyVolume(game, false);
         startDesktopPresence(game);
-        startAccountSync();
+        startAccountSync(updates => {
+            const scene = game.scene.getScenes(true).find(each => each.sys.settings.key !== 'AchievementToastScene');
+            if (scene) showAchievementToasts(scene, updates);
+        });
     });
 });
 

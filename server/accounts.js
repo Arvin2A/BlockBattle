@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { mergeSaveTexts } from '../achievements.js';
+import { editSaveText, mergeSaveTexts, saveHasItem } from '../achievements.js';
 import { SAVE_TRANSFER, cleanAccountName, isAccountPasswordValid } from '../mp/protocol.js';
 import { loadNameFilter } from './nameFilter.js';
 import { createRateLimiter, readJson } from './requests.js';
@@ -20,10 +20,17 @@ const MAX_TOKENS = 10;
 const MAX_ACCOUNTS = 20000;
 const WRITE_DELAY_MS = 2000;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
-const LIMITS = { signup: 3, login: 15, loginName: 10, sync: 60, account: 20, profile: 60 };
+const LIMITS = { signup: 3, login: 15, loginName: 10, sync: 60, account: 20, profile: 60, check: 60 };
+const MAX_REVOKES = 200;
+const BACKUPS_KEPT = 30;
 
 const tokenHash = token => crypto.createHash('sha256').update(token).digest('hex');
 const nameKey = name => name.toLowerCase();
+
+function cleanRev(value) {
+    if (Number.isInteger(value) && value >= 0) return value;
+    return 0;
+}
 
 async function hashPassword(password, salt = crypto.randomBytes(SALT_BYTES).toString('hex')) {
     const hash = await scrypt(password, salt, HASH_BYTES);
@@ -94,15 +101,22 @@ export function createAccounts(dataDir, log) {
         return null;
     };
 
-    const mergeInto = (account, saveText) => {
+    const revokedFor = (account, clientRev) => (account.revokes ?? [])
+        .filter(entry => entry.rev > clientRev)
+        .map(entry => entry.key);
+
+    const mergeInto = (account, saveText, clientRev = 0) => {
         if (typeof saveText !== 'string' || saveText.length > SAVE_TRANSFER.maxSaveBytes) return;
-        const merged = mergeSaveTexts(account.save, saveText);
+        const revoked = revokedFor(account, clientRev);
+        let incoming = saveText;
+        if (revoked.length) incoming = editSaveText(saveText, revoked, false);
+        const merged = mergeSaveTexts(account.save, incoming);
         if (!merged || merged === account.save) return;
         account.save = merged;
         account.updatedAt = Date.now();
     };
 
-    const signedIn = (account, token) => [200, { name: account.name, token, save: account.save }];
+    const signedIn = (account, token) => [200, { name: account.name, token, save: account.save, rev: account.adminRev ?? 0 }];
 
     async function signup(request, address) {
         if (!allow('account', address)) return [429, { error: 'too_many' }];
@@ -145,9 +159,17 @@ export function createAccounts(dataDir, log) {
         const account = findByToken(body?.token);
         if (!account) return [401, { error: 'signed_out' }];
         const before = account.save;
-        mergeInto(account, body.save);
+        mergeInto(account, body.save, cleanRev(body.rev));
         if (account.save !== before) scheduleWrite();
-        return [200, { name: account.name, save: account.save }];
+        return [200, { name: account.name, save: account.save, rev: account.adminRev ?? 0 }];
+    }
+
+    async function check(request) {
+        const body = await readJson(request, 1024);
+        const account = findByToken(body?.token);
+        if (!account) return [401, { error: 'signed_out' }];
+        if (!allow('check', nameKey(account.name))) return [429, { error: 'too_many' }];
+        return [200, { rev: account.adminRev ?? 0 }];
     }
 
     async function logout(request, address) {
@@ -205,5 +227,77 @@ export function createAccounts(dataDir, log) {
 
     const nameForToken = token => findByToken(token)?.name ?? null;
 
-    return { signup, login, sync, logout, changePassword, profile, nameForToken, flush };
+    const backup = () => {
+        writeNow();
+        if (!fs.existsSync(file)) return null;
+        const folder = path.join(dataDir, 'backups');
+        fs.mkdirSync(folder, { recursive: true });
+        const copy = path.join(folder, `accounts-${new Date().toISOString().replace(/[:.]/g, '-')}.json`);
+        fs.copyFileSync(file, copy);
+        const old = fs.readdirSync(folder).filter(name => name.startsWith('accounts-')).sort();
+        old.slice(0, Math.max(0, old.length - BACKUPS_KEPT)).forEach(name => fs.rmSync(path.join(folder, name)));
+        return copy;
+    };
+
+    const adminTargets = ({ names, all, where }) => {
+        let list;
+        if (all) {
+            list = [...accounts.values()];
+        } else {
+            list = names.map(name => accounts.get(nameKey(String(name)))).filter(Boolean);
+        }
+        if (where) list = list.filter(account => saveHasItem(account.save, where.key) === where.has);
+        return list;
+    };
+
+    const adminChange = ({ action, keys, names = [], all = false, where = null, dryRun = true }) => {
+        const granting = action === 'grant';
+        const missing = names.filter(name => !accounts.has(nameKey(String(name))));
+        const targets = adminTargets({ names, all, where });
+        const changed = [];
+        for (const account of targets) {
+            const next = editSaveText(account.save, keys, granting);
+            const saveChanged = next !== editSaveText(account.save, [], granting);
+            if (granting && !saveChanged) continue;
+            changed.push(account.name);
+            if (dryRun) continue;
+            const rev = (account.adminRev ?? 0) + 1;
+            const otherRevokes = (account.revokes ?? []).filter(entry => !keys.includes(entry.key));
+            account.adminRev = rev;
+            account.save = next;
+            account.updatedAt = Date.now();
+            if (granting) {
+                account.revokes = otherRevokes;
+            } else {
+                account.revokes = [...otherRevokes, ...keys.map(key => ({ rev, key }))].slice(-MAX_REVOKES);
+            }
+        }
+        if (!dryRun && changed.length) writeNow();
+        return { targeted: targets.length, changed, missing };
+    };
+
+    const adminShow = name => {
+        const account = accounts.get(nameKey(String(name ?? '')));
+        if (!account) return null;
+        return {
+            name: account.name,
+            createdAt: account.createdAt,
+            updatedAt: account.updatedAt,
+            rev: account.adminRev ?? 0,
+            revokes: account.revokes ?? [],
+            save: account.save
+        };
+    };
+
+    const adminCount = key => {
+        let has = 0;
+        for (const account of accounts.values()) {
+            if (saveHasItem(account.save, key)) has += 1;
+        }
+        return { total: accounts.size, has };
+    };
+
+    const admin = { backup, change: adminChange, show: adminShow, count: adminCount };
+
+    return { signup, login, sync, check, logout, changePassword, profile, nameForToken, flush, admin };
 }
