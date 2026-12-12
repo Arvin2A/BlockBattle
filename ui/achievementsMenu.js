@@ -79,7 +79,7 @@ function achievementsIn(category) {
 }
 
 function categoryCountLabel(category) {
-    const counted = achievementsIn(category).filter(achievement => !achievement.upcoming);
+    const counted = achievementsIn(category).filter(achievement => !achievement.upcoming && !achievement.uncounted);
     const done = counted.filter(isAchievementDone).length;
     if (category === 'ALL') return `${done} / ${counted.length} COMPLETE`;
     if (!counted.length) return `${category}: ???`;

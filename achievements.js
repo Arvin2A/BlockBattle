@@ -255,6 +255,7 @@ export const ACHIEVEMENTS = [
         category: 'EXTRA',
         goal: 1,
         grantOnly: true,
+        uncounted: true,
         counts: () => 0
     },
     ...BOT_MASTER_LEVELS.map(level => ({
@@ -461,7 +462,7 @@ export function isAchievementLocked(achievement) {
 }
 
 export function countDoneAchievements() {
-    return ACHIEVEMENTS.filter(isAchievementDone).length;
+    return ACHIEVEMENTS.filter(achievement => !achievement.uncounted && isAchievementDone(achievement)).length;
 }
 
 export function isVariantUnlocked(characterKey, variantName) {
