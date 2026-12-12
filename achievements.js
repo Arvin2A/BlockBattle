@@ -42,6 +42,8 @@ const RENAMED_BOT_TARGETS = {
     'slateman:SLATE': 'rockman:SLATE'
 };
 
+const FUTURE_TARGET = /^[a-z]{1,32}:[A-Z][A-Z ]{0,31}$/;
+
 function cleanBotTarget(raw) {
     if (typeof raw !== 'string') return null;
     const entry = RENAMED_BOT_TARGETS[raw] ?? raw;
@@ -50,7 +52,12 @@ function cleanBotTarget(raw) {
     if (character) {
         return botTargetKey(character.key, character.variants[0].name);
     }
+    if (FUTURE_TARGET.test(entry)) return entry;
     return null;
+}
+
+function countKnownTargets(wins, targets) {
+    return (wins ?? []).filter(target => targets.includes(target)).length;
 }
 
 const fighterName = (characterKey, variantName) => {
@@ -317,7 +324,7 @@ export function onSaveChanged(listener) {
 
 export function getMasteryProgress(achievement) {
     return {
-        wins: save.masteryWins[achievement.masteryOf]?.length ?? 0,
+        wins: countKnownTargets(save.masteryWins[achievement.masteryOf], MASTERY_TARGETS),
         targets: MASTERY_TARGETS.length
     };
 }
@@ -350,7 +357,7 @@ export function getAchievementTargets(achievement) {
 }
 
 export function getAchievementProgress(achievement) {
-    if (achievement.botDifficulty) return save.botWins[achievement.botDifficulty]?.length ?? 0;
+    if (achievement.botDifficulty) return countKnownTargets(save.botWins[achievement.botDifficulty], BOT_TARGETS);
     if (achievement.masteryOf) return getMasteryProgress(achievement).wins;
     if (save.done[achievement.id]) {
         return achievement.goal;

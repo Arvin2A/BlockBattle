@@ -21,7 +21,7 @@ var navBox = null;
 var layout = []
 var selectedIndex = 0;
 var previousInput = {};
-const CHANGELOG_VERSION = "2026-12-11-1";
+const CHANGELOG_VERSION = "2026-12-11-2";
 const CHANGELOG_CHAPTERS = [
     { label: "ALPHA", from: "2026-10-01" },
     { label: "PRE-ALPHA", from: "2026-06-01" },
@@ -186,8 +186,12 @@ export class MenuScene extends Phaser.Scene {
                 date: "12/07/26",
                 entries: [
                     {
+                        title: "SMARTER CPUS",
+                        body: "HARD and VERY HARD CPUs finally use their up and down specials. Expect diagonal dashes at you when you jump over them and dives and drops when you're under them. VERY HARD goes further with neutral specials too, like fish and axes thrown from range and SLATE bracing to heal when you give him space. CHAINSAW sits this one out.\n\n SLATE's SLIDE lost its last hit, so whiffing the blade doesn't hit on the way back anymore. PLUNGED lasts a second longer, but only adds 60% more knockback instead of 100%.\n\n Fighters carried by SAND's dust devils don't flicker near platforms anymore, SAND CPU wins stop disappearing from mastery when your save syncs with your account, and LANDSCAPER's alt key doesn't pull out a lawnmower anymore."
+                    },
+                    {
                         title: "SAND ROCKMAN",
-                        body: "ROCKMAN's second variant is here: SAND, loose sand that slashes high and low. His 3rd hit hardens into a GLASS FIST that cracks and launches them hard, but the backlash knocks him around too. To unlock him, win a match as SLATE while you're at 100% KB or more.\n\n Double tap sideways to spin up a big dust devil that rolls forward and carries anyone it catches. Up special turns him into a spinning top that slows everyone it hits, and down special crashes him into the ground, squashing him flat, and leaves a sinkhole that sinks and slows anyone standing in it. His neutral special throws sandbags that turn into flimsy little walls.\n\n His slashes turn to glass in the DESERT heat ray and get soggy in the JUNGLE rain. Mastering ROCKMAN gets you gold SAND too."
+                        body: "ROCKMAN's second variant is here: SAND, loose sand that slashes high and low. His 3rd hit hardens into a GLASS FIST that cracks and launches them hard, but the backlash knocks him around too. To unlock him, win a match as SLATE while you're at 100% KB or more.\n\n Double tap sideways to spin up a dust devil that rolls forward and carries anyone it catches. Up special turns him into a spinning top that slows everyone it hits, and down special crashes him into the ground, squashing him flat, and leaves a wide sinkhole that sinks and slows anyone standing in it. His neutral special throws sandbags that turn into flimsy little walls.\n\n His slashes turn to glass in the DESERT heat ray and get soggy in the JUNGLE rain. Mastering ROCKMAN gets you gold SAND too."
                     },
                     {
                         title: "CRACKED WALLS",
@@ -1325,7 +1329,7 @@ export class MenuScene extends Phaser.Scene {
 
         const changelogBlurb = addLinkText(this,
             40, 180,
-            "SAND ROCKMAN is here: sand slashes, a GLASS FIST that shatters, a rolling dust devil and sinkholes. Win as SLATE at 100% KB or more to unlock him. Walls crack and fly off when broken now, too.",
+            "SAND ROCKMAN is here: sand slashes, a GLASS FIST that shatters, a rolling dust devil and sinkholes. Win as SLATE at 100% KB or more to unlock him. HARD and VERY HARD CPUs use their up, down and neutral specials now too.",
             {
                 fontFamily: "VCROSD",
                 fontSize: "16px",

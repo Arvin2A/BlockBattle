@@ -345,7 +345,7 @@ function plungeHit(api, scene, attacker, target, dirX, spec) {
     return api.strike(scene, attacker, target, { special: true, ...spec, power: SIDE_SPECIAL_POWER, bypass, direction: bypass.direction });
 }
 
-const PLUNGED_MS = 2500 / 1.5;
+const PLUNGED_MS = 2500 / 1.5 + 1000;
 
 function markPlunged(scene, target) {
     target.plunged = true;
@@ -405,8 +405,8 @@ function tryPlunge(api, scene, player, target, direction, currentTime) {
     player.atk.stop();
     player.atk.setVisible(false);
 
-    const hits = { drawOut: false, blade: false, drawIn: false };
-    const tried = { drawOut: false, blade: false, drawIn: false };
+    const hits = { drawOut: false, blade: false };
+    const tried = { drawOut: false, blade: false };
     const tryHit = (key, spec) => {
         if (tried[key]) return false;
         const result = plungeHit(api, scene, player, target, dirX, spec);
@@ -442,7 +442,6 @@ function tryPlunge(api, scene, player, target, direction, currentTime) {
                 player.combo = 0;
                 scene.sound.play('miss');
             }
-            if (!hits.blade) tryHit('drawIn', PLUNGE_DRAW_HIT);
         }
     };
 
@@ -852,6 +851,10 @@ function tryDustTopDevil(api, scene, player, victim, currentTime) {
     const stillSpinning = () => player.dustTopSequence === sequence && player.dustTopSpinning;
     const release = foe => {
         carried.delete(foe);
+        if (foe.carriedBy === player) {
+            foe.carriedBy = null;
+            if (foe.body) foe.body.checkCollision.none = false;
+        }
         if (foe.body) foe.body.setAllowGravity(true);
     };
     const finish = () => {
@@ -898,6 +901,8 @@ function tryDustTopDevil(api, scene, player, victim, currentTime) {
         ...spin.carry,
         onHit: (hitScene, target) => {
             carried.set(target, { x: target.x - player.x, y: target.y - player.y, hitAt: hitScene.time.now });
+            target.carriedBy = player;
+            target.body.checkCollision.none = true;
             target.body.setAllowGravity(false);
             target.willDecelerate = false;
             target.setVelocity(0, 0);
@@ -970,7 +975,7 @@ function tryDustTopDevil(api, scene, player, victim, currentTime) {
                 release(foe);
                 continue;
             }
-            foe.setPosition(player.x + hold.x, player.y + hold.y);
+            foe.body.reset(player.x + hold.x, player.y + hold.y);
             foe.setVelocity(0, 0);
         }
         catchTouching();
@@ -983,8 +988,9 @@ function tryDustTopDevil(api, scene, player, victim, currentTime) {
 const DUST_DEVIL = {
     texture: 'dustdevil',
     doubleTapMs: 250,
-    size: { width: 100, height: 250 },
-    catchBox: { width: 70, height: 250 },
+    scale: 0.6,
+    size: { width: 60, height: 150 },
+    catchBox: { width: 42, height: 150 },
     spinTexture: 'sandstonespin',
     spinMs: 250,
     spinFlipMs: 35,
@@ -1045,6 +1051,7 @@ function tryDustDevilToss(api, scene, player, direction, currentTime) {
     const bodyTexture = player.texture.key;
     const feet = player.body.bottom;
     const devil = scene.add.image(player.x, feet - config.size.height / 2, config.texture)
+        .setScale(config.scale)
         .setDepth(player.depth - 1)
         .setAlpha(0);
     scene.objs.add(devil);
@@ -1098,6 +1105,10 @@ function tryDustDevilToss(api, scene, player, direction, currentTime) {
     const release = foe => {
         carried.delete(foe);
         if (foe.dodgeEscape?.devil === devil) foe.dodgeEscape = null;
+        if (foe.carriedBy === devil) {
+            foe.carriedBy = null;
+            if (foe.body) foe.body.checkCollision.none = false;
+        }
         if (foe.body) foe.body.setAllowGravity(true);
     };
     const escapeFrom = foe => {
@@ -1128,6 +1139,8 @@ function tryDustDevilToss(api, scene, player, direction, currentTime) {
             carried.set(target, { y: target.y - devil.y, hitAt: hitScene.time.now, nextTick: hitScene.time.now + config.tickMs });
             const grounded = Boolean(target.body.blocked.down || target.body.touching.down);
             if (!grounded) target.dodgeEscape = escapeFrom(target);
+            target.carriedBy = devil;
+            target.body.checkCollision.none = true;
             target.body.setAllowGravity(false);
             target.willDecelerate = false;
             target.setVelocity(0, 0);
@@ -1195,7 +1208,7 @@ function tryDustDevilToss(api, scene, player, direction, currentTime) {
                 continue;
             }
             hold.y += (0 - hold.y) * config.liftLerp;
-            foe.setPosition(devil.x, devil.y + hold.y);
+            foe.body.reset(devil.x, devil.y + hold.y);
             foe.setVelocity(0, 0);
             if (now >= hold.nextTick) tick(foe, hold);
         }
@@ -1215,7 +1228,7 @@ const SINKHOLE = {
     hopMs: 160,
     crashSpeed: 1300,
     maxFallMs: 650,
-    squash: { holdMs: 160, easeMs: 1, height: 0.75, width: 0.8 },
+    squash: { holdMs: 300, easeMs: 1, height: 0.75, width: 0.8 },
     springFrom: -0.6,
     recoverMs: 260,
     sound: { key: 'slamimpact', rate: 1.2, volume: 0.7 },
@@ -1232,7 +1245,7 @@ const SINKHOLE = {
         knockback: { x: 120, y: 300, lift: -1, growth: false, scaleWithDamage: false },
         resetCombo: false
     },
-    patch: { halfWidth: 46, feetSlop: 12, sinkDepth: 8, lifeMs: 6000, fadeMs: 400 },
+    patch: { scale: 3, halfWidth: 138, feetSlop: 12, sinkDepth: 8, lifeMs: 6000, fadeMs: 400 },
     slow: { scale: 0.4, lingerMs: 500 }
 };
 
@@ -1245,6 +1258,7 @@ function spawnSinkhole(api, scene, player, x, feet) {
     if (player.sinkhole?.active) player.sinkhole.endSinkhole();
     const patch = scene.add.image(x, feet + config.patch.feetSlop / 2, config.texture)
         .setOrigin(0.5, 1)
+        .setScale(config.patch.scale)
         .setDepth(player.depth - 1);
     scene.objs.add(patch);
     applySkin(patch, player.skin);

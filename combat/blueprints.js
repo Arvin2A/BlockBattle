@@ -13,7 +13,7 @@ import { getAttackCooldown, getAttackDamageScale, getCharacterStat, getHitSound,
 import { blocksHit } from './block.js';
 import { showHitImpact } from './impacts.js';
 
-const PLUNGE_KNOCKBACK_BONUS = 1.0;
+const PLUNGE_KNOCKBACK_BONUS = 0.6;
 const HORIZONTAL_MAX_UPWARD_LAUNCH = 500;
 
 export function capHorizontalLaunchY(y) {

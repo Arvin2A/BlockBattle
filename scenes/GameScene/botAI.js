@@ -42,14 +42,15 @@ const DIFFICULTY = {
         thinkMs: 0, attackDelayMs: 0, hesitateChance: 0, hesitateMs: 0,
         edgeguard: true, dodgeSpecials: true, downslam: true, edgeFling: true,
         smack: false, ledge: true, blockChance: 0.5, dodgeMinigun: true, predictBlock: false, pathfind: true,
-        deflectChance: 0.6, hookReactChance: 0, netReactChance: 0.6, respectCounter: true, blockReactMs: 90, counterNoticeMs: 450
+        deflectChance: 0.6, hookReactChance: 0, netReactChance: 0.6, respectCounter: true, blockReactMs: 90, counterNoticeMs: 450,
+        extraSpecials: { chance: 0.5, gapMs: 1200, spreadMs: 1200 }
     },
     'VERY HARD': {
         thinkMs: 0, attackDelayMs: 0, hesitateChance: 0, hesitateMs: 0,
         edgeguard: true, dodgeSpecials: true, downslam: true, edgeFling: true,
         smack: true, ledge: true, blockChance: 0.7, dodgeMinigun: true, predictBlock: true, pathfind: true,
         deflectChance: 0.85, hookReactChance: 0.85, netReactChance: 0.85, respectCounter: true, blockReactMs: 0, counterNoticeMs: 0,
-        edgeCombo: true
+        edgeCombo: true, extraSpecials: { chance: 0.8, gapMs: 700, spreadMs: 800, neutrals: true }
     }
 };
 
@@ -1033,6 +1034,11 @@ export function runBotAI(scene, bot, target, fiveframecount) {
         return;
     }
 
+    if (bot.bracing) {
+        holdBrace(scene, bot, target, distance, now);
+        return;
+    }
+
     updateBotBlock(scene, bot, target, distance, difficulty, now);
     if (bot.hitstun && target.name === 'GUNMAN' && target.gunmanSpecialActive) bot.botMiniHitAt = now;
     if (isUniversalBusy(bot)) {
@@ -1152,6 +1158,11 @@ export function runBotAI(scene, bot, target, fiveframecount) {
             bot.lastJump = now;
             send(scene, bot, Commands.UP);
         }
+        return;
+    }
+
+    if (targetHittable && !targetOffStage &&
+        tryExtraSpecial(scene, bot, target, surfaces, dx, dy, distance, side, grounded, difficulty, now)) {
         return;
     }
 
@@ -1614,6 +1625,130 @@ function specialFits(bot, dx, dy, grounded) {
         default:
             return false;
     }
+}
+
+const BRACE_BOT = { fromDistance: 550, fromKB: 1.3, breakDistance: 320, doneKB: 1.02, maxMs: 4000 };
+const EXTRA_SPECIAL_RETRY_MS = 400;
+const MOWER_OUT_STATES = ['ready', 'ride', 'plow'];
+
+function between(value, min, max) {
+    return value >= min && value <= max;
+}
+
+function diagonalSpecial(g, minX, maxX) {
+    const ady = Math.abs(g.dy);
+    if (!between(g.adx, minX, maxX) || ady < 40 || ady < g.adx * 0.5 || ady > g.adx * 1.6) return null;
+    if (g.dy < 0) return 'up';
+    return 'down';
+}
+
+function airDrop(g, maxX, minY, maxY) {
+    if (g.grounded || !g.floorBelow) return false;
+    return g.adx < maxX && between(g.dy, minY, maxY);
+}
+
+const VERTICAL_SPECIALS = {
+    DAGGER: g => diagonalSpecial(g, 40, 200),
+    LONGSWORD: g => diagonalSpecial(g, 60, 260),
+    LUMBERER: g => diagonalSpecial(g, 40, 200),
+    MALLET: g => diagonalSpecial(g, 50, 220),
+    SLATE: g => diagonalSpecial(g, 40, 220),
+    ANGLER: g => {
+        if (g.adx < 70 && between(g.dy, -380, -90)) return 'up';
+        if (g.adx < 70 && between(g.dy, 80, 380)) return 'down';
+        return null;
+    },
+    TRAPPER: g => {
+        if (between(g.adx, 20, 200) && between(g.dy, -220, -50)) return 'up';
+        if (airDrop(g, 120, 60, 350)) return 'down';
+        return null;
+    },
+    LANDSCAPER: g => {
+        if (g.adx < 90 && between(g.dy, -170, -40)) return 'up';
+        if (airDrop(g, 60, 60, 400)) return 'down';
+        return null;
+    },
+    LAWNMOWER: (g, bot) => {
+        if (!MOWER_OUT_STATES.includes(bot.mowerState ?? 'ready')) return null;
+        if (between(g.adx, 40, 180) && between(g.dy, -180, -40)) return 'up';
+        if (airDrop(g, 90, 60, 350)) return 'down';
+        return null;
+    },
+    SLEDGEHAMMER: (g, bot, target) => {
+        if (g.adx < 70 && between(g.dy, -220, -40)) return 'up';
+        if (g.adx < 90 && between(g.dy, -20, 90) && target.KBmultiplier >= 1.6) return 'down';
+        return null;
+    },
+    SAND: g => {
+        if (g.adx < 105 && Math.abs(g.dy) < 65) return 'up';
+        if (airDrop(g, 60, 40, 300)) return 'down';
+        return null;
+    },
+    HOOKER: g => {
+        if (g.adx < 80 && between(g.dy, -180, -60)) return 'up';
+        if (g.adx < 80 && between(g.dy, 60, 180)) return 'down';
+        return null;
+    },
+    DEMOLITIONIST: (g, bot) => {
+        if (bot.botPry) return null;
+        if (g.adx < 160 && between(g.dy, -200, -50)) return 'up';
+        if (airDrop(g, 70, 50, 350)) return 'down';
+        return null;
+    }
+};
+
+const NEUTRAL_SPECIALS = {
+    ANGLER: g => between(g.adx, 120, 320) && Math.abs(g.dy) < 50,
+    LUMBERER: (g, bot) => !bot.isAttacking && between(g.adx, 160, 420) && Math.abs(g.dy) < 50,
+    SAND: g => g.grounded && between(g.adx, 150, 380) && Math.abs(g.dy) < 50,
+    CRAZER: g => g.adx < 140 && Math.abs(g.dy) < 50,
+    LANDSCAPER: (g, bot) => g.grounded && bot.canAttack && g.adx < 140 && Math.abs(g.dy) < 50,
+    LONGSWORD: (g, bot) => g.grounded && !bot.sheathed && g.adx > 350,
+    SLATE: (g, bot) => g.grounded && g.distance > BRACE_BOT.fromDistance && bot.KBmultiplier >= BRACE_BOT.fromKB
+};
+
+function faceToward(bot, side) {
+    bot.lastDir = { x: side, y: 0 };
+    if (bot.facingX !== undefined) bot.facingX = side;
+}
+
+function tryExtraSpecial(scene, bot, target, surfaces, dx, dy, distance, side, grounded, difficulty, now) {
+    const extra = difficulty.extraSpecials;
+    if (!extra || bot.variant === 'CHAINSAW' || now < (bot.botNextExtraSpecialAt ?? 0)) return false;
+    const g = {
+        adx: Math.abs(dx), dy, distance, grounded,
+        floorBelow: Boolean(surfaceBelow(surfaces, bot.x, bot.body.bottom))
+    };
+    let direction = null;
+    if (now >= bot.nextSideSpecialTime && now - bot.lastDirSpecial > 500) {
+        direction = VERTICAL_SPECIALS[bot.variant]?.(g, bot, target) ?? null;
+    }
+    const neutral = !direction && Boolean(extra.neutrals) && Boolean(NEUTRAL_SPECIALS[bot.variant]?.(g, bot, target));
+    if (!direction && !neutral) return false;
+    if (Math.random() >= extra.chance) {
+        bot.botNextExtraSpecialAt = now + EXTRA_SPECIAL_RETRY_MS;
+        return false;
+    }
+    bot.botNextExtraSpecialAt = now + extra.gapMs + Math.random() * extra.spreadMs;
+    faceToward(bot, side);
+    if (direction) {
+        bot.lastDirSpecial = now;
+        handleDirSpecial(scene, bot, direction, now, target, true);
+    } else {
+        if (bot.variant === 'SLATE') bot.botBraceStartedAt = now;
+        handleNeutralSpecial(scene, bot, target);
+    }
+    send(scene, bot, Commands.NONE);
+    return true;
+}
+
+function holdBrace(scene, bot, target, distance, now) {
+    send(scene, bot, Commands.NONE);
+    if (now < (bot.inputLockReleasableAt ?? 0)) return;
+    const threatened = distance < BRACE_BOT.breakDistance;
+    const healed = bot.KBmultiplier <= BRACE_BOT.doneKB;
+    const tooLong = now - (bot.botBraceStartedAt ?? 0) > BRACE_BOT.maxMs;
+    if (threatened || healed || tooLong) handleNeutralSpecial(scene, bot, target);
 }
 
 const SLIDE_HOLD_RANGE = 40;

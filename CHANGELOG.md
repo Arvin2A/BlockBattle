@@ -6,12 +6,22 @@
 - SAND ROCKMAN, ROCKMAN's 2nd variant. Unlock him with WEATHERED: as SLATE ROCKMAN, win a match while you're at 100% KB or more (online, or vs a NORMAL CPU or harder, no modifiers).
   - SAND SLASH: a combo of sand slashes that reach unusually high and low. Slashes that knock back are packed into harder sandstone.
   - GLASS FIST: the 3rd combo hit and his ground charged attack. A slash holds them while the sand hardens into a glass fist, and the crack launches them hard. SAND takes 5% backlash, gets launched just as high, pushed back a third as far and stunned half as long, then stays stunned 0.4 seconds more. A full charge skips the slash and goes straight to the punch.
-  - SIDE SPECIAL, DUST DEVIL TOSS (double tap): he spins up a 250px dust devil, rides it, hops out the back and sends it rolling forward. It carries anyone it catches for small hits, then lets go with a light push as it fades. Fighters caught in the air can air dodge out at the cost of their air dodge, but not fighters caught on the ground.
+  - SIDE SPECIAL, DUST DEVIL TOSS (double tap): he spins up a 150px dust devil, rides it, hops out the back and sends it rolling forward. It carries anyone it catches for small hits, then lets go with a light push as it fades. Fighters caught in the air can air dodge out at the cost of their air dodge, but not fighters caught on the ground.
   - UP SPECIAL, DUST-TOP DEVIL: he flattens into a spinning top for 10 quick hits and a last hit that always launches the same distance, slowing everyone hit for 2.5 seconds.
-  - DOWN SPECIAL, SINKHOLE: he crashes straight down, squashes flat and springs back up. Anyone where he lands takes 4% and a small pop, and the spot becomes a sinkhole for 6 seconds that sinks and slows anyone standing in it.
+  - DOWN SPECIAL, SINKHOLE: he crashes straight down, squashes flat and springs back up. Anyone where he lands takes 4% and a small pop, and the ground around him becomes a wide sinkhole (300px across) for 6 seconds that sinks and slows anyone standing in it.
   - NEUTRAL SPECIAL, SANDBAG: he throws a sandbag that knocks back anyone it hits and lands as a short wall that never times out but tears open fast. Up to 2 at once. His own hits only chip them unless it's a full charge or GLASS FIST.
   - His slashes turn to glass in the DESERT heat ray and go dark like wet sand in the JUNGLE rain.
 - Gold SAND for ROCKMASTER, including all of his slashes, the GLASS FIST, dust devil, sandbags and sinkhole.
+
+### Changed
+- SLATE's SLIDE no longer has its last hit. If the blade misses, pulling the dagger back in doesn't hit anymore.
+- PLUNGED lasts 1 second longer (about 2.7 seconds instead of 1.7) but adds 60% more knockback instead of 100%.
+- HARD and VERY HARD CPUs now use up and down specials: diagonal dashes and lunges at fighters above or below them, grapples, UP REAP, WHIRLWIND, DUST-TOP DEVIL, and the air-only dives and drops when they're over the stage. VERY HARD CPUs also use neutral specials like FISH THROW, AXE THROW, SANDBAG, the SHOTGUN, MALEVOLENT PLANTATION, SHEATHE, and BRACE to heal when they're far away. CHAINSAW is left out on purpose.
+
+### Fixed
+- SAND's dust devil and DUST-TOP DEVIL carry fighters smoothly now. Before, someone carried near a platform (like under SNOWY's tallest one) flickered between the devil and the platform.
+- SAND CPU wins now count toward mastery and BOT MASTER when your save syncs with an account server that doesn't know SAND yet. Before, the sync threw those wins away.
+- Pressing the alt key as LANDSCAPER no longer pulls out LAWNMOWER's mower. The alt key only does something for CHAINSAW and LAWNMOWER now.
 
 ## 2026-12-10
 

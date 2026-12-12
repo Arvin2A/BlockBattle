@@ -1551,7 +1551,9 @@ export function hasMiscButton(name, variant) {
 }
 
 export function handleMisc(scene, attacker, victim) {
-    return getCharacterScript(attacker)?.handleMisc?.(sharedAttackHelpers, scene, attacker, victim);
+    const characterScript = getCharacterScript(attacker);
+    if (!characterScript?.miscVariants?.includes(attacker.variant)) return;
+    return characterScript.handleMisc?.(sharedAttackHelpers, scene, attacker, victim);
 }
 
 export function tryQuickslamJump(scene, attacker, currentTime) {

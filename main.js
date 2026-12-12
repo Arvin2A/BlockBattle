@@ -2701,7 +2701,7 @@ function settleNoGravity(scene) {
 }
 
 function gravityHeldOff(player) {
-    return Boolean(player.ledge || player.smackedBy || player.grabbedBy ||
+    return Boolean(player.ledge || player.smackedBy || player.grabbedBy || player.carriedBy ||
         player.isUsingSideSpecial || !player.body.enable);
 }
 
