@@ -220,11 +220,10 @@ export const ACHIEVEMENTS = [
         description: 'Vehicular MANslaughter, JOYRIDE EM TILL THE END!',
         reward: 'NONE',
         category: 'SECRETS',
-        goal: 1,
+        goal: 3,
         counts: result => {
-            if (result.won && result.qualifies && playingAs(result, 'scytheman', 'LAWNMOWER') &&
-                result.joyrideHits > 0 && result.otherHits === 0) {
-                return 1;
+            if (result.qualifies) {
+                return result.joyrideKOs ?? 0;
             }
             return 0;
         }

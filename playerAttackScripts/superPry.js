@@ -46,6 +46,7 @@ const FLIGHT = {
         speed: 2200,
         lift: 350,
         gravity: 900,
+        minAimSec: 0.2,
         spin: 4 * Math.PI,
         shake: 12,
         bounds: { left: -800, right: 2800, bottom: 2600 },
@@ -346,11 +347,24 @@ function trackColumn(scene, flight) {
     flight.mark.setVisible(Math.floor(scene.time.now / FLIGHT.mark.blinkMs) % 2 === 0);
 }
 
-function deflectFlight(api, scene, flight, blocker) {
+function deflectAim(visual, blocker, thrower) {
+    const { speed, lift, gravity } = FLIGHT.deflect;
+    if (!thrower?.active || thrower.eliminated) {
+        const dir = Math.sign(blocker.lastDir?.x) || Math.sign(visual.x - blocker.x) || 1;
+        return { dir, vx: dir * speed, vy: -lift };
+    }
+    const dx = thrower.x - visual.x;
+    const dir = Math.sign(dx) || Math.sign(visual.x - blocker.x) || 1;
+    const time = Math.max(Math.abs(dx) / speed, FLIGHT.deflect.minAimSec);
+    const vy = (thrower.y - visual.y) / time - gravity * time / 2;
+    return { dir, vx: dx / time, vy };
+}
+
+function deflectFlight(api, scene, flight, blocker, thrower) {
     const { visual } = flight.pryable;
-    const dir = Math.sign(blocker.lastDir?.x) || Math.sign(visual.x - blocker.x) || 1;
+    const { dir, vx, vy } = deflectAim(visual, blocker, thrower);
     hideColumn(flight);
-    flight.deflected = { dir, by: blocker, hit: new Set([blocker]), vx: dir * FLIGHT.deflect.speed, vy: -FLIGHT.deflect.lift };
+    flight.deflected = { dir, by: blocker, hit: new Set([blocker]), vx, vy };
     api.triggerScreenShake(scene, FLIGHT.deflect.shake, FLIGHT.shakeMs);
     scene.sound.play('whoosh');
 }
@@ -415,7 +429,7 @@ function blockFall(api, scene, player, flight, foe) {
     flight.blockedBy.add(foe);
     const options = { shieldCost: FLIGHT.blockShieldCost };
     if (api.deflects(scene, foe, player, FLIGHT.hit.damage, options)) {
-        deflectFlight(api, scene, flight, foe);
+        deflectFlight(api, scene, flight, foe, player);
         return;
     }
     api.blocksHit(scene, foe, player, FLIGHT.hit.damage, { ...options, ranged: true, special: true });

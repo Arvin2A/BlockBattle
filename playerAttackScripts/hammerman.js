@@ -254,8 +254,13 @@ function chargedVeryhardSwing(api, scene, attacker, target, animKey) {
     attacker.attackBypassesHitstun = true;
     attacker.sledgeSwingLandsAt = scene.time.now + CHARGED_VERYHARDSWING.hitMs;
     attacker.sledgeSwingRange = SLEDGEHAMMER_SWING.range;
+    const swingSequence = attacker.attackSequence;
     scene.sound.play('sledgewhoosh');
     api.afterWindup(scene, attacker, CHARGED_VERYHARDSWING.hitMs, () => {
+        if (attacker.attackSequence !== swingSequence) {
+            attacker.sledgeSwingBusy = false;
+            return;
+        }
         const hit = attacker.active && attacker.variant === "SLEDGEHAMMER" &&
             api.strike(scene, attacker, target, { ...SLEDGEHAMMER_SWING, damage: CHARGED_VERYHARDSWING.damage, shieldCost: SHIELD_BREAK_COST,  bypass: { ignoreAttackerStun: true, ignoreCanAttack: true } });
         if (!hit) attacker.combo = 0;
@@ -287,7 +292,14 @@ function veryhardSwing(api, scene, attacker, target, animKey) {
     attacker.sledgeSwingRange = SLEDGEHAMMER_SWING.range;
     let interrupted = false;
     const stopWatching = api.addSceneUpdateListener(scene, () => {
-        if (!attacker.sledgeSwingBusy || attacker.attackSequence !== swingSequence) {
+        if (!attacker.sledgeSwingBusy) {
+            stopWatching();
+            return;
+        }
+        if (attacker.attackSequence !== swingSequence) {
+            interrupted = true;
+            attacker.sledgeSwingBusy = false;
+            attacker.sledgeSwingLandsAt = 0;
             stopWatching();
             return;
         }
@@ -298,7 +310,7 @@ function veryhardSwing(api, scene, attacker, target, animKey) {
     });
     api.afterWindup(scene, attacker, SLEDGE_SWING_TIMING.hitMs, () => {
         stopWatching();
-        if (interrupted) return;
+        if (interrupted || attacker.attackSequence !== swingSequence) return;
         const hit = attacker.active && attacker.variant === "SLEDGEHAMMER" &&
             api.strike(scene, attacker, target, { ...SLEDGEHAMMER_SWING, bypass: { ignoreCanAttack: true } });
         if (!hit) attacker.combo = 0;
@@ -417,6 +429,7 @@ function quickslamSpikeDown({ attacker, kb, damageScale, grounded }) {
 }
 
 const QUICKSLAM_DASH = { speed: 1000, ms: 112, endSlowdown: 5, riseFrame: 1 };
+const QUICKSLAM_INVINCIBLE_MS = { dash: 320, followUp: 300 };
 
 function quickslamDash(api, scene, attacker, target, animKey = 'sledgehammerquickslam1') {
     const dirX = attacker.quickslamDirX;
@@ -427,6 +440,7 @@ function quickslamDash(api, scene, attacker, target, animKey = 'sledgehammerquic
     attacker.atk.anims.pause(attacker.atk.anims.currentAnim.frames[QUICKSLAM_DASH.riseFrame]);
     attacker.isUsingSideSpecial = true;
     attacker.afterimage = true;
+    attacker.invincibleUntil = Math.max(attacker.invincibleUntil ?? 0, scene.time.now + QUICKSLAM_INVINCIBLE_MS.dash);
     attacker.lastDir = { x: dirX, y: 0 };
     attacker.setVelocityX(dirX * QUICKSLAM_DASH.speed);
     scene.time.delayedCall(QUICKSLAM_DASH.ms, () => {
@@ -521,7 +535,7 @@ function quickslamFollowUp(api, scene, attacker) {
     attacker.body.allowGravity = false;
     attacker.isUsingSideSpecial = true;
     attacker.willDecelerate = false;
-
+    attacker.invincibleUntil = Math.max(attacker.invincibleUntil ?? 0, scene.time.now + QUICKSLAM_INVINCIBLE_MS.followUp);
 
     scene.tweens.add({
         targets: movement,

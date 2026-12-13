@@ -274,6 +274,7 @@ export function landHit(scene, attacker, target, spec = {}) {
         target.revokeVictimStun = null;
     }
     target.lastHitAt = now;
+    if (spec.joyride) target.joyrideHitAt = now;
     target.downLaunch = null;
     if (attacker.team !== undefined) target.lastHitBy = attacker;
     let netHeld = false;
@@ -373,13 +374,6 @@ export function landHit(scene, attacker, target, spec = {}) {
         attacker.comboTimer = 0;
     }
     getCharacterStat(attacker, 'onLandedHit', null)?.(scene, attacker, target, spec);
-    if (attacker.stats) {
-        if (spec.joyride) {
-            attacker.stats.joyrideHits = (attacker.stats.joyrideHits ?? 0) + 1;
-        } else {
-            attacker.stats.otherHits = (attacker.stats.otherHits ?? 0) + 1;
-        }
-    }
     return true;
 }
 

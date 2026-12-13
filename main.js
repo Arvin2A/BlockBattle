@@ -1337,7 +1337,7 @@ function create() {
         this.physics.add.collider(player, this.gameState.map.topPlatforms);
         this.physics.add.collider(player, this.planks, () => bounceOffPlank(this, player), (_player, plank) => plank.solidFor?.(player) ?? true);
 
-        player.stats = { kos: 0, maxKB: player.KBmultiplier, damageDealt: 0, blocks: 0, counters: 0, timesKOd: 0, untouchedKO: false, flingKO: false, platformParryHit: false, joyrideHits: 0, otherHits: 0 };
+        player.stats = { kos: 0, maxKB: player.KBmultiplier, damageDealt: 0, blocks: 0, counters: 0, timesKOd: 0, untouchedKO: false, flingKO: false, platformParryHit: false, joyrideKOs: 0 };
         player.statsLastKB = player.KBmultiplier;
         player.wasGrounded = true;
         player.launchTrail = this.add.particles(player.x, player.y, '__WHITE', {
@@ -3335,8 +3335,7 @@ function matchResultFor(scene, player, winners, noModifiers, cpu = null) {
         untouchedKO: player.stats.untouchedKO,
         flingKO: player.stats.flingKO,
         platformParryHit: player.stats.platformParryHit,
-        joyrideHits: player.stats.joyrideHits,
-        otherHits: player.stats.otherHits,
+        joyrideKOs: player.stats.joyrideKOs,
         noModifiers,
         qualifies: qualifiesForAchievements({
             online: scene.online, noModifiers, cpuDifficulty: cpu?.difficulty,
@@ -3353,9 +3352,14 @@ function recordAchievements(scene, winners) {
     const fighters = scene.gameState.players;
     if (scene.online) {
         const farmed = matchWasAfkFarmed(scene);
+        const cpuFighter = fighters.find(fighter => fighter.isCpu);
+        let cpu = null;
+        if (cpuFighter && fighters.length === 2) {
+            cpu = { difficulty: botDifficulty[cpuFighter.id], character: cpuFighter.character, variant: cpuFighter.variant };
+        }
         const results = Object.fromEntries(fighters.filter(fighter => !fighter.isCpu)
             .map(fighter => {
-                const result = matchResultFor(scene, fighter, winners, noModifiers);
+                const result = matchResultFor(scene, fighter, winners, noModifiers, cpu);
                 if (farmed) result.qualifies = false;
                 return [fighter.slot, result];
             }));
@@ -3454,11 +3458,13 @@ function knockOut(scene, loser) {
 
     loser.stats.timesKOd += 1;
     const flung = loser.flungAt !== undefined && loser.flungAt === loser.lastHitAt;
+    const joyrode = loser.joyrideHitAt !== undefined && loser.joyrideHitAt === loser.lastHitAt;
     const scorer = creditScorer(scene, loser);
     if (scorer) {
         scorer.stats.kos += 1;
         if (scorer.KBmultiplier <= 1) scorer.stats.untouchedKO = true;
         if (flung) scorer.stats.flingKO = true;
+        if (joyrode) scorer.stats.joyrideKOs += 1;
     }
 
     const matchOver = teamsStillIn(scene).size <= 1;

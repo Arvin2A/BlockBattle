@@ -655,7 +655,7 @@ const LUNGE_COMBO = {
     carryHoldMs: 150,
     landedAttackLockMs: 400,
     first: {
-        damage: 0.12,
+        damage: 0.12 * 0.9,
         plankDamage: 0,
         hitstun: 350,
         hitstunGrowth: false,
@@ -667,7 +667,7 @@ const LUNGE_COMBO = {
         noDeathRay: true
     },
     second: {
-        damage: 0.18,
+        damage: 0.18 * 0.9,
         plankDamage: 0,
         hitstun: 300,
         hitFreeze: 50,
