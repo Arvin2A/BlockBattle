@@ -73,7 +73,9 @@ function progressLabel(achievement) {
 function achievementsIn(category) {
     const all = [...ACHIEVEMENTS, ...UPCOMING_ACHIEVEMENTS];
     if (category === 'ALL') {
-        return all;
+        const secrets = all.filter(achievement => achievement.category === 'SECRETS');
+        const others = all.filter(achievement => achievement.category !== 'SECRETS');
+        return [...others, ...secrets];
     }
     return all.filter(achievement => achievement.category === category);
 }

@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-13
+
+### Added
+- A LIVE ACHIEVEMENTS setting (on by default): achievements that don't depend on winning unlock the moment you complete them, mid-match, offline vs a CPU and online. Unfinished progress still only shows after the match. Online, the game host sends each player their live result while the match runs.
+
+### Changed
+- DEMOLITIONIST's CROWBAR SLAM, POGO SLAM and SLAM DROP: he's invincible from the start of the slam until it lands, the slams are unblockable, and he's locked facing the special's direction for the whole move.
+- A parried SUPER PRY platform flies at the DEMOLITIONIST who threw it instead of the way the parrier faces.
+- SLEDGEHAMMER is invincible during QUICKSLAM's dash and follow-up.
+- DOUBLE LUNGE's knockback is 10% lower.
+- SECRET achievements are listed last on the ALL tab.
+- CPUs below VERY HARD misjudge their reach (EASY by up to 60px, NORMAL 35px, HARD 15px, VERY HARD exact) and sometimes fire a special the wrong way (EASY 25%, NORMAL 12%, HARD 5%). Recovery specials stay exact.
+- DEMOLITIONIST CPUs only try SUPER PRY on platforms at least 200px tall and skip corners under another platform. A CPU that ends up on top of its platform walks off onto the crowbar instead of jumping in place. Below VERY HARD they sometimes skip it, hesitate before planting or jumping, or slam beside the crowbar.
+- A secret achievement's requirement changed.
+
+### Fixed
+- SLEDGEHAMMER's charged swing no longer lands after QUICKSLAM or anything else interrupts it.
+- Beating a CPU in an online lobby now counts toward mastery and BOT MASTER.
+- A secret achievement that could never unlock online now works.
+
 ## 2026-12-12
 
 ### Added

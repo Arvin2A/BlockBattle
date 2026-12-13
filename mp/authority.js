@@ -42,6 +42,7 @@ let matchConfig = null;
 let capture = null;
 let endReported = false;
 let matchStarted = false;
+let liveSent = {};
 const INPUT_SEQ_MEMORY = 256;
 const netInputs = Object.fromEntries(SLOTS.map(slot => [
     slot,
@@ -235,6 +236,7 @@ function createAuthorityBootScene(preload) {
 // the scene is being built (like the chainsaw loop) reach the players too.
 export function beginAuthorityCapture(scene) {
     endReported = false;
+    liveSent = {};
     capture = new MirrorCapture(scene);
 }
 
@@ -260,6 +262,14 @@ export function attachAuthority(scene) {
         socket.send(text);
         for (const peer of Object.values(fastPeers)) peer.send(text);
     });
+}
+
+export function reportLiveResult(slot, result) {
+    if (endReported) return;
+    const text = JSON.stringify(result);
+    if (liveSent[slot] === text) return;
+    liveSent[slot] = text;
+    send({ t: 'live', s: slot, result });
 }
 
 export function reportMatchEnd(winnerSlots, results = {}, stats = {}) {

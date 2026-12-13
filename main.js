@@ -9,7 +9,7 @@ import { COLORS, FONTS, HEX, makePanel, textStyle } from './ui/theme.js';
 import { PLAYER_COLORS, buildRoster, isTeamMode } from './matchModes.js';
 import { isAlive, nearestEnemy } from './combat/targets.js';
 import { addTouchAssist } from './ui/touchAssist.js';
-import { addSettingsButton, applyVolume, ACTION_KEYBIND_OPTIONS, getActionKeybinds, getActionKeys, getAttackTrigger, getScreenShakeScale, openSettings, useMatchVolume, usesThumbstick } from './ui/settings.js';
+import { addSettingsButton, applyVolume, ACTION_KEYBIND_OPTIONS, getActionKeybinds, getActionKeys, getAttackTrigger, getScreenShakeScale, liveAchievementsEnabled, openSettings, useMatchVolume, usesThumbstick } from './ui/settings.js';
 import { buttonTexture, getButtonTint, skinButton } from './ui/matchButtons.js';
 import { openConfirm } from './ui/confirmDialog.js';
 import { openAdvancedInfo } from './ui/advancedInfo.js';
@@ -55,13 +55,13 @@ import UIPlugin from 'phaser4-rex-plugins/templates/ui/ui-plugin.js';
 import unmuteAudio from 'unmute-ios-audio';
 import { botMode, simulationMode, changeBotMode, botDifficulty } from './gameSettings.js';
 import { createInputState, applyInputFrame, consumePress, emptyControllerInput, INPUT_BUTTONS } from './input.js';
-import { isAuthority, beginAuthorityCapture, attachAuthority, consumeLeftPlayers, createAuthorityGame, getOnlineMatchSettings, pollNetworkInput, reportAfk, reportMatchEnd } from './mp/authority.js';
+import { isAuthority, beginAuthorityCapture, attachAuthority, consumeLeftPlayers, createAuthorityGame, getOnlineMatchSettings, pollNetworkInput, reportAfk, reportLiveResult, reportMatchEnd } from './mp/authority.js';
 import { OnlineLobbyScene } from './scenes/OnlineLobbyScene.js';
 import { OnlineGameScene, OnlineOverlayScene } from './scenes/OnlineGameScene.js';
 import { AchievementsScene, AchievementToastScene, showAchievementToasts } from './ui/achievementsMenu.js';
 import { AccountScene } from './ui/accountMenu.js';
 import { startAccountSync } from './mp/account.js';
-import { qualifiesForAchievements, recordMatchResult } from './achievements.js';
+import { qualifiesForAchievements, recordLiveResult, recordMatchResult } from './achievements.js';
 import { ControllerSetupScene, controllerInputs } from './scenes/ControllerSetupScene.js';
 import { startDesktopPresence } from './desktopPresence.js';
 
@@ -3347,22 +3347,49 @@ function matchResultFor(scene, player, winners, noModifiers, cpu = null) {
     };
 }
 
+function onlineMatchResults(scene, winners, noModifiers) {
+    const fighters = scene.gameState.players;
+    const farmed = matchWasAfkFarmed(scene);
+    const cpuFighter = fighters.find(fighter => fighter.isCpu);
+    let cpu = null;
+    if (cpuFighter && fighters.length === 2) {
+        cpu = { difficulty: botDifficulty[cpuFighter.id], character: cpuFighter.character, variant: cpuFighter.variant };
+    }
+    return Object.fromEntries(fighters.filter(fighter => !fighter.isCpu)
+        .map(fighter => {
+            const result = matchResultFor(scene, fighter, winners, noModifiers, cpu);
+            if (farmed) result.qualifies = false;
+            return [fighter.slot, result];
+        }));
+}
+
+const LIVE_ACHIEVEMENT_MS = 500;
+
+function checkLiveAchievements(scene) {
+    if (scene.gameEnded || scene.matchStartTime === null) return;
+    const now = scene.time.now;
+    if (now < (scene.liveAchievementAt ?? 0)) return;
+    scene.liveAchievementAt = now + LIVE_ACHIEVEMENT_MS;
+    const noModifiers = !Object.values(modifierOptions).some(modifier => modifier.enabled);
+    if (scene.online) {
+        const results = onlineMatchResults(scene, [], noModifiers);
+        for (const [slot, result] of Object.entries(results)) reportLiveResult(slot, result);
+        return;
+    }
+    if (!scene.botMode || scene.simulationMode || !liveAchievementsEnabled()) return;
+    const fighters = scene.gameState.players;
+    const human = fighters.find(fighter => !fighter.isCpu);
+    const bot = fighters.find(fighter => fighter.isCpu);
+    if (!human || !bot) return;
+    const cpu = { difficulty: botDifficulty[bot.id], character: bot.character, variant: bot.variant };
+    showAchievementToasts(scene, recordLiveResult(matchResultFor(scene, human, [], noModifiers, cpu)));
+}
+
 function recordAchievements(scene, winners) {
     const noModifiers = !Object.values(modifierOptions).some(modifier => modifier.enabled);
     const fighters = scene.gameState.players;
     if (scene.online) {
-        const farmed = matchWasAfkFarmed(scene);
-        const cpuFighter = fighters.find(fighter => fighter.isCpu);
-        let cpu = null;
-        if (cpuFighter && fighters.length === 2) {
-            cpu = { difficulty: botDifficulty[cpuFighter.id], character: cpuFighter.character, variant: cpuFighter.variant };
-        }
-        const results = Object.fromEntries(fighters.filter(fighter => !fighter.isCpu)
-            .map(fighter => {
-                const result = matchResultFor(scene, fighter, winners, noModifiers, cpu);
-                if (farmed) result.qualifies = false;
-                return [fighter.slot, result];
-            }));
+        const results = onlineMatchResults(scene, winners, noModifiers);
         const stats = Object.fromEntries(fighters.map(fighter => [fighter.slot, {
             kos: fighter.stats.kos,
             maxKB: fighter.stats.maxKB,
@@ -3516,6 +3543,7 @@ function update() {
         for (const player of fighters) player.setVelocity(0, 0);
         return;
     }
+    checkLiveAchievements(this);
 
     for (const player of living) {
         let updateUniversalMovesArg;

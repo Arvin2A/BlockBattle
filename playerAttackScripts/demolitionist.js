@@ -154,6 +154,7 @@ const SLAM = {
     damage: 0.25,
     reach: { front: 175, back: 10, up: 120, down: 70 },
     dirtOffset: 120,
+    invincibleStepMs: 50,
     rushSpeedScale: 2.5,
     recoverSpeedScale: 0.6
 };
@@ -901,6 +902,10 @@ function updateSlam(api, scene, player, d) {
         api.startSideSpecialCooldown(player, now, player.dirSpecialCooldown);
         return;
     }
+    if (!slam.landed) {
+        const shieldedUntil = Math.min(slam.start + SLAM.impactMs, now + SLAM.invincibleStepMs);
+        player.invincibleUntil = Math.max(player.invincibleUntil ?? 0, shieldedUntil);
+    }
     if (!slam.soundPlayed && elapsed >= SLAM.soundAtMs) {
         slam.soundPlayed = true;
         scene.sound.play('crowbarslam');
@@ -943,7 +948,7 @@ function landSlam(api, scene, player, facing, kind = 'side') {
         } else {
             powerValue = 1;
         }
-        if (!api.landHit(scene, player, foe, { special: true, ...smackHitSpec(), damage: SLAM.damage, power: powerValue })) continue;
+        if (!api.landHit(scene, player, foe, { special: true, ...smackHitSpec(), damage: SLAM.damage, power: powerValue, unblockable: true })) continue;
         smackAftermath(scene, foe, facing, foe.body.bottom);
     }
 }
@@ -955,7 +960,7 @@ function landPogoSlam(api, scene, player, facing) {
         if (!inSlamReach(player, foe, facing, POGO.reach)) continue;
         if (api.isInvincible(foe) || api.isBlockedByWall(player, foe)) continue;
         foe.flash();
-        api.landHit(scene, player, foe, { special: true, ...POGO.hit, direction: { x: facing * 0.25, y: 1 } });
+        api.landHit(scene, player, foe, { special: true, ...POGO.hit, unblockable: true, direction: { x: facing * 0.25, y: 1 } });
     }
 }
 
@@ -1001,7 +1006,7 @@ function applyMovement(scene, player, d) {
             speed *= SLAM.recoverSpeedScale;
         }
     }
-    if (rushing) {
+    if (d.slam) {
         player.moveDirLock = d.slam.facing;
     } else {
         player.moveDirLock = null;

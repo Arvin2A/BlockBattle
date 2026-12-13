@@ -22,7 +22,7 @@ var navBox = null;
 var layout = []
 var selectedIndex = 0;
 var previousInput = {};
-const CHANGELOG_VERSION = "2026-12-12-1";
+const CHANGELOG_VERSION = "2026-12-13-1";
 const CHANGELOG_CHAPTERS = RELEASE_STAGES;
 const CHANGELOG_TAB = { y: 100, height: 34 };
 const CHAPTER_SELECT = { x: 370, width: 360, olderX: 150, newerX: 590, arrowWidth: 44, upcomingX: 760, upcomingWidth: 180 };
@@ -182,6 +182,18 @@ export class MenuScene extends Phaser.Scene {
                 name: "SAND ROCKMAN",
                 date: "12/11/26",
                 entries: [
+                    {
+                        title: "DEMOLITIONIST SLAMS",
+                        body: "DEMOLITIONIST can't be hit while he winds up his crowbar slams on side, up and down special, right up until the slam lands. The slams can't be blocked anymore either, and he keeps facing the way he swung for the whole move.\n\n Parry a falling SUPER PRY platform and it flies straight back at the DEMOLITIONIST who threw it.\n\n DOUBLE LUNGE has 10% less knockback. SLEDGEHAMMER can't be hit during QUICKSLAM, and his charged swing gets cancelled properly when something interrupts it instead of landing anyway. Beating a CPU in an online lobby counts toward mastery and BOT MASTER now."
+                    },
+                    {
+                        title: "LIVE ACHIEVEMENTS",
+                        body: "There's a new LIVE ACHIEVEMENTS setting, on by default. Achievements that don't care whether you win pop up the moment you finish them, right in the middle of the match, instead of waiting for the results screen. Progress you haven't finished still shows after the match like before.\n\n SECRET achievements sit at the bottom of the ALL tab now. One of them could never unlock online, and that's fixed."
+                    },
+                    {
+                        title: "CPU MISTAKES",
+                        body: "CPUs below VERY HARD don't know their exact reach anymore, so they swing a little early or a little late, and every now and then they throw a special the wrong way. EASY fumbles the most, VERY HARD is as sharp as ever.\n\n DEMOLITIONIST CPUs only go for SUPER PRY on tall platforms, where it actually works, and skip corners hidden under another platform. Lower difficulties sometimes pass on it, hesitate, or slam right next to the crowbar."
+                    },
                     {
                         title: "SECRET ACHIEVEMENTS",
                         body: "3 new SECRET category achievements have been released, let's see if you can get them...\n\n DEMOLITIONIST's TAPE PUNCH is 1.4x faster now, so the fist shoots out and winds back in quicker and he can punch more often."
@@ -1340,7 +1352,7 @@ export class MenuScene extends Phaser.Scene {
 
         const changelogBlurb = addLinkText(this,
             40, 180,
-            "SAND ROCKMAN is here: sand slashes, a GLASS FIST that shatters, a rolling dust devil and sinkholes. Win as SLATE at 100% KB or more to unlock him. CPUs got smarter with their specials, and there's a new ALPHA TESTER achievement.",
+            "SAND ROCKMAN is here with sand slashes, a shattering GLASS FIST, dust devils and sinkholes. DEMOLITIONIST's crowbar slams can't be blocked now, achievements can pop mid-match, and CPUs below VERY HARD make human mistakes.",
             {
                 fontFamily: "VCROSD",
                 fontSize: "16px",

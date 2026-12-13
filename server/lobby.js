@@ -1064,6 +1064,10 @@ export class Lobby {
             } else if (message.t === 'end' && Array.isArray(message.winners) &&
                 message.winners.length > 0 && message.winners.every(slot => match.roster.some(entry => entry.slot === slot))) {
                 this.endMatch(match, message.winners, match.pendingEnd?.reason ?? END_REASONS.KO, message.results, message.stats);
+            } else if (message.t === 'live' && typeof message.s === 'string' && match.players[message.s] && !match.tournament && match.state !== 'ended') {
+                const client = match.players[message.s];
+                const result = cleanMatchResult(message.result);
+                if (result && client.match === match) this.sendToPlayer(client, { t: 'liveResult', result });
             } else if (message.t === 'afk' && typeof message.s === 'string' && match.players[message.s] && !match.left.has(message.s)) {
                 const client = match.players[message.s];
                 this.log(`Match ${match.id}: ${client.name} (${message.s}) was kicked for being AFK`);

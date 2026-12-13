@@ -531,6 +531,22 @@ export function recordMatchResult(result) {
     return updates;
 }
 
+export function recordLiveResult(result) {
+    if (!result) return [];
+    const updates = [];
+    for (const achievement of ACHIEVEMENTS) {
+        if (save.done[achievement.id] || achievement.masteryOf || achievement.botDifficulty || achievement.grantOnly) continue;
+        const before = getAchievementProgress(achievement);
+        const gained = Math.min(achievement.counts({ ...result, won: true }), achievement.counts({ ...result, won: false }));
+        if (!(before + gained >= achievement.goal)) continue;
+        save.progress[achievement.id] = achievement.goal;
+        finishIfReached(achievement, []);
+        updates.push({ achievement, before, after: achievement.goal, completed: true });
+    }
+    if (updates.length) writeSave();
+    return updates;
+}
+
 export function qualifiesForAchievements({ online, noModifiers, cpuDifficulty, damageDealt = 0 }) {
     if (!noModifiers) return false;
     if (online) return damageDealt >= ONLINE_MIN_DAMAGE;

@@ -19,12 +19,12 @@ import { QuickChat } from './OnlineQuickChat.js';
 import { COLORS, FONTS, makeButton, makePanel, textStyle } from '../ui/theme.js';
 import { CHARACTER_ROSTER } from '../characterRoster.js';
 import { addTouchAssist } from '../ui/touchAssist.js';
-import { ACTION_KEYBIND_OPTIONS, addSettingsButton, getActionKeys, useMatchVolume, usesThumbstick } from '../ui/settings.js';
+import { ACTION_KEYBIND_OPTIONS, addSettingsButton, getActionKeys, liveAchievementsEnabled, useMatchVolume, usesThumbstick } from '../ui/settings.js';
 import { addThumbstick } from '../ui/touchJoystick.js';
 import { hasMiscButton } from '../attacks.js';
 import { PLAYER_COLORS, isTeamMode } from '../matchModes.js';
 import { showAchievementToasts } from '../ui/achievementsMenu.js';
-import { recordMatchResult } from '../achievements.js';
+import { recordLiveResult, recordMatchResult } from '../achievements.js';
 
 const KEY_BINDINGS = {
     KeyA: 'left', ArrowLeft: 'left',
@@ -122,6 +122,7 @@ export class OnlineGameScene extends Phaser.Scene {
                 this.events.emit('online-start');
             }),
             net.on('matchEnd', message => this.endMatch(message)),
+            net.on('liveResult', message => this.liveResult(message)),
             net.on('reconnecting', () => {
                 this.releaseAllKeys();
                 this.events.emit('online-reconnecting', true);
@@ -326,14 +327,23 @@ export class OnlineGameScene extends Phaser.Scene {
 
     // ---- match flow ----
 
+    banterSent() {
+        return this.scene.get('OnlineOverlayScene')?.quickChat?.banterSent ?? 0;
+    }
+
+    liveResult(message) {
+        if (this.matchOver || this.spectator || !message.result || !liveAchievementsEnabled()) return;
+        const result = { ...message.result, banter: this.banterSent() };
+        showAchievementToasts(this, recordLiveResult(result));
+    }
+
     endMatch(message) {
         if (this.matchOver) return;
         this.matchOver = true;
         this.matchRunning = false;
         this.endMessage = message;
         if (message.result) {
-            const banter = this.scene.get('OnlineOverlayScene')?.quickChat?.banterSent ?? 0;
-            const result = { ...message.result, banter };
+            const result = { ...message.result, banter: this.banterSent() };
             showAchievementToasts(this, recordMatchResult(result), { delay: 1200 });
         }
         this.logNetStats();

@@ -26,7 +26,7 @@ const ACTION_KEYBINDS = {
 export const ACTION_KEYBIND_OPTIONS = Object.keys(ACTION_KEYBINDS);
 const SCROLL = { visibleRows: 4, rowGap: 72 };
 
-const DEFAULTS = { masterVolume: 1, gameVolume: 1, touchControls: null, screenShake: 'DEFAULT', hitParticles: true, attackTrigger: 'BOTH', actionKeybinds: 'EQR' };
+const DEFAULTS = { masterVolume: 1, gameVolume: 1, touchControls: null, screenShake: 'DEFAULT', hitParticles: true, attackTrigger: 'BOTH', actionKeybinds: 'EQR', liveAchievements: true };
 
 function loadSettings() {
     try {
@@ -70,6 +70,18 @@ export function getScreenShakeScale() {
 export function hitParticlesEnabled() {
     return settings.hitParticles !== false;
 }
+
+export function liveAchievementsEnabled() {
+    return settings.liveAchievements !== false;
+}
+
+function liveAchievementsLabel() {
+    if (liveAchievementsEnabled()) {
+        return 'ON';
+    }
+    return 'OFF';
+}
+
 export function getAttackTrigger() {
     if (ATTACK_TRIGGERS.includes(settings.attackTrigger)) {
         return settings.attackTrigger;
@@ -279,6 +291,9 @@ export function openSettings(scene, { container = null, onClose } = {}) {
     cycleRow('HIT PARTICLES', ['ON', 'OFF'], hitParticlesLabel, next => {
         settings.hitParticles = next === 'ON';
     });
+    cycleRow('LIVE ACHIEVEMENTS', ['ON', 'OFF'], liveAchievementsLabel, next => {
+        settings.liveAchievements = next === 'ON';
+    }, () => 'UNLOCK MID-MATCH');
     cycleRow('ATTACK TRIGGERS', ATTACK_TRIGGERS, getAttackTrigger, next => {
         settings.attackTrigger = next;
     });
