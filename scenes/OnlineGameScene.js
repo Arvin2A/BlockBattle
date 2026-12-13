@@ -332,7 +332,8 @@ export class OnlineGameScene extends Phaser.Scene {
         this.matchRunning = false;
         this.endMessage = message;
         if (message.result) {
-            const result = { ...message.result, banter: this.quickChat?.banterSent ?? 0 };
+            const banter = this.scene.get('OnlineOverlayScene')?.quickChat?.banterSent ?? 0;
+            const result = { ...message.result, banter };
             showAchievementToasts(this, recordMatchResult(result), { delay: 1200 });
         }
         this.logNetStats();
