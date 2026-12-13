@@ -366,8 +366,16 @@ function updateVault(scene, player) {
     pole.setPosition(pole.x + vault.velocity.x * dt, pole.y + vault.velocity.y * dt);
     pole.setRotation(pole.rotation - vault.facing * VAULT.returnSpin * scene.game.loop.delta);
 }
-const GRAB_WINDUP_MS = 250;
-const GRAB_ATTACK_LOCK_MS = GRAB_WINDUP_MS + 600;
+const GRAB_WINDUP_MS = 500;
+const GRAB_ATTACK_LOCK_EXTRA_MS = 600;
+const GRAB_BLOCK_PUNISH = { windowMs: 600, windupMs: 250 / 1.2 };
+
+function grabWindupMs(attacker, currentTime) {
+    if (currentTime - (attacker.lastBlockedHitAt ?? -Infinity) <= GRAB_BLOCK_PUNISH.windowMs) {
+        return GRAB_BLOCK_PUNISH.windupMs;
+    }
+    return GRAB_WINDUP_MS;
+}
 const GRAB_RETRACT_MS = 120;
 const GRAB_MOVE_SPEED_SCALE = 0.25;
 const GRAB_WINDUP_SPEED_SCALE = 0.15;
@@ -400,8 +408,10 @@ function tryGrab(api, scene, attacker, target, direction, currentTime, animKey =
             facing = attacker.lastDir.x || attacker.facingX || 1;
         }
         const reach = GRAB_REACH[mode];
+        const windupMs = grabWindupMs(attacker, currentTime);
 
         api.setAttackSprite(attacker, animKey);
+        attacker.atk.anims.timeScale = GRAB_WINDUP_MS / windupMs;
         if (mode !== 'side') {
             attacker.atkAngleOverride = reach.spriteAngle * facing;
             attacker.atk.setAngle(attacker.atkAngleOverride);
@@ -418,10 +428,11 @@ function tryGrab(api, scene, attacker, target, direction, currentTime, animKey =
         const removeInterruptCheck = api.addSceneUpdateListener(scene, () => {
             if (attacker.hitstun) interrupted = true;
         });
-        scene.time.delayedCall(GRAB_ATTACK_LOCK_MS, () => {
+        scene.time.delayedCall(windupMs + GRAB_ATTACK_LOCK_EXTRA_MS, () => {
             attacker.canAttack = true;
         });
-        scene.time.delayedCall(GRAB_WINDUP_MS, () => {
+        scene.time.delayedCall(windupMs, () => {
+            attacker.atk.anims.timeScale = 1;
             attacker.grabWindingUp = false;
             removeInterruptCheck();
             unlockAim();

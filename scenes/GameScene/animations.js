@@ -309,7 +309,7 @@ export function createGameAnimations(scene) {
     create({
         key: 'crowbargrab',
         frames: frames('crowbargrab', { start: 0, end: 6 }),
-        duration: 250,
+        duration: 500,
         repeat: 0
     });
     create({

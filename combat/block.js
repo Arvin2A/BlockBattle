@@ -359,6 +359,7 @@ export function blocksHit(scene, target, attacker, damage = 0, { minCost = BLOCK
     }
     target.shield -= cost * blockStyle(target, 'costScale');
     target.shieldHitUntil = now + 80;
+    target.lastBlockedHitAt = now;
     if (target.stats) target.stats.blocks += 1;
     const stunMs = blockStunMs(target, now);
     const realCounter = !ranged && blockStyle(target, 'counter');
