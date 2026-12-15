@@ -4,6 +4,8 @@
 
 import Phaser from 'phaser';
 import { SIDE_SPECIAL_POWER } from '../gameSettings.js';
+import { BLOCK } from '../combat/block.js';
+import { startSmackArc, UPPERCUT_ARC } from '../combat/universalMoves.js';
 
 function tilt(api, scene, attacker, victim, xMul, yMul, kbTime) {
     api.tiltAttack(scene, attacker, victim, {
@@ -511,17 +513,39 @@ function plungeStop(api, scene, player, victim, dir, stop) {
     });
 }
 
-const DAGGER_DASH = { speed: 900, ms: 130, angle: Math.PI / 4, endSlowdown: 3, range: 120, minDot: 0.3 };
-const DAGGER_DASH_HIT = {
-    damage: 0.20,
-    plankDamage: 0,
-    hitstun: 300,
-    hitFreeze: 50,
-    sound: 'swordslash1',
-    knockback: { x: 250, y: 500 },
-    decelerateAfter: 1000,
-    resetCombo: false
+const DAGGER_DASH = { windupMs: 350, speed: 900 * 1.5, ms: 130 * 1.2 / 1.5, angle: Math.PI / 4, endSlowdown: 3 * 1.5, backReach: 160, forwardReach: 110, minDot: 0.7, invincibleStepMs: 50, afterInvincibleMs: 150 };
+const DAGGER_SLASHES = {
+    gapMs: 50,
+    damages: [0.06, 0.06, 0.08],
+    hit: {
+        plankDamage: 0,
+        hitstunGrowth: false,
+        hitFreeze: 0,
+        sound: 'swordslash1',
+        noDeathRay: true,
+        resetCombo: false
+    },
+    stunPerKB: 500,
+    maxStunMs: 1000
 };
+
+function daggerSlashSpec(index, aim) {
+    const holdMs = DAGGER_SLASHES.gapMs * 3;
+    return {
+        special: true,
+        ...DAGGER_SLASHES.hit,
+        damage: DAGGER_SLASHES.damages[index],
+        hitstun: holdMs,
+        stun: { target: holdMs, attacker: 0 },
+        direction: aim
+    };
+}
+
+function holdInPlace(foe) {
+    foe.body.setAllowGravity(false);
+    foe.setVelocity(0, 0);
+    foe.willDecelerate = false;
+}
 
 function tryDaggerDash(api, scene, player, victim, direction, currentTime) {
     if (player.hitstun || player.freeze || player.daggerDashing) return;
@@ -537,48 +561,132 @@ function tryDaggerDash(api, scene, player, victim, direction, currentTime) {
     const aim = { x: dirX * Math.cos(DAGGER_DASH.angle), y: dirY * Math.sin(DAGGER_DASH.angle) };
     player.daggerDashing = true;
     player.isUsingSideSpecial = true;
-    player.afterimage = true;
-    api.startDashTrail(player, DAGGER_DASH.ms);
+    player.straightDash = true;
+    player.clipThroughPlayers = true;
     player.lastDir = { x: dirX, y: 0 };
     player.body.setAllowGravity(false);
-    api.setAttackSprite(player, 'daggeratk');
+    player.setVelocity(0, 0);
     player.atkAngleOverride = dirX * dirY * DAGGER_DASH.angle * 180 / Math.PI;
-    player.atk.setAngle(player.atkAngleOverride);
-    scene.sound.play('lunge');
+    scene.sound.play('swosh');
 
-    let landed = false;
+    let phase = 'windup';
+    let pierced = null;
+    let dartFrom = null;
+    let finished = false;
+
     const update = () => {
-        if (!player.active || player.hitstun) {
+        if (finished) return;
+        if (!player.active) {
             finish();
             return;
         }
+        const now = scene.time.now;
+        player.invincibleUntil = Math.max(player.invincibleUntil ?? 0, now + DAGGER_DASH.invincibleStepMs);
+        if (phase !== 'dash') {
+            player.setVelocity(0, 0);
+            return;
+        }
         player.setVelocity(aim.x * DAGGER_DASH.speed, aim.y * DAGGER_DASH.speed);
-        if (landed) return;
-        const bypass = { ignoreCanAttack: true, allowTargetBelow: true, direction: aim, minDot: DAGGER_DASH.minDot };
-        const foe = api.getEnemies(scene, player).find(enemy =>
-            api.attackIsElligible(player, enemy, DAGGER_DASH.range, { ...bypass, silent: true }));
-        if (!foe) return;
-        landed = api.strike(scene, player, foe, { special: true, ...DAGGER_DASH_HIT, range: DAGGER_DASH.range, bypass, direction: aim, singleTarget: true });
-        if (landed) api.clearQueuedStunTimers(scene, player, foe);
+        if (pierced) return;
+        pierced = api.getEnemies(scene, player).find(inPierceReach) ?? null;
     };
+
+    const inPierceReach = foe => {
+        let back = { x: -aim.x, y: -aim.y };
+        if (dartFrom) {
+            const travelled = { x: dartFrom.x - player.x, y: dartFrom.y - player.y };
+            const length = Math.hypot(travelled.x, travelled.y);
+            if (length > 1) back = { x: travelled.x / length, y: travelled.y / length };
+        }
+        const behind = { ignoreCanAttack: true, direction: back, minDot: DAGGER_DASH.minDot, silent: true, showHitbox: true };
+        const ahead = { ignoreCanAttack: true, direction: { x: -back.x, y: -back.y }, minDot: DAGGER_DASH.minDot, silent: true, showHitbox: true };
+        return api.attackIsElligible(player, foe, DAGGER_DASH.backReach, behind) || api.attackIsElligible(player, foe, DAGGER_DASH.forwardReach, ahead);
+    };
+
+    const slashThrough = () => {
+        const foe = pierced;
+        if (!foe || !foe.active || foe.eliminated || api.isInvincible(foe) || !inPierceReach(foe)) {
+            finish();
+            return;
+        }
+        finish();
+        nextSlash(foe, 0);
+    };
+
+    const afterSlash = (foe, index) => {
+        api.clearQueuedStunTimers(scene, player, foe);
+        holdInPlace(foe);
+        api.spawnSlashEffect(scene, foe);
+        scene.sound.play('slash');
+        if (index === DAGGER_SLASHES.damages.length - 1) {
+            launchFinisher(foe);
+            return;
+        }
+        scene.time.delayedCall(DAGGER_SLASHES.gapMs, () => nextSlash(foe, index + 1));
+    };
+
+    const nextSlash = (foe, index) => {
+        if (!foe.active || foe.eliminated) return;
+        const opener = index === 0;
+        if (opener && !player.active) return;
+        const spec = daggerSlashSpec(index, aim);
+        if (!opener) spec.unblockable = true;
+        const keptVelocity = { x: player.body.velocity.x, y: player.body.velocity.y };
+        const keptDecelerate = player.willDecelerate;
+        const landed = api.landHit(scene, player, foe, spec);
+        if (player.active) {
+            player.setVelocity(keptVelocity.x, keptVelocity.y);
+            player.willDecelerate = keptDecelerate;
+        }
+        if (opener && !landed) return;
+        afterSlash(foe, index);
+    };
+
+    const launchFinisher = foe => {
+        const facing = Math.sign(aim.x) || player.facingX || 1;
+        const stunMs = Math.min(DAGGER_SLASHES.maxStunMs, DAGGER_SLASHES.stunPerKB * (foe.KBmultiplier ?? 1));
+        foe.hitstunUntil = Math.max(foe.hitstunUntil ?? 0, scene.time.now + DAGGER_SLASHES.hit.hitFreeze + stunMs);
+        scene.time.delayedCall(DAGGER_SLASHES.hit.hitFreeze, () => {
+            if (!foe.active || foe.eliminated) return;
+            foe.freezeUntil = scene.time.now - 1;
+            startSmackArc(scene, foe, facing, UPPERCUT_ARC);
+        });
+    };
+
     const removeUpdate = api.addSceneUpdateListener(scene, update);
 
-    let finished = false;
     const finish = () => {
         if (finished) return;
         finished = true;
         removeUpdate();
         player.body.setAllowGravity(true);
         player.daggerDashing = false;
+        player.straightDash = false;
+        player.clipThroughPlayers = false;
         player.atkAngleOverride = null;
         player.isUsingSideSpecial = false;
         player.afterimage = false;
+        player.invincibleUntil = Math.max(player.invincibleUntil ?? 0, scene.time.now + DAGGER_DASH.afterInvincibleMs);
         if (!player.hitstun) {
             player.setVelocity(player.body.velocity.x / DAGGER_DASH.endSlowdown, player.body.velocity.y / DAGGER_DASH.endSlowdown);
+            if (player.body.velocity.y < 0) player.setVelocityY(player.body.velocity.y / 2);
         }
         api.hideAttackSprite(player);
     };
-    scene.time.delayedCall(DAGGER_DASH.ms, finish);
+
+    scene.time.delayedCall(DAGGER_DASH.windupMs, () => {
+        if (finished) return;
+        phase = 'dash';
+        dartFrom = { x: player.x, y: player.y };
+        player.afterimage = true;
+        api.startDashTrail(player, DAGGER_DASH.ms);
+        api.setAttackSprite(player, 'daggeratk');
+        player.atk.setAngle(player.atkAngleOverride);
+        scene.sound.play('lunge');
+        scene.time.delayedCall(DAGGER_DASH.ms, () => {
+            if (phase === 'dash') slashThrough();
+        });
+    });
 }
 
 function wantsDiagonalQuickstep(scene, player) {
@@ -643,9 +751,12 @@ function tryPlunge(api, scene, player, direction, victim, currentTime) {
     };
     dash(0);
 }
+const LUNGE_SHIELD_COST = 0.15 / BLOCK.specialCostScale;
+
 const LUNGE_COMBO = {
     speed: 650,
     dashMs: 150,
+    firstDash: { ms: 150 * 1.5, speed: 650 * 1.5 },
     pauseMs: 90,
     angle: Math.PI / 4,
     endSlowdown: 3,
@@ -657,6 +768,7 @@ const LUNGE_COMBO = {
     first: {
         damage: 0.12 * 0.9,
         plankDamage: 0,
+        shieldCost: LUNGE_SHIELD_COST,
         hitstun: 350,
         hitstunGrowth: false,
         stun: { target: 300, attacker: 0 },
@@ -669,6 +781,7 @@ const LUNGE_COMBO = {
     second: {
         damage: 0.18 * 0.9,
         plankDamage: 0,
+        shieldCost: LUNGE_SHIELD_COST,
         hitstun: 300,
         hitFreeze: 50,
         sound: 'swordslash1',
@@ -722,9 +835,10 @@ function tryLungeCombo(api, scene, player, direction, currentTime) {
     const combo = { aim: { x: dirX * Math.cos(LUNGE_COMBO.angle), y: dirY * Math.sin(LUNGE_COMBO.angle) }, dash: 0, landed: false, moving: true };
     player.lungeCombo = combo;
     player.isUsingSideSpecial = true;
+    player.straightDash = true;
     player.hasHitSideSpecial = true;
     player.afterimage = true;
-    api.startDashTrail(player, LUNGE_COMBO.dashMs * 2 + LUNGE_COMBO.pauseMs);
+    api.startDashTrail(player, LUNGE_COMBO.firstDash.ms + LUNGE_COMBO.pauseMs + LUNGE_COMBO.dashMs);
     player.body.setAllowGravity(false);
     scene.sound.play('lunge');
 
@@ -740,6 +854,7 @@ function tryLungeCombo(api, scene, player, direction, currentTime) {
     pose();
 
     const update = () => {
+        if (finished) return;
         if (!player.active || player.hitstun) {
             finish();
             return;
@@ -750,7 +865,9 @@ function tryLungeCombo(api, scene, player, direction, currentTime) {
             if (combo.carried?.active) carryInFront(scene, player, combo.carried, combo.aim);
             return;
         }
-        player.setVelocity(combo.aim.x * LUNGE_COMBO.speed, combo.aim.y * LUNGE_COMBO.speed);
+        let speed = LUNGE_COMBO.speed;
+        if (combo.dash === 0) speed = LUNGE_COMBO.firstDash.speed;
+        player.setVelocity(combo.aim.x * speed, combo.aim.y * speed);
         if (combo.carried) {
             if (!combo.carried.active || combo.carried.eliminated) {
                 releaseCarried(combo.carried);
@@ -759,10 +876,10 @@ function tryLungeCombo(api, scene, player, direction, currentTime) {
                 carryInFront(scene, player, combo.carried, combo.aim);
             }
         }
-        if (combo.landed) return;
+        if (combo.landed || combo.blockedThisDash) return;
         const bypass = { ignoreCanAttack: true, allowTargetBelow: true, direction: combo.aim, minDot: LUNGE_COMBO.minDot };
         const foe = api.getEnemies(scene, player).find(enemy =>
-            api.attackIsElligible(player, enemy, LUNGE_COMBO.range, { ...bypass, silent: true }));
+            api.attackIsElligible(player, enemy, LUNGE_COMBO.range, { ...bypass, silent: true, showHitbox: true }));
         if (!foe) return;
         let spec;
         if (combo.dash === 0) {
@@ -770,7 +887,9 @@ function tryLungeCombo(api, scene, player, direction, currentTime) {
         } else {
             spec = LUNGE_COMBO.second;
         }
+        const foeBlocking = Boolean(foe.blocking);
         combo.landed = api.strike(scene, player, foe, { special: true, ...spec, range: LUNGE_COMBO.range, bypass, direction: combo.aim, singleTarget: true });
+        if (!combo.landed && foeBlocking) combo.blockedThisDash = true;
         if (combo.landed) api.clearQueuedStunTimers(scene, player, foe);
         if (combo.landed) combo.hitSomeone = true;
         if (combo.landed && combo.dash === 0) {
@@ -789,6 +908,7 @@ function tryLungeCombo(api, scene, player, direction, currentTime) {
         releaseCarried(combo.carried);
         combo.carried = null;
         if (player.lungeCombo === combo) player.lungeCombo = null;
+        player.straightDash = false;
         player.atkAngleOverride = null;
         player.aimLock = null;
         player.lastDir = { x: Math.sign(combo.aim.x) || player.facingX || 1, y: 0 };
@@ -803,14 +923,19 @@ function tryLungeCombo(api, scene, player, direction, currentTime) {
         api.hideAttackSprite(player);
     };
 
-    scene.time.delayedCall(LUNGE_COMBO.dashMs, () => {
+    scene.time.delayedCall(LUNGE_COMBO.firstDash.ms, () => {
         if (finished) return;
+        if (!combo.hitSomeone) {
+            finish();
+            return;
+        }
         combo.moving = false;
         scene.time.delayedCall(LUNGE_COMBO.pauseMs, () => {
             if (finished) return;
             combo.aim = heldSide(scene, player, combo.aim);
             combo.dash = 1;
             combo.landed = false;
+            combo.blockedThisDash = false;
             combo.moving = true;
             pose();
             const carried = combo.carried;

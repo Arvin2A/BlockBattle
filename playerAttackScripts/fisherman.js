@@ -453,7 +453,7 @@ function harpoonLunge(api, scene, attacker) {
     const removeCheck = api.addSceneUpdateListener(scene, () => {
         if (swung || !attacker.active || attacker.hitstun) return;
         const foe = api.getEnemies(scene, attacker).find(enemy =>
-            api.attackIsElligible(attacker, enemy, HARPOON_LUNGE.range, { ignoreCanAttack: true, silent: true, direction: aim }));
+            api.attackIsElligible(attacker, enemy, HARPOON_LUNGE.range, { ignoreCanAttack: true, silent: true, showHitbox: true, direction: aim }));
         if (!foe) return;
         swung = true;
         api.strike(scene, attacker, foe, { ...HARPOON_LUNGE.hit, range: HARPOON_LUNGE.range, bypass: { ignoreCanAttack: true }, direction: aim, singleTarget: true });
@@ -725,16 +725,23 @@ function spearfish(api, scene, player, currentTime) {
     const held = startHarpoonSpecial(api, scene, player, currentTime, angle, SPEARFISH.holdAbove);
     if (!held) return;
     const startedAt = scene.time.now;
+    player.straightDash = true;
     player.body.setAllowGravity(false);
     api.startDashTrail(player, SPEARFISH.riseMs);
     let skewered = null;
     let hitAt = null;
 
     const done = () => {
+        player.straightDash = false;
         endHarpoonSpecial(api, player, held);
-        if (!player.hitstun) player.setVelocity(player.body.velocity.x, player.body.velocity.y / SPEARFISH.endSlowdown);
+        if (player.hitstun) return;
+        player.setVelocity(player.body.velocity.x, player.body.velocity.y / SPEARFISH.endSlowdown);
+        if (player.body.velocity.y < 0) player.setVelocityY(player.body.velocity.y / 2);
     };
+    let finished = false;
     const finish = () => {
+        if (finished) return;
+        finished = true;
         removeUpdate();
         const foe = skewered;
         if (!foe || !foe.active || foe.lastHitAt !== hitAt) {
@@ -757,6 +764,7 @@ function spearfish(api, scene, player, currentTime) {
         });
     };
     const removeUpdate = api.addSceneUpdateListener(scene, () => {
+        if (finished) return;
         const elapsed = scene.time.now - startedAt;
         if (!player.active || player.hitstun || elapsed >= SPEARFISH.riseMs) {
             finish();

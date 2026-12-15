@@ -6,7 +6,7 @@ import demolitionist from './demolitionist.js';
 import { applySkin } from '../combat/skins.js';
 import { SIDE_SPECIAL_POWER } from '../gameSettings.js';
 import { kickSquash, SQUASH } from '../combat/squash.js';
-import { overAnyPlatform } from '../combat/universalMoves.js';
+import { overAnyPlatform, smackAftermath } from '../combat/universalMoves.js';
 
 function tilt(api, scene, attacker, victim, xMul, yMul, kbTime) {
     api.tiltAttack(scene, attacker, victim, {
@@ -368,7 +368,7 @@ function updateVault(scene, player) {
 }
 const GRAB_WINDUP_MS = 500;
 const GRAB_ATTACK_LOCK_EXTRA_MS = 600;
-const GRAB_BLOCK_PUNISH = { windowMs: 600, windupMs: 250 / 1.2 };
+const GRAB_BLOCK_PUNISH = { windowMs: 600, windupMs: 200 };
 
 function grabWindupMs(attacker, currentTime) {
     if (currentTime - (attacker.lastBlockedHitAt ?? -Infinity) <= GRAB_BLOCK_PUNISH.windowMs) {
@@ -733,6 +733,53 @@ function launchFromSpin(api, scene, attacker) {
     });
 }
 
+const SMACK_BAT = {
+    windupMs: 1000,
+    bounce: { away: 0, height: 130, ms: 2000 },
+    holdPastBatMs: 100,
+    aimLimits: { up: -80, down: 30 },
+    handHeight: 20
+};
+
+function batAim(attacker, target, dir) {
+    const across = Math.max(1, (target.x - attacker.x) * dir);
+    const rise = target.y - (attacker.y - SMACK_BAT.handHeight);
+    return Phaser.Math.Clamp(Phaser.Math.RadToDeg(Math.atan2(rise, across)), SMACK_BAT.aimLimits.up, SMACK_BAT.aimLimits.down);
+}
+
+function smackBat(api, scene, attacker, target, smack) {
+    if (weaponless(attacker)) return false;
+    smackAftermath(scene, target, smack.dir, smack.groundTop, SMACK_BAT.bounce);
+    const windupMs = SMACK_BAT.windupMs;
+    target.hitstunUntil = Math.max(target.hitstunUntil ?? 0, scene.time.now + windupMs + SMACK_BAT.holdPastBatMs);
+    attacker.facingX = smack.dir;
+    const releaseCharge = api.playChargeWindup(scene, attacker, windupMs);
+    attacker.freezeUntil = Math.max(attacker.freezeUntil ?? 0, scene.time.now + windupMs);
+    scene.time.delayedCall(windupMs, () => {
+        const crashAngle = releaseCharge();
+        if (!attacker.active || attacker.hitstun || weaponless(attacker)) return;
+        const swingAngle = batAim(attacker, target, smack.dir) * smack.dir;
+        attacker.lastDir = { x: smack.dir, y: 0 };
+        attacker.atkAngleOverride = swingAngle;
+        api.setAttackSprite(attacker, 'crowbaratk');
+        attacker.atk.setAngle(swingAngle);
+        if (crashAngle === null) {
+            attacker.atk.once('animationcomplete-crowbaratk', () => {
+                attacker.atkAngleOverride = null;
+            });
+        } else {
+            api.crashFromCharge(scene, attacker, crashAngle, swingAngle);
+        }
+        if (!target.active || target.eliminated) return;
+        api.landHit(scene, attacker, target, {
+            ...api.STANDARD_HITS.finisher,
+            unblockable: true,
+            direction: { x: smack.dir, y: 0 }
+        });
+    });
+    return true;
+}
+
 const isDemolitionist = player => player.variant === 'DEMOLITIONIST';
 
 function byVariant(hooker, demolitionist) {
@@ -754,7 +801,11 @@ export default {
     variantDemoAnchors: { DEMOLITIONIST: { x: 35, y: -50, facesRight: true } },
     armColor: 0x1a1a1a,
     impact: { style: 'smallSharp' },
-    variantStats: { DEMOLITIONIST: { impact: { style: 'blunt' }, armColor: 0xbe5e00, downslamAirTime: 250, chargeStyle: 'reach', chargePose: 'tuck' } },
+    variantStats: {
+        HOOKER: { ledgeHook: { reachX: 300, belowY: 300, anim: 'crowbargrab', throwMs: 120, pullMs: 160, holdFrame: 6 } },
+        DEMOLITIONIST: { impact: { style: 'blunt' }, armColor: 0xbe5e00, downslamAirTime: 250, chargeStyle: 'reach', chargePose: 'tuck' }
+    },
+    variantSmackSlams: { HOOKER: smackBat },
     hitSounds: {
         light: ['crowbarclang1', 'crowbarclang2'],
         finisher: 'crowbarhit'

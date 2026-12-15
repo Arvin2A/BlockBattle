@@ -3272,7 +3272,12 @@ function handleMovementInput(scene, player, input, victim) {
         if (!consumePress(input, 'down')) markKeyboardInput(scene, slot);
     }
 
-    if (!input.up && player.body.velocity.y < 0 && !player.hasDoubleJumped && !player.ignoreJumpRelease) command(Commands.UP_CANCEL);
+    if (player.isUsingSideSpecial) {
+        player.specialRising = true;
+    } else if (player.specialRising && (player.body.velocity.y >= 0 || player.hitstun)) {
+        player.specialRising = false;
+    }
+    if (!input.up && player.body.velocity.y < 0 && !player.hasDoubleJumped && !player.ignoreJumpRelease && !player.specialRising) command(Commands.UP_CANCEL);
     if (player.downslamArmed && player.airTime >= getCharacterStat(player, 'downslamAirTime', 1000)) {
         player.downslamArmed = false;
         command(Commands.DOWNSLAM);

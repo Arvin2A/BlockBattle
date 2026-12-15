@@ -275,6 +275,7 @@ function tryPlungeDash(api, scene, player, target, direction, currentTime) {
     player.attackSequence = sequence;
     player.isPlungeDashing = true;
     player.isUsingSideSpecial = true;
+    player.straightDash = true;
     player.isAttacking = true;
     player.afterimage = true;
     api.startDashTrail(player, PLUNGE_DASH.ms);
@@ -294,6 +295,7 @@ function tryPlungeDash(api, scene, player, target, direction, currentTime) {
     let tried = false;
     let landed = false;
     const update = () => {
+        if (finished) return;
         if (!player.active || player.hitstun) {
             finish();
             return;
@@ -304,7 +306,7 @@ function tryPlungeDash(api, scene, player, target, direction, currentTime) {
         if (tried) return;
         const bypass = { ignoreCanAttack: true, allowTargetBelow: true, direction: aim, minDot: PLUNGE_DASH.minDot };
         const foe = api.getEnemies(scene, player).find(enemy =>
-            api.attackIsElligible(player, enemy, PLUNGE_BLADE_HIT.range, { ...bypass, silent: true }));
+            api.attackIsElligible(player, enemy, PLUNGE_BLADE_HIT.range, { ...bypass, silent: true, showHitbox: true }));
         if (!foe) return;
         tried = true;
         landed = api.strike(scene, player, foe, { special: true, ...PLUNGE_BLADE_HIT, bypass, direction: aim, singleTarget: true });
@@ -322,11 +324,13 @@ function tryPlungeDash(api, scene, player, target, direction, currentTime) {
         removeUpdate();
         player.body.setAllowGravity(true);
         player.isPlungeDashing = false;
+        player.straightDash = false;
         player.isUsingSideSpecial = false;
         player.afterimage = false;
         if (player.attackSequence === sequence) player.isAttacking = false;
         if (!player.hitstun) {
             player.setVelocity(player.body.velocity.x / PLUNGE_DASH.endSlowdown, player.body.velocity.y / PLUNGE_DASH.endSlowdown);
+            if (player.body.velocity.y < 0) player.setVelocityY(player.body.velocity.y / 2);
         }
         if (!landed) {
             player.combo = 0;
@@ -341,7 +345,7 @@ const SLIDE_UP_REACH = 50;
 
 function plungeHit(api, scene, attacker, target, dirX, spec) {
     const bypass = { ignoreCanAttack: true, direction: { x: dirX, y: 0 }, verticalReach: { up: SLIDE_UP_REACH, down: Infinity } };
-    if (!api.attackIsElligible(attacker, target, spec.range, { ...bypass, silent: true })) return null;
+    if (!api.attackIsElligible(attacker, target, spec.range, { ...bypass, silent: true, showHitbox: true })) return null;
     return api.strike(scene, attacker, target, { special: true, ...spec, power: SIDE_SPECIAL_POWER, bypass, direction: bypass.direction });
 }
 

@@ -140,6 +140,65 @@ function fadeScythe(scene, scythe, follow = null) {
     });
 }
 
+const SCYTHE_VAULT = { tip: { x: 42.5, y: -30 }, pushScale: 0.7, maxSpeed: 800, pad: 8 };
+
+function scytheTip(scythe, facing) {
+    const cos = Math.cos(scythe.rotation);
+    const sin = Math.sin(scythe.rotation);
+    const x = SCYTHE_VAULT.tip.x * facing;
+    const y = SCYTHE_VAULT.tip.y;
+    return { x: scythe.x + x * cos - y * sin, y: scythe.y + x * sin + y * cos };
+}
+
+function tipInPlatform(scene, tip) {
+    const pad = SCYTHE_VAULT.pad;
+    return getMapPlatforms(scene).some(platform => {
+        const body = platform.body;
+        if (!platform.active || !body?.enable) return false;
+        return tip.x >= body.left && tip.x <= body.right && tip.y >= body.top - pad && tip.y <= body.bottom + pad;
+    });
+}
+
+function tipSweptIntoPlatform(scene, player, from, to) {
+    const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / SCYTHE_VAULT.pad));
+    for (let step = 1; step <= steps; step++) {
+        const t = step / steps;
+        const point = { x: player.x + from.x + (to.x - from.x) * t, y: player.y + from.y + (to.y - from.y) * t };
+        if (tipInPlatform(scene, point)) return true;
+    }
+    return false;
+}
+
+function scytheVault(scene, player, scythe, facing) {
+    const vault = { planted: false, launch: null };
+    let previous = null;
+    vault.step = () => {
+        const tip = scytheTip(scythe, facing);
+        const offset = { x: tip.x - player.x, y: tip.y - player.y };
+        if (previous && !vault.planted && !isGrounded(player) && tipSweptIntoPlatform(scene, player, previous, offset)) {
+            vault.planted = true;
+            scene.sound.play('slamimpact');
+        }
+        if (vault.planted && previous) {
+            const seconds = Math.max(scene.game.loop.delta, 1) / 1000;
+            let x = -(offset.x - previous.x) / seconds * SCYTHE_VAULT.pushScale;
+            let y = -(offset.y - previous.y) / seconds * SCYTHE_VAULT.pushScale;
+            const speed = Math.hypot(x, y);
+            if (speed > SCYTHE_VAULT.maxSpeed) {
+                x = x / speed * SCYTHE_VAULT.maxSpeed;
+                y = y / speed * SCYTHE_VAULT.maxSpeed;
+            }
+            if (speed > 1) {
+                vault.launch = { x, y };
+                player.setVelocity(x, y);
+            }
+        }
+        previous = offset;
+        return vault.planted;
+    };
+    return vault;
+}
+
 function tryGruelingSlam(api, scene, player, target, direction, currentTime) {
     const dtapDelay = 250;
     if (player.hitstun || player.freeze) return;
@@ -170,6 +229,7 @@ function tryGruelingSlam(api, scene, player, target, direction, currentTime) {
         const swing = { angle: 0 };
         let cancelled = false;
         const tweens = [];
+        const vault = scytheVault(scene, player, scythe, facing);
         const removeFollow = api.addSceneUpdateListener(scene, () => {
             if (!scythe.active || cancelled) return;
             if (player.hitstun || !player.active) {
@@ -182,6 +242,7 @@ function tryGruelingSlam(api, scene, player, target, direction, currentTime) {
                 return;
             }
             placeScythe(scythe, player, swing.angle, facing);
+            vault.step();
         });
         tweens.push(scene.tweens.add({
             targets: swing,
@@ -193,7 +254,13 @@ function tryGruelingSlam(api, scene, player, target, direction, currentTime) {
                 removeFollow();
                 placeScythe(scythe, player, SLAM.sweep, facing);
                 landGruelingSlam(api, scene, player, target, scythe, facing);
-                if (player.active && !player.hitstun) player.setVelocity(facing * SLAM.hop.x, -SLAM.hop.y);
+                if (player.active && !player.hitstun) {
+                    if (vault.launch) {
+                        player.setVelocity(vault.launch.x, vault.launch.y);
+                    } else {
+                        player.setVelocity(facing * SLAM.hop.x, -SLAM.hop.y);
+                    }
+                }
                 scene.time.delayedCall(SLAM.recoveryMs, () => {
                     player.canAttack = true;
                     player.isUsingSideSpecial = false;
@@ -299,6 +366,7 @@ function tryUpReap(api, scene, player, target, currentTime) {
         player.canAttack = true;
         player.isUsingSideSpecial = false;
     };
+    const vault = scytheVault(scene, player, scythe, facing);
     const removeFollow = api.addSceneUpdateListener(scene, () => {
         if (!scythe.active || cancelled) return;
         if (!player.active) {
@@ -310,6 +378,7 @@ function tryUpReap(api, scene, player, target, currentTime) {
             return;
         }
         placeScythe(scythe, player, swing.angle, facing);
+        if (!player.hitstun) vault.step();
     });
     tweens.push(scene.tweens.chain({
         targets: swing,
@@ -324,6 +393,7 @@ function tryUpReap(api, scene, player, target, currentTime) {
                     if (cancelled) return;
                     removeFollow();
                     placeScythe(scythe, player, UP_REAP.swingTo, facing);
+                    if (vault.launch && player.active && !player.hitstun) player.setVelocity(vault.launch.x, vault.launch.y);
                     landGruelingSlam(api, scene, player, target, scythe, facing, {
                         range: UP_REAP.range,
                         damage: UP_REAP.damage,
@@ -375,6 +445,7 @@ function tryWhirlDrop(api, scene, player, currentTime) {
     api.applySkin(scythe, player.skin);
     scene.objs.add(scythe);
     const startedAt = scene.time.now;
+    const vault = scytheVault(scene, player, scythe, facing);
     let whirl;
     if (canPlaySound(scene, WHIRL_DROP.sound)) {
         whirl = scene.sound.add(WHIRL_DROP.sound, { loop: true, rate: WHIRL_DROP.soundRate });
@@ -452,6 +523,12 @@ function tryWhirlDrop(api, scene, player, currentTime) {
         }
         player.setVelocity(player.body.velocity.x * WHIRL_DROP.keepX, WHIRL_DROP.fallSpeed);
         placeScythe(scythe, player, (now - startedAt) * WHIRL_DROP.spinPerMs, facing);
+        if (vault.step()) {
+            if (!vault.launch) player.setVelocity(0, 0);
+            fadeScythe(scene, scythe);
+            end();
+            return;
+        }
         for (const foe of api.getEnemies(scene, player)) {
             if (!foe.active || api.isInvincible(foe)) continue;
             const dx = Math.abs(foe.x - player.x);
@@ -1690,7 +1767,7 @@ function tryMowerLaunch(api, scene, player, victim, currentTime) {
             player.setVelocity(aim.x * MOWER_LAUNCH.speed, aim.y * MOWER_LAUNCH.speed);
             const bypass = { ignoreCanAttack: true, direction: aim, minDot: MOWER_LAUNCH.minDot };
             const foe = api.getEnemies(scene, player).find(enemy =>
-                api.attackIsElligible(player, enemy, MOWER_LAUNCH.hitRange, { ...bypass, silent: true }));
+                api.attackIsElligible(player, enemy, MOWER_LAUNCH.hitRange, { ...bypass, silent: true, showHitbox: true }));
             if (foe && api.strike(scene, player, foe, { special: true, ...MOWER_LAUNCH.hit, range: MOWER_LAUNCH.hitRange, bypass, direction: aim, singleTarget: true })) {
                 landed = true;
                 dashStartedAt = now - MOWER_LAUNCH.fastMs;

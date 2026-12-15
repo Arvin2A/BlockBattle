@@ -22,7 +22,7 @@ var navBox = null;
 var layout = []
 var selectedIndex = 0;
 var previousInput = {};
-const CHANGELOG_VERSION = "2026-12-13-1";
+const CHANGELOG_VERSION = "2026-12-14-3";
 const CHANGELOG_CHAPTERS = RELEASE_STAGES;
 const CHANGELOG_TAB = { y: 100, height: 34 };
 const CHAPTER_SELECT = { x: 370, width: 360, olderX: 150, newerX: 590, arrowWidth: 44, upcomingX: 760, upcomingWidth: 180 };
@@ -182,6 +182,18 @@ export class MenuScene extends Phaser.Scene {
                 name: "SAND ROCKMAN",
                 date: "12/11/26",
                 entries: [
+                    {
+                        title: "SCYTHE VAULT",
+                        body: "LANDSCAPER can climb now. In the air, if the tip of his white scythe digs into a platform during GRUELING SLAM, UP REAP or WHIRL DROP, it catches and the rest of the swing levers him the other way, like pushing off with a pole.\n\n Swing it down onto a ledge and you'll haul yourself up and over. The faster the tip is moving when it catches, the harder you fly, so it takes some practice."
+                    },
+                    {
+                        title: "HOOKER HOOKS",
+                        body: "HOOKER's smack down slams them into the ground so hard they bounce straight back up, and then he bats them away as hard as his combo finisher.\n\n He grabs ledges with his crowbar now, from twice as far away, and reels himself in.\n\n DAGGER's up and down special reaches a bit ahead of him again but has a narrower hitbox, and he keeps sliding instead of stopping for the slashes. Once the first slash lands, the whole combo always finishes.\n\n Dashing up with SLATE, DAGGER or TRAPPER doesn't launch you sky high anymore, and those dashes plus DOUBLE LUNGE go in a straight line no matter what you hold."
+                    },
+                    {
+                        title: "DAGGER AND DOUBLE LUNGE",
+                        body: "DAGGER's up and down special winds up for a moment, then darts a little further than before and pierces straight through fighters. He can't be hit from the windup until just after it ends. Whoever he pierces takes 3 quick stunning slashes at the end of the dart instead of a shove, and the last one pops them up in an arc the way he's facing, stunned for up to a second.\n\n LONGSWORD's DOUBLE LUNGE has a longer, faster first lunge, but the second lunge only comes out if the first one hits. Blocking it barely scratches your shield now, and it no longer shreds shields by hitting them every frame.\n\n The dash at the end of a ledge climb doesn't shred shields anymore either. HOOKER's grab winds up twice as slow, but if you grab right after blocking a hit it comes out faster than ever."
+                    },
                     {
                         title: "DEMOLITIONIST SLAMS",
                         body: "DEMOLITIONIST can't be hit while he winds up his crowbar slams on side, up and down special, right up until the slam lands. The slams can't be blocked anymore either, and he keeps facing the way he swung for the whole move.\n\n Parry a falling SUPER PRY platform and it flies straight back at the DEMOLITIONIST who threw it.\n\n DOUBLE LUNGE has 10% less knockback. SLEDGEHAMMER can't be hit during QUICKSLAM, and his charged swing gets cancelled properly when something interrupts it instead of landing anyway. Beating a CPU in an online lobby counts toward mastery and BOT MASTER now."
@@ -1352,7 +1364,7 @@ export class MenuScene extends Phaser.Scene {
 
         const changelogBlurb = addLinkText(this,
             40, 180,
-            "SAND ROCKMAN is here with sand slashes, a shattering GLASS FIST, dust devils and sinkholes. DEMOLITIONIST's crowbar slams can't be blocked now, achievements can pop mid-match, and CPUs below VERY HARD make human mistakes.",
+            "SAND ROCKMAN is here with sand slashes, a shattering GLASS FIST, dust devils and sinkholes. LANDSCAPER can vault off ledges with his scythe, HOOKER bats smacked foes away and hooks far ledges, and achievements can pop mid-match.",
             {
                 fontFamily: "VCROSD",
                 fontSize: "16px",

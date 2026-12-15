@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-14
+
+### Added
+- LANDSCAPER's SCYTHE VAULT: in the air, if the white scythe's tip digs into a platform during GRUELING SLAM, UP REAP or WHIRL DROP, it catches and levers him the opposite way the tip was moving (70% of its speed, up to 800, twice a jump). GRUELING SLAM uses the vault instead of its normal hop, and WHIRL DROP ends when it catches. On the ground nothing changes.
+
+### Changed
+- HOOKER's SMACK DOWN: the slam bounces the foe straight up instead of sideways, then HOOKER bats them with a combo-finisher hit (7% plus finisher knockback, unblockable). Without his crowbar it's the normal smack down.
+- HOOKER's ledge grab reaches twice as far (300px across, 300px below) and throws the crowbar grab at the ledge, then reels him in over 160ms.
+- DAGGER's UP / DOWN SPECIAL also reaches 110px ahead of him (with a narrower hitbox, about 45 degrees either side of the dart), has no hitfreeze, and doesn't stop him: he keeps sliding while the slashes land. Once the first slash lands, the other two and the arc always follow, even if the foe blocks or DAGGER is hit.
+- DAGGER's UP / DOWN SPECIAL (DASH): a 350ms windup, then the same-speed dart lasting 1.2x longer (156ms). He's invincible from the windup until 150ms after the move ends and passes through fighters. Whoever he pierces (reached ahead during the dart, up to 160px behind him at the end) takes 3 stunning slashes 50ms apart at the end of the dart (6%, 6%, 8%) instead of knockback. The last one launches them on a fixed uppercut arc toward DAGGER's facing (not scaled by KB), stunned for 500ms per point of KB multiplier, up to 1 second.
+- LONGSWORD's DOUBLE LUNGE: the first lunge lasts 1.5x longer and moves 1.5x faster (about 2.25x the distance), and the second lunge only happens if the first one hits. Each blocked lunge costs 0.15 shield.
+- HOOKER's grab windup is 500ms (was 250ms), or about 208ms if used within 600ms of blocking a hit.
+
+### Fixed
+- SLATE's up/down special, DAGGER's up/down special and TRAPPER's up special kept their full dash speed after ending, so you could fly very high or KO yourself. They now slow down when the dash ends, and any upward speed left is halved.
+- Those dashes and DOUBLE LUNGE now go in a straight line: holding or releasing up, jumping or letting go of the controls no longer bends them.
+- DOUBLE LUNGE and the ledge climb dash hit a blocking fighter's shield every frame, breaking it almost instantly. Each now hits a shield at most once per dash.
+
 ## 2026-12-13
 
 ### Added

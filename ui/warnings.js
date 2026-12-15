@@ -8,15 +8,7 @@ const STORAGE_KEY = 'blockBattleWarnings';
 const DEPTH = 6000;
 const PANEL = { x: 500, y: 300, width: 540, height: 280 };
 
-export const WARNINGS = {
-    tournamentRostering: {
-        version: '2026-12-07-1',
-        timesToShow: 3,
-        title: 'TOURNAMENT ROSTERING IS OPEN',
-        body: 'ROSTERING FOR THE TOURNAMENT STARTS TODAY. IF YOU HAVEN\'T SIGNED UP YET, DO IT QUICK: EMAIL ZAMANARVIN@SEWANHAKASCHOOLS.ORG BEFORE THE SPOTS FILL UP.',
-        proceedLabel: 'PROCEED'
-    }
-};
+export const WARNINGS = {};
 
 function loadShown() {
     try {

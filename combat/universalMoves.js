@@ -3,7 +3,7 @@
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
 import { GOLD_ARM_COLOR } from './skins.js';
-import { getMapPlatforms } from '../attacks.js';
+import { getMapPlatforms, handleSmackSlam } from '../attacks.js';
 import { landHit, strike } from './blueprints.js';
 import { getCharacterStat } from './characterStats.js';
 import { isInvincible } from './knockback.js';
@@ -14,6 +14,7 @@ import { consumePress } from '../input.js';
 import { resetHitPose } from './hitPose.js';
 import { drawEligibility, hitDebugEnabled } from './hitDebug.js';
 import { boxesOverlap, getHurtbox } from './eligibility.js';
+import { setAttackSprite, hideAttackSprite } from './attackSprite.js';
 
 export const SMACK = {
     range: 100,
@@ -381,7 +382,7 @@ function stepSmack(scene, attacker, dt, input) {
         if (!attacker.smack && !attacker.isUsingSideSpecial) attacker.canAttack = true;
     });
     landHit(scene, attacker, target, { ...smackHitSpec(), unblockable: true });
-    smackAftermath(scene, target, smack.dir, smack.groundTop);
+    if (!handleSmackSlam(scene, attacker, target, smack)) smackAftermath(scene, target, smack.dir, smack.groundTop);
 }
 
 export function smackHitSpec() {
@@ -397,7 +398,7 @@ export function smackHitSpec() {
     };
 }
 
-export function smackAftermath(scene, target, dir, groundTop) {
+export function smackAftermath(scene, target, dir, groundTop, arc = {}) {
     target.weaponHiddenBySmack = {
         impacted: true,
         hitAt: target.lastHitAt,
@@ -405,7 +406,7 @@ export function smackAftermath(scene, target, dir, groundTop) {
         leftGround: false,
         until: scene.time.now + SMACK.arcMs + 600
     };
-    startSmackArc(scene, target, dir);
+    startSmackArc(scene, target, dir, arc);
     target.flatSquash = { startedAt: scene.time.now };
     spawnDirtBurst(scene, target.x, groundTop, 16, 6, 10, 1.5);
     triggerScreenShake(scene, 6, 200);
@@ -423,6 +424,7 @@ function stepSmackWeapon(scene, player) {
 }
 
 function weaponHidden(player) {
+    if (player.ledge?.hook && !player.ledge.climbing) return false;
     return Boolean(player.weaponHiddenBySmack || player.weaponHiddenByMove || player.smack || player.ledge || player.armFx?.visible);
 }
 
@@ -528,7 +530,7 @@ export function getFlatSquash(player, now) {
     return 1 - Phaser.Math.Easing.Quadratic.InOut(t);
 }
 
-function findLedge(scene, player) {
+function findLedge(scene, player, reachX, belowY) {
     const body = player.body;
     const map = scene.gameState.map;
     let centerX;
@@ -541,13 +543,13 @@ function findLedge(scene, player) {
     for (const platform of getMapPlatforms(scene)) {
         const top = platform.body.top;
         const dy = player.y - top;
-        if (dy < -LEDGE.aboveY || dy > LEDGE.belowY) continue;
+        if (dy < -LEDGE.aboveY || dy > belowY) continue;
         for (const [cornerX, toward] of [[platform.body.left, 1], [platform.body.right, -1]]) {
             if (centerX !== null && (cornerX - centerX) * toward > 0) continue;
             const outside = (cornerX - player.x) * toward;
             if (outside < -body.width / 2) continue;
             const gap = Math.abs(player.x - cornerX) - body.width / 2;
-            if (gap > LEDGE.reachX) continue;
+            if (gap > reachX) continue;
             const taken = scene.gameState.players.some(other => other !== player &&
                 other.ledge?.platform === platform && other.ledge.toward === toward);
             if (taken) continue;
@@ -564,7 +566,15 @@ export function tryLedgeGrab(scene, player, opponent) {
     if (isUniversalBusy(player) || player.activeGrab || player.grabbedBy || player.isUsingSideSpecial) return false;
     if (player.ledgeUsed || now < (player.nextLedgeAt ?? 0)) return false;
     if (overAnyPlatform(scene, player)) return false;
-    const ledge = findLedge(scene, player);
+    let hook = getCharacterStat(player, 'ledgeHook', null);
+    if (player.weaponHiddenByMove) hook = null;
+    let reachX = LEDGE.reachX;
+    let belowY = LEDGE.belowY;
+    if (hook) {
+        reachX = hook.reachX;
+        belowY = hook.belowY;
+    }
+    const ledge = findLedge(scene, player, reachX, belowY);
     if (!ledge) return false;
 
     const hangX = ledge.cornerX - ledge.toward * (player.body.width / 2 + 1);
@@ -579,7 +589,8 @@ export function tryLedgeGrab(scene, player, opponent) {
         elapsed: 0,
         climbing: false,
         climbElapsed: 0,
-        invincibleBefore: player.invincibleUntil ?? 0
+        invincibleBefore: player.invincibleUntil ?? 0,
+        hook: null
     };
     player.ledgeUsed = true;
     player.hasDoubleJumped = false;
@@ -589,13 +600,71 @@ export function tryLedgeGrab(scene, player, opponent) {
     resetHitPose(player);
     player.body.allowGravity = false;
     player.setVelocity(0, 0);
-    player.setPosition(hangX, hangY);
-    playArm(scene, player, 'uni-ledgehang', ledge.toward);
+    if (hook) {
+        throwLedgeHook(player, hook);
+    } else {
+        player.setPosition(hangX, hangY);
+        playArm(scene, player, 'uni-ledgehang', ledge.toward);
+    }
     scene.sound.play('grab');
     return true;
 }
 
+function throwLedgeHook(player, config) {
+    const ledge = player.ledge;
+    ledge.hook = { config, from: { x: player.x, y: player.y }, elapsed: 0 };
+    aimLedgeHook(player);
+    setAttackSprite(player, config.anim);
+    player.atk.stop();
+    player.atk.setFrame(0);
+    player.atk.setAngle(player.atkAngleOverride);
+}
+
+function aimLedgeHook(player) {
+    const ledge = player.ledge;
+    const across = Math.max(1, (ledge.cornerX - player.x) * ledge.toward);
+    const rise = ledge.top - (player.y - 20);
+    const degrees = Phaser.Math.Clamp(Phaser.Math.RadToDeg(Math.atan2(rise, across)), -80, 80);
+    player.atkAngleOverride = ledge.toward * degrees;
+}
+
+function stepLedgeHook(player, dt) {
+    const ledge = player.ledge;
+    const hook = ledge.hook;
+    const config = hook.config;
+    hook.elapsed += dt;
+    aimLedgeHook(player);
+    player.atk.setVisible(true);
+    player.atk.setAngle(player.atkAngleOverride);
+    if (hook.elapsed < config.throwMs) {
+        const frame = Math.floor(config.holdFrame * hook.elapsed / config.throwMs);
+        player.atk.setFrame(frame);
+        player.setPosition(hook.from.x, hook.from.y);
+        return true;
+    }
+    player.atk.setFrame(config.holdFrame);
+    const t = Math.min(1, (hook.elapsed - config.throwMs) / config.pullMs);
+    const eased = Phaser.Math.Easing.Quadratic.In(t);
+    player.setPosition(
+        Phaser.Math.Linear(hook.from.x, ledge.hangX, eased),
+        Phaser.Math.Linear(hook.from.y, ledge.hangY, eased)
+    );
+    return t < 1;
+}
+
+function putAwayLedgeHook(player) {
+    const hook = player.ledge?.hook;
+    if (!hook || hook.putAway) return;
+    hook.putAway = true;
+    player.atkAngleOverride = null;
+    player.atkPose = null;
+    player.isAttacking = false;
+    player.atk.setAngle(0);
+    hideAttackSprite(player);
+}
+
 function endLedge(scene, player, { keepProtection = false } = {}) {
+    putAwayLedgeHook(player);
     const ledge = player.ledge;
     player.ledge = null;
     player.body.allowGravity = true;
@@ -624,6 +693,7 @@ export function ledgeDrop(scene, player) {
 export function ledgeClimb(scene, player) {
     const ledge = player.ledge;
     if (!ledge || ledge.climbing) return;
+    putAwayLedgeHook(player);
     ledge.climbing = true;
     ledge.climbElapsed = 0;
     ledge.invincibleBefore = player.invincibleUntil ?? 0;
@@ -643,6 +713,7 @@ function stepLedge(scene, player, opponent, input, dt) {
     }
     if (ledge.climbing) shrugOffStun(player);
     player.setVelocity(0, 0);
+    if (ledge.hook && !ledge.climbing && stepLedgeHook(player, dt)) return;
     if (!ledge.climbing) {
         ledge.elapsed += dt;
         player.setPosition(ledge.hangX, ledge.hangY);
@@ -715,13 +786,15 @@ function stepLedgeSlide(scene, player, opponent, dt) {
         return;
     }
     player.setVelocityX(slide.toward * LEDGE.slideSpeed);
-    if (slide.hit || !opponent?.active) return;
+    if (slide.hit || slide.blocked || !opponent?.active) return;
+    const opponentBlocking = Boolean(opponent.blocking);
     slide.hit = strike(scene, player, opponent, {
         ...LEDGE.slideHit,
         range: LEDGE.slideRange,
         direction: { x: slide.toward, y: 0 },
         bypass: { ignoreCanAttack: true }
     });
+    if (!slide.hit && opponentBlocking) slide.blocked = true;
 }
 
 export function updateUniversalMoves(scene, player, opponent, input) {

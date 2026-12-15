@@ -102,7 +102,7 @@ export function executeStateCommand(scene, players, command) {
             break;
 
         case Commands.UP:
-            if (cannotGroundJump(attacker)) break;
+            if (cannotGroundJump(attacker) || attacker.straightDash) break;
             resetHitPose(attacker);
             attacker.setVelocityY(jumpVelocity(attacker));
             kickSquash(attacker, SQUASH.jump);
@@ -110,7 +110,7 @@ export function executeStateCommand(scene, players, command) {
             break;
 
         case Commands.DOUBLE_UP:
-            if (isSuppressed(attacker)) break;
+            if (isSuppressed(attacker) || attacker.straightDash) break;
             resetHitPose(attacker);
             attacker.setVelocityY(jumpVelocity(attacker));
             attacker.doubleJumpEffect.setAlpha(1);
@@ -122,6 +122,7 @@ export function executeStateCommand(scene, players, command) {
             break;
 
         case Commands.DOWNSLAM:
+            if (attacker.straightDash) break;
             attacker.downslamming = true;
             attacker.downslamFx = true;
             attacker.afterimage = true;
@@ -135,12 +136,12 @@ export function executeStateCommand(scene, players, command) {
             break;
         case Commands.NONE:
             attacker.horizontalMovementActive = false;
-            if (attacker.willDecelerate && !inBlockPush(attacker)) {
+            if (attacker.willDecelerate && !inBlockPush(attacker) && !attacker.straightDash) {
                 decelerate(attacker);
             }
             break;
         case Commands.UP_CANCEL:
-            if (!attacker.keepsMomentum) attacker.setVelocityY(attacker.body.velocity.y / 2);
+            if (!attacker.keepsMomentum && !attacker.straightDash) attacker.setVelocityY(attacker.body.velocity.y / 2);
            
             break;
     }
