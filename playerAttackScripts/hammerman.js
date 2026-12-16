@@ -6,6 +6,8 @@ import { SIDE_SPECIAL_POWER } from '../gameSettings.js';
 import { planksLastForever } from '../modifiers.js';
 import { trackGrindHitbox } from '../combat/hitDebug.js';
 import { isGrounded, pinTarget } from '../combat/pin.js';
+import { smackAftermath, smackHitSpec } from '../combat/universalMoves.js';
+import { blockStyle, stopBlock } from '../combat/block.js';
 
 function attackAnim(attacker) {
     if (attacker.variant === 'SLEDGEHAMMER') {
@@ -136,6 +138,7 @@ function steelPlank(
     plank.finalStand = attacker.variant === 'SLEDGEHAMMER';
 
     plank.owner = attacker;
+    plank.blocksOwner = attacker.variant === 'SLEDGEHAMMER';
     scene.objs.add(plank);
     scene.planks.add(plank);
     attacker.steelPlanks.push(plank);
@@ -459,11 +462,43 @@ function quickslamDash(api, scene, attacker, target, animKey = 'sledgehammerquic
     });
 }
 
+const QUICKSLAM_WALL_BREAK = { reach: 250, height: 300 };
+
+function breakOwnWallsAhead(api, scene, attacker) {
+    if (!scene.planks) return;
+    const dirX = attacker.quickslamDirX || attacker.lastDir.x || 1;
+    let left = attacker.x;
+    if (dirX < 0) left = attacker.x - QUICKSLAM_WALL_BREAK.reach;
+    const area = new Phaser.Geom.Rectangle(left, attacker.y - QUICKSLAM_WALL_BREAK.height / 2, QUICKSLAM_WALL_BREAK.reach, QUICKSLAM_WALL_BREAK.height);
+    const walls = scene.planks.getChildren().filter(plank =>
+        plank.active && !plank.broken && plank.owner === attacker && plank.body?.enable &&
+        Phaser.Geom.Intersects.RectangleToRectangle(area, plank.body)
+    );
+    new Set(walls.map(plank => plank.plankParent ?? plank)).forEach(plank => {
+        plank.finalStand = false;
+        api.damagePlank(scene, plank, plank.health, attacker.x);
+    });
+}
+
+function quickslamBlockedSmack(api, scene, attacker, target, penaltyBefore) {
+    const now = scene.time.now;
+    if ((attacker.hitstunUntil ?? 0) > now || !target?.active || target.eliminated) return false;
+    if (blockStyle(target, 'fullyNegates')) return false;
+    attacker.blockPenaltyUntil = penaltyBefore;
+    stopBlock(scene, target);
+    if (!api.landHit(scene, attacker, target, { special: true, ...smackHitSpec(), unblockable: true })) return false;
+    smackAftermath(scene, target, attacker.quickslamDirX || attacker.lastDir.x || 1, target.body.bottom);
+    return true;
+}
+
 function quickslam1(api, scene, attacker, target) {
     //quickslam is a special attack that does less knockback and damage then the normal attack.
     //This is only for sledgehammer.
     //Used as a quick move that contrast's sledgehammer's slow, telegraphed, and easily punishable attacks.
-    const hit = attacker.variant === "SLEDGEHAMMER" && api.strike(scene, attacker, target, {
+    if (attacker.variant === "SLEDGEHAMMER") breakOwnWallsAhead(api, scene, attacker);
+    const blockedBefore = target?.lastBlockedHitAt;
+    const penaltyBefore = attacker.blockPenaltyUntil ?? 0;
+    let hit = attacker.variant === "SLEDGEHAMMER" && api.strike(scene, attacker, target, {
         special: true,
         range: 250,
         bypass: { ignoreCanAttack: true },
@@ -482,6 +517,8 @@ function quickslam1(api, scene, attacker, target) {
             });
         }
     });
+    const blocked = !hit && Boolean(target) && target.lastBlockedHitAt !== blockedBefore;
+    if (blocked) hit = quickslamBlockedSmack(api, scene, attacker, target, penaltyBefore);
     if (!hit) {
         attacker.combo = 0;
         api.startWhiffRecovery(scene, attacker, 'sledgehammerquickslam1', SLEDGE_WHIFF_STUN_MS.quickslam);

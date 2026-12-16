@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-16
+
+### Changed
+- SLEDGEHAMMER's THICK STEEL PLANK blocks his own attacks again (it had been letting them through since 2026-11-20). QUICKSLAM breaks his own wall instantly if it's in front of him within the slam's reach.
+- A blocked QUICKSLAM isn't fully stopped anymore: the blocker is knocked out of their block and gets the smack down effect instead (3%, squashed flat and bounced along the smack down arc, 980ms stun), with no follow-up. LONGSWORD's SWORD GUARD still stops it completely.
+- LONGSWORD can't attack or block during the lunge windup. Pressing attack no longer cancels the lunge, and blocking doesn't either.
+
 ## 2026-12-15
 
 ### Added

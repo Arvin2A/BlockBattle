@@ -274,6 +274,7 @@ function lungeWindup(api, scene, player, aim, release) {
     const facing = Math.sign(aim.x) || player.facingX || 1;
     const windup = { hitAt: player.lastHitAt, freezeUntil: scene.time.now + LUNGE_WINDUP.ms, startedAt: scene.time.now };
     player.lungeWindup = windup;
+    player.blockDisabled = true;
     player.facingX = facing;
     player.lastDir = { ...aim };
     player.aimLock = { ...aim };
@@ -290,12 +291,13 @@ function lungeWindup(api, scene, player, aim, release) {
     player.freezeUntil = Math.max(player.freezeUntil ?? 0, windup.freezeUntil);
     const interrupted = () => !player.active || player.eliminated || player.hitstun ||
         player.lastHitAt !== windup.hitAt || player.attackSequence !== sequence ||
-        player.blocking || player.ledge || player.grabbedBy;
+        player.ledge || player.grabbedBy;
     let removeWatch = null;
     const stop = () => {
         removeWatch?.();
         if (player.lungeWindup !== windup) return;
         player.lungeWindup = null;
+        player.blockDisabled = false;
         if (player.freezeUntil === windup.freezeUntil) player.freezeUntil = scene.time.now - 1;
         if (player.attackSequence !== sequence) return;
         player.isAttacking = false;
@@ -361,7 +363,7 @@ const PLUNGE = {
         hitstun: 400,
         hitFreeze: 70,
         sound: 'swordslash1',
-        knockback: { x: 350, y: 400 },
+        knockback: { x: 400, y: 200 },
         decelerateAfter: 900
     }
 };
@@ -1104,6 +1106,7 @@ export default {
         DAGGER: ['daggeratk', 'swordatktilt']
     },
     variantDemoIdle: { LONGSWORD: 'swordatk' },
+    attackBusy: player => Boolean(player.lungeWindup),
     armColor: 0x1e0f2d,
     impact: { style: 'sharp' },
     hitSounds: {
@@ -1115,7 +1118,7 @@ export default {
     variantStats: {
         DAGGER: { attackCooldown: 100, armColor: 0x222222 },
         LONGSWORD: {
-            block: { stunStartMs: 1100, stunFloorMs: 500, costScale: 1.5, regrowScale: 1.5, counter: true, deflects: true, sound: 'longswordparry', cueTexture: 'longswordblock' }
+            block: { stunStartMs: 1100, stunFloorMs: 500, costScale: 1.5, regrowScale: 1.5, counter: true, deflects: true, fullyNegates: true, sound: 'longswordparry', cueTexture: 'longswordblock' }
         }
     },
     // Nudges the attack sprite: x along the facing direction, y down the screen.

@@ -56,6 +56,7 @@ const DEFAULT_STYLE = {
     regrowScale: 1,
     counter: false,
     deflects: false,
+    fullyNegates: false,
     sound: 'block',
     cueTexture: 'blockshield'
 };
@@ -69,7 +70,7 @@ function isFrozen(scene) {
 }
 
 function canDefend(player, { midAttack = false } = {}) {
-    return player.active && !player.hitstun && !player.freeze && !player.ledge &&
+    return player.active && !player.hitstun && !player.freeze && !player.ledge && !player.blockDisabled &&
         !player.smack && !player.smackedBy && !player.activeGrab && !player.grabbedBy &&
         (!player.isAttacking || midAttack) && !player.isUsingSideSpecial;
 }

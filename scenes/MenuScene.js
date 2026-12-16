@@ -22,7 +22,7 @@ var navBox = null;
 var layout = []
 var selectedIndex = 0;
 var previousInput = {};
-const CHANGELOG_VERSION = "2026-12-15-6";
+const CHANGELOG_VERSION = "2026-12-16-1";
 const CHANGELOG_CHAPTERS = RELEASE_STAGES;
 const CHANGELOG_TAB = { y: 100, height: 34 };
 const CHAPTER_SELECT = { x: 370, width: 360, olderX: 150, newerX: 590, arrowWidth: 44, upcomingX: 760, upcomingWidth: 180 };
@@ -182,6 +182,10 @@ export class MenuScene extends Phaser.Scene {
                 name: "SAND ROCKMAN",
                 date: "12/11/26",
                 entries: [
+                    {
+                        title: "SLEDGEHAMMER WALLS",
+                        body: "SLEDGEHAMMER's own wall blocks his attacks again, but QUICKSLAM smashes straight through it.\n\n Blocking QUICKSLAM doesn't save you anymore. You still get squashed flat and bounced away like a smack down, just without the follow-up slam. LONGSWORD's SWORD GUARD is the exception and stops it cold.\n\n LONGSWORD can't attack or block while winding up a lunge, so pressing attack won't cancel it by accident anymore."
+                    },
                     {
                         title: "LOBBY CHAT (its kinda experiemental)",
                         body: "The online menu has a public chat now. Hit CHAT on the online home, quick 1v1 or lobby screen to open it. Everything is picked from ready-made messages in five tabs (GENERAL, LOBBY, QUEUE, INVITE and REPLY, for agreeing or saying no to someone), and everyone in the online menu sees them.\n\n Some messages name a player or an open lobby, which you pick at the bottom. Messages that name a lobby get a JOIN button so anyone can hop straight in. Your own messages show on the right.\n\n When someone names you, a bell shows up in the top left corner of the online menu, even if you're not on the chat screen. Click it to jump to the chat.\n\n Scroll the chat with the mouse wheel or the arrows. Don't want to see someone's messages? Pick them and hit MUTE.\n\n The X on the changelog sits neatly in the corner now, with the same outline as the other buttons."
@@ -1380,7 +1384,7 @@ export class MenuScene extends Phaser.Scene {
 
         const changelogBlurb = addLinkText(this,
             40, 180,
-            "SAND ROCKMAN is here with sand slashes, a shattering GLASS FIST, dust devils and sinkholes. LANDSCAPER vaults off ledges, SLEDGEHAMMER whiffs get punished, and the online menu has a public quick chat with pings.",
+            "SAND ROCKMAN is here with sand slashes, a shattering GLASS FIST, dust devils and sinkholes. SLEDGEHAMMER whiffs get punished but QUICKSLAM now smashes through blocks, and the online menu has a public quick chat with pings.",
             {
                 fontFamily: "VCROSD",
                 fontSize: "16px",
