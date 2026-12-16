@@ -1764,7 +1764,10 @@ export class OnlineLobbyScene extends Phaser.Scene {
 
         listen('status', message => {
             if (this.queueState !== 'found') {
-                this.setStatus(`Connected to ${getOnlineServerHost()}   |   ${message.online} online   |   ${message.waiting ?? message.online} waiting   |   ${message.quick ?? 0} in quick 1v1   |   ${message.lobbies ?? message.queued} open   |   ${message.matches} playing`);
+                const matchCount = message.matches ?? 0;
+                let matchLabel = 'matches going';
+                if (matchCount === 1) matchLabel = 'match going';
+                this.setStatus(`Connected to ${getOnlineServerHost()}   |   ${message.online} online   |   ${message.waiting ?? message.online} waiting   |   ${message.quick ?? 0} in quick 1v1   |   ${message.lobbies ?? message.queued} open   |   ${matchCount} ${matchLabel}`);
             }
             this.quickWaiting = message.quick ?? 0;
             this.refreshQuickCount();

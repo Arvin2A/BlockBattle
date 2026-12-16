@@ -251,7 +251,20 @@ function slowSwingRetract(attacker, animKey, slowdown = SWING_RETRACT.slowdown) 
     atk.on('animationupdate', onUpdate);
 }
 
-const SLEDGE_SWING_TIMING = { hitMs: 800, whooshMs: 750, recoveryMs: 2000 };
+const SWING_PULL_BACK = { frames: 7, frameRate: 16, speedup: 2 };
+const SWING_PULL_BACK_MS = SWING_PULL_BACK.frames * 1000 / SWING_PULL_BACK.frameRate;
+const SWING_PULL_SAVED_MS = SWING_PULL_BACK_MS - SWING_PULL_BACK_MS / SWING_PULL_BACK.speedup;
+const SLEDGE_SWING_TIMING = { hitMs: 800 - SWING_PULL_SAVED_MS, whooshMs: 750 - SWING_PULL_SAVED_MS, recoveryMs: 2000 - SWING_PULL_SAVED_MS };
+
+function quickPullBack(scene, attacker, animKey) {
+    const atk = attacker.atk;
+    const sequence = attacker.attackSequence;
+    atk.anims.msPerFrame = 1000 / (SWING_PULL_BACK.frameRate * SWING_PULL_BACK.speedup);
+    scene.time.delayedCall(SWING_PULL_BACK_MS / SWING_PULL_BACK.speedup, () => {
+        if (attacker.attackSequence !== sequence || atk.anims.currentAnim?.key !== animKey) return;
+        atk.anims.msPerFrame = 1000 / SWING_PULL_BACK.frameRate;
+    });
+}
 const CHARGED_VERYHARDSWING = { startFrame: 7, frameRate: 24, hitMs: 240, recoveryMs: 1500, damage: 0.50 };
 
 function chargedVeryhardSwing(api, scene, attacker, target, animKey) {
@@ -293,6 +306,7 @@ function interruptSwing(api, attacker) {
 function veryhardSwing(api, scene, attacker, target, animKey) {
     if (api.isChargedAttack(attacker) && api.chargeFraction(attacker) >= 1) return chargedVeryhardSwing(api, scene, attacker, target, animKey);
     api.setAttackSprite(attacker, animKey);
+    quickPullBack(scene, attacker, animKey);
     slowSwingRetract(attacker, animKey);
     const swingSequence = attacker.attackSequence;
     attacker.sledgeSwingBusy = true;
