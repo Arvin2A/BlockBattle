@@ -12,6 +12,7 @@ import { cleanName, cleanSkin, cleanDeviceId, cleanInviteCode, cleanMatchResult,
 import { MATCH_MODES, SLOTS, buildRoster, isValidMode } from '../matchModes.js';
 import { sanitizeOnlineModifiers } from '../modifiers.js';
 import { QUICK_CHAT_PHRASES, QuickChatLimiter } from '../mp/quickChat.js';
+import { LOBBY_CHAT, LOBBY_CHAT_PHRASES, LobbyChatLimiter, phraseNeeds, usesMentionGap } from '../mp/lobbyChat.js';
 import { createDiscordNotifier } from './discord.js';
 
 const CHAT_LATENCY_SLACK_MS = 300;
@@ -103,6 +104,7 @@ export class Lobby {
         this.queue = [];
         this.lobbies = new Map();
         this.matches = new Map();
+        this.chatHistory = [];
         this.statusTimer = setInterval(() => this.broadcastStatus(), 2000);
         this.silenceTimer = setInterval(() => this.dropSilentClients(), SILENCE_CHECK_MS);
     }
@@ -136,7 +138,8 @@ export class Lobby {
             messageCount: 0,
             messageWindow: Date.now(),
             lastSeen: Date.now(),
-            chatLimiter: new QuickChatLimiter(CHAT_LATENCY_SLACK_MS)
+            chatLimiter: new QuickChatLimiter(CHAT_LATENCY_SLACK_MS),
+            lobbyChatLimiter: new LobbyChatLimiter(CHAT_LATENCY_SLACK_MS)
         };
         this.clients.set(client.id, client);
         ws.owner = client;
@@ -411,6 +414,12 @@ export class Lobby {
                 break;
             case 'chat':
                 this.forwardChat(client, message);
+                break;
+            case 'menuChat':
+                this.menuChat(client, message);
+                break;
+            case 'menuChatHistory':
+                sendJson(client.ws, { t: 'menuChatHistory', messages: this.chatHistory });
                 break;
             case 'forfeit':
                 client.watching = null;
@@ -910,6 +919,52 @@ export class Lobby {
         });
         sendJson(client.ws, { t: 'inviteSent', tag: target.tag, name: target.name });
         this.log(`${client.name} invited ${target.name} to "${lobby.name}"`);
+    }
+
+    menuChat(client, message) {
+        if (!this.isInMenu(client)) return;
+        const phrase = LOBBY_CHAT_PHRASES.get(String(message.p ?? ''));
+        if (!phrase) return;
+        const needs = phraseNeeds(phrase);
+        const fail = msg => sendJson(client.ws, { t: 'menuChatFailed', msg });
+        let lobby = null;
+        if (needs.lobby) {
+            const room = this.lobbies.get(String(message.lobby ?? ''));
+            if (!room || room.private || room.tournament) {
+                fail('That lobby is not open anymore.');
+                return;
+            }
+            lobby = { id: room.id, name: room.name };
+        }
+        let player = null;
+        let target = null;
+        if (needs.player) {
+            target = [...this.clients.values()].find(other => other.tag === String(message.player ?? ''));
+            if (!target || target === client || !this.isInMenu(target)) {
+                fail('That player is not in the online menu anymore.');
+                return;
+            }
+            player = { name: target.name, tag: target.tag, account: target.account ?? null };
+        }
+        let targetKey = null;
+        if (target && usesMentionGap(phrase)) targetKey = target.id;
+        if (!client.lobbyChatLimiter.tryUse(Date.now(), targetKey)) {
+            fail('Slow down a little before sending another message.');
+            return;
+        }
+        const entry = {
+            id: randomId(6),
+            at: Date.now(),
+            p: phrase.id,
+            from: { name: client.name, tag: client.tag, account: client.account ?? null },
+            lobby,
+            player
+        };
+        this.chatHistory.push(entry);
+        if (this.chatHistory.length > LOBBY_CHAT.historySize) this.chatHistory.shift();
+        for (const other of this.clients.values()) {
+            if (this.isInMenu(other)) sendJson(other.ws, { t: 'menuChat', message: entry });
+        }
     }
 
     sendRooms(client) {

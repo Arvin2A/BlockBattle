@@ -26,6 +26,7 @@ import { getAccountName, getProfile } from '../mp/account.js';
 import { openOverlayScene } from '../ui/achievementsButton.js';
 import { chosenSkin, isGoldSkinEnabled, isGoldSkinUnlocked, setGoldSkinEnabled, skinTextureKey } from '../combat/skins.js';
 import { clipScrollablePanel } from '../ui/clipScroll.js';
+import { LobbyChat } from './OnlineLobbyChat.js';
 
 const SETTINGS_KEY = 'blockBattleOnline';
 const ROOMS_PER_PAGE = 4;
@@ -50,8 +51,11 @@ const MEMBER_STATUS = {
 };
 const MEMBER_STATUS_GAP = 10;
 const COPY_LINK = { x: PANEL.x, y: 146, width: PANEL.width, height: 30, copiedMs: 1500 };
+const CHAT_BUTTON = { x: PANEL_LEFT + 62, gap: 5 };
+const LOBBY_COPY_LINK = { left: CHAT_BUTTON.x + 60 + CHAT_BUTTON.gap };
+const WATCHES_PLAYERS = ['invite', 'chat'];
 const MODIFIER_LIST = { width: 520, height: 440, listHeight: 330, cardWidth: 440 };
-const SUB_SCREENS = ['create', 'stage', 'modifiers', 'browse', 'invite'];
+const SUB_SCREENS = ['create', 'stage', 'modifiers', 'browse', 'invite', 'chat'];
 const ROOM = { infoY: 210, playerYs: [242, 288], rowHeight: 38, bansY: 320, stageY: 352, viewersY: 392, closeArmMs: 2500 };
 const ROOM_STAGE_BUTTON = { width: 120, height: 26 };
 const ROOM_VIEWERS_BUTTON = { width: 200, height: 30 };
@@ -608,6 +612,9 @@ export class OnlineLobbyScene extends Phaser.Scene {
         this.buildInviteScreen();
         this.buildViewersScreen();
         this.buildTournamentScreen();
+        this.chat = new LobbyChat(this, { panel: PANEL, panelLeft: PANEL_LEFT, rowLeft: ROW_LEFT, rowRight: ROW_RIGHT, rowWidth: ROW_WIDTH });
+        const chatButton = this.chat.makeChatButton(CHAT_BUTTON.x, COPY_LINK.y);
+        ['home', 'quick', 'lobby'].forEach(screen => this.addToScreen(screen, chatButton, chatButton.icon));
         const panelBack = makeButton(this, PANEL_LEFT + 50, 146, 100, 30, '< BACK', () => this.goBack(), 17);
         SUB_SCREENS.forEach(screen => this.addToScreen(screen, panelBack));
 
@@ -639,8 +646,10 @@ export class OnlineLobbyScene extends Phaser.Scene {
 
     showScreen(name) {
         this.profileHovers?.forEach(hover => hover.setVisible(false));
-        if (this.screen === 'invite' && name !== 'invite') net.send({ t: 'watchPlayers', on: false });
-        if (name === 'invite' && this.screen !== 'invite') net.send({ t: 'watchPlayers', on: true });
+        const wasWatching = WATCHES_PLAYERS.includes(this.screen);
+        const willWatch = WATCHES_PLAYERS.includes(name);
+        if (wasWatching && !willWatch) net.send({ t: 'watchPlayers', on: false });
+        if (willWatch && !wasWatching) net.send({ t: 'watchPlayers', on: true });
         this.screen = name;
         const shown = new Set(this.screens[name] ?? []);
         Object.values(this.screens).flat().forEach(object => object.setVisible(shown.has(object)));
@@ -655,7 +664,8 @@ export class OnlineLobbyScene extends Phaser.Scene {
             lobby: '< > FIGHTER   ^ v VARIANT   ENTER READY / START   ESC LEAVE',
             invite: 'CLICK INVITE NEXT TO A PLAYER   ESC BACK TO LOBBY',
             viewers: 'EVERYONE WATCHING THIS TOURNAMENT MATCH   ESC BACK TO ROOM',
-            tournament: '< > FIGHTER   ^ v VARIANT   ENTER READY / START   ESC LEAVE'
+            tournament: '< > FIGHTER   ^ v VARIANT   ENTER READY / START   ESC LEAVE',
+            chat: 'PICK A TAB, THEN A MESSAGE   EVERYONE IN THE ONLINE MENU SEES IT   ESC BACK'
         };
         this.keyHint.setText(hints[name] ?? '');
         if (name === 'browse') this.refreshRooms();
@@ -669,6 +679,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
         if (name === 'invite') this.refreshInvite();
         if (name === 'tournament') this.refreshTournament();
         if (name === 'viewers') this.refreshViewers();
+        if (name === 'chat') this.chat.shown();
     }
 
     buildHomeScreen() {
@@ -850,7 +861,8 @@ export class OnlineLobbyScene extends Phaser.Scene {
             'VIEW MODIFIERS', () => this.openModifierList(), 12);
         this.viewModifiersButton.text.setColor(COLORS.accent);
         this.addToScreen('lobby', this.viewModifiersButton);
-        this.copyLinkButton = makeButton(this, COPY_LINK.x, COPY_LINK.y, COPY_LINK.width, COPY_LINK.height,
+        const lobbyLinkWidth = PANEL_RIGHT - LOBBY_COPY_LINK.left;
+        this.copyLinkButton = makeButton(this, PANEL_RIGHT - lobbyLinkWidth / 2, COPY_LINK.y, lobbyLinkWidth, COPY_LINK.height,
             'COPY INVITE LINK', () => this.copyInviteLink(), 17);
         this.copyLinkButton.text.setColor(COLORS.accent);
         this.addToScreen('lobby', this.copyLinkButton);
@@ -1756,6 +1768,10 @@ export class OnlineLobbyScene extends Phaser.Scene {
             }
             this.quickWaiting = message.quick ?? 0;
             this.refreshQuickCount();
+            if (!this.chatHistoryAsked) {
+                this.chatHistoryAsked = true;
+                net.send({ t: 'menuChatHistory' });
+            }
         });
         listen('queued', () => {
             this.queueState = 'queued';
@@ -1769,6 +1785,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
             this.lobby = null;
             if (wasTournament) this.fixLockedSelection();
             this.refreshQueue();
+            this.chat.refresh();
         });
         listen('rooms', message => {
             if (Array.isArray(message.rooms)) {
@@ -1778,6 +1795,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
             }
             this.refreshRooms();
             this.refreshBrowseCount();
+            this.chat.refresh();
         });
         listen('lobby', message => {
             this.joiningFromInvite = false;
@@ -1801,7 +1819,10 @@ export class OnlineLobbyScene extends Phaser.Scene {
             const full = this.lobby.members.length >= MATCH_MODES[this.lobby.mode].players;
             const canInvite = this.lobby.private && this.lobby.host && !full;
             if (this.screen === 'invite' && canInvite) this.refreshInvite();
-            else if (this.screen !== 'lobby') this.showScreen('lobby');
+            else if (this.screen === 'chat') {
+                this.chat.returnTo = 'lobby';
+                this.chat.refresh();
+            } else if (this.screen !== 'lobby') this.showScreen('lobby');
             else this.refreshLobby();
         });
         listen('players', message => {
@@ -1811,7 +1832,11 @@ export class OnlineLobbyScene extends Phaser.Scene {
                 this.waitingPlayers = [];
             }
             this.refreshInvite();
+            this.chat.refresh();
         });
+        listen('menuChat', message => this.chat.received(message.message));
+        listen('menuChatHistory', message => this.chat.history(message.messages));
+        listen('menuChatFailed', message => this.chat.fail(String(message.msg ?? '')));
         listen('inviteFailed', message => {
             this.invitesSent.delete(message.tag);
             this.setStatus(message.msg, COLORS.error);
@@ -3058,11 +3083,22 @@ export class OnlineLobbyScene extends Phaser.Scene {
             this.leaveRoom();
             return;
         }
+        if (this.screen === 'chat') {
+            this.showScreen(this.chatReturnScreen());
+            return;
+        }
         if (parents[this.screen]) {
             this.showScreen(parents[this.screen]);
             return;
         }
         this.goToMenu();
+    }
+
+    chatReturnScreen() {
+        const back = this.chat.returnTo;
+        if (back === 'lobby' && this.lobby && !this.lobby.tournament) return 'lobby';
+        if (back === 'quick' && this.queueState === 'queued') return 'quick';
+        return 'home';
     }
 
     goToMenu() {

@@ -27,6 +27,8 @@ export function preloadMenu() {
     this.load.image('settingsBtn', 'assets/ui/buttons/settingsBtn.png');
     this.load.image('pressedSettingsBtn', 'assets/ui/buttons/pressedSettingsBtn.png');
     this.load.image('uifade', 'assets/menu/uifade.png');
+    this.load.image('chatSymbol', 'assets/menu/chatsymbol.png');
+    this.load.image('notificationSymbol', 'assets/menu/notificationsymbol.png');
     this.load.audio('hover', 'audio/hover.wav');
     this.load.audio('buttonhover', 'audio/buttonhover.wav');
     this.load.audio('deny', 'audio/deny.wav');

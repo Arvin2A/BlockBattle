@@ -3,6 +3,8 @@
 ## 2026-12-15
 
 ### Added
+- Lobby chat: a public quick-chat mini-screen in the online menu (CHAT button with a new chat icon on the home, quick 1v1 and lobby screens). Messages are picked from five tabs (GENERAL, LOBBY, QUEUE, INVITE, REPLY), and some name a player or an open public lobby; lobby messages get a JOIN button. Your own messages show on the right, everyone else's on the left with their account name (or name and #tag for guests). It scrolls with the mouse wheel or the arrows, and players can be muted (saved in the browser). The server keeps the last 50 messages in memory and limits each player to one message per 2 seconds, 4 per 15 seconds, one mention per 7 seconds, including naming the same player again (REPLY messages skip this). You get at most one ping from the same player every 20 seconds; their messages still show and stay highlighted.
+- Chat pings: when someone names you, a bell (new notification icon) with a count appears in the top-left corner of the online menu on any screen, with a ping sound at most every 5 seconds. Clicking it opens the chat. Mentions are highlighted in the chat. Online protocol bumped to 28.
 - Account password resets: the owner can give an account a temporary password (`admin.sh reset-password`), which signs it out on every device. Logging in with it asks you to pick a new password. The login screen now says to ask the owner if you forget your password.
 
 ### Changed
@@ -18,6 +20,7 @@
 - MALLET's UP / DOWN SPECIAL (TRIPLE DASH) hitbox is half as wide and no longer has an extra box under him, so it only hits along the dash.
 
 ### Fixed
+- The changelog's X button sits inside the panel's corner and uses the black outline like other buttons (was a white outline, placed oddly).
 - HOOKER's smack down bounce used normal gravity instead of its slow float, so the foe landed before the bat. It now floats up slowly and gets batted near the top.
 
 ## 2026-12-14
