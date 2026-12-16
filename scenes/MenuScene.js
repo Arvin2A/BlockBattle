@@ -22,7 +22,7 @@ var navBox = null;
 var layout = []
 var selectedIndex = 0;
 var previousInput = {};
-const CHANGELOG_VERSION = "2026-12-14-3";
+const CHANGELOG_VERSION = "2026-12-15-5";
 const CHANGELOG_CHAPTERS = RELEASE_STAGES;
 const CHANGELOG_TAB = { y: 100, height: 34 };
 const CHAPTER_SELECT = { x: 370, width: 360, olderX: 150, newerX: 590, arrowWidth: 44, upcomingX: 760, upcomingWidth: 180 };
@@ -182,6 +182,18 @@ export class MenuScene extends Phaser.Scene {
                 name: "SAND ROCKMAN",
                 date: "12/11/26",
                 entries: [
+                    {
+                        title: "LONGSWORD WINDUP",
+                        body: "LONGSWORD's lunges are telegraphed now. LUNGE and DOUBLE LUNGE wind up first, frozen in place while he pulls his sword back.\n\n He can be hit during the windup, and getting hit cancels the lunge, so use them when there's room."
+                    },
+                    {
+                        title: "SLEDGEHAMMER WHIFFS",
+                        body: "Missing with SLEDGEHAMMER costs you now. Whiff QUICKSLAM and he's stuck for a second and a half, holding the slam before slowly hauling the hammer back up. A missed spike leaves him stuck for 0.7 seconds.\n\n DOWN SLAM is a real slam now. In the air he dives straight down, and he can't be hit until just after he lands. Anyone on the ground gets squashed flat like a pancake and stuck there, but win or miss he's stuck for a second and a half afterwards.\n\n Anyone squashed flat hides their weapon until they pop back up.\n\n He's planted while he recovers, so he won't slide and can't be shoved around, but hitting him still knocks him out of it.\n\n He also can't start a new attack or special until the one he's doing is finished.\n\n WHIRLWIND lifts him less the longer he's been in the air, down to half height after a second and a half, so it's a worse recovery late in a jump.\n\n MALLET's TRIPLE DASH only hits along a narrow path now, without the extra reach underneath him.\n\n SIPHONING REPAIR is now just REPAIR. Each strike heals a bit more, but landing it doesn't heal extra anymore.\n\n QUICKSLAM's slam back down always lands now and can't be blocked. It stuns a little longer, and for the same time no matter how hurt they are.\n\n HOOKER's smack down victims tumble as they float up, and the bounce actually floats slowly now, so the bat lands near the top."
+                    },
+                    {
+                        title: "FORGOT YOUR PASSWORD",
+                        body: "If you forget your account password, ask the game's owner for a temporary one. Log in with it and the game asks you to pick a new password."
+                    },
                     {
                         title: "SCYTHE VAULT",
                         body: "LANDSCAPER can climb now. In the air, if the tip of his white scythe digs into a platform during GRUELING SLAM, UP REAP or WHIRL DROP, it catches and the rest of the swing levers him the other way, like pushing off with a pole.\n\n Swing it down onto a ledge and you'll haul yourself up and over. The faster the tip is moving when it catches, the harder you fly, so it takes some practice."
@@ -1364,7 +1376,7 @@ export class MenuScene extends Phaser.Scene {
 
         const changelogBlurb = addLinkText(this,
             40, 180,
-            "SAND ROCKMAN is here with sand slashes, a shattering GLASS FIST, dust devils and sinkholes. LANDSCAPER can vault off ledges with his scythe, HOOKER bats smacked foes away and hooks far ledges, and achievements can pop mid-match.",
+            "SAND ROCKMAN is here with sand slashes, a shattering GLASS FIST, dust devils and sinkholes. LANDSCAPER vaults off ledges with his scythe, HOOKER bats tumbling foes away, and every SLEDGEHAMMER whiff gets punished.",
             {
                 fontFamily: "VCROSD",
                 fontSize: "16px",

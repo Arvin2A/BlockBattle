@@ -12,6 +12,9 @@ const USAGE = `BlockBattle admin commands (talks to the running server)
   admin.sh show <NAME>          a player's save, admin revision and removals
   admin.sh count <item>         how many accounts have it
   admin.sh items [filter]       every item you can grant or revoke
+  admin.sh reset-password <NAME> [--reason TEXT] [--yes]
+                                gives the account a temporary password and signs out all of its devices;
+                                the player has to pick a new password after logging in with it
 
 Items:
   ALPHA_TESTER                          any achievement id (same as achievement:ALPHA_TESTER)
@@ -143,6 +146,40 @@ async function runChange(socketPath, action, args) {
     if (done.backup) console.log(`Backup: ${done.backup}`);
 }
 
+async function runResetPassword(socketPath, args) {
+    let name = null;
+    let reason = '';
+    let yes = false;
+    for (let index = 0; index < args.length; index++) {
+        const arg = args[index];
+        if (arg === '--yes') {
+            yes = true;
+        } else if (arg === '--reason') {
+            index += 1;
+            if (index >= args.length) fail('--reason needs a value');
+            reason = args[index];
+        } else if (arg.startsWith('--')) {
+            fail(`Unknown option ${arg}\n\n${USAGE}`);
+        } else if (name === null) {
+            name = arg;
+        } else {
+            fail('Reset one account at a time.');
+        }
+    }
+    if (!name) fail('admin.sh reset-password <NAME> [--reason TEXT] [--yes]');
+    const preview = check(await request(socketPath, '/reset-password', { name, dryRun: true }));
+    console.log(`Account: ${preview.name}`);
+    if (!yes) {
+        console.log('\nDry run: nothing changed. Add --yes to reset this password.');
+        return;
+    }
+    const done = check(await request(socketPath, '/reset-password', { name, reason, dryRun: false }));
+    console.log(`\nTemporary password for ${done.name}: ${done.password}`);
+    console.log('Every device on this account is signed out now. Their progress stays on each device and merges back when they log in.');
+    console.log('After logging in with it, they have to pick a new password. Send it to them privately. It is not saved anywhere else.');
+    if (done.backup) console.log(`Backup: ${done.backup}`);
+}
+
 async function main() {
     const socketPath = process.env.BB_ADMIN_SOCKET;
     const [command, ...args] = process.argv.slice(2);
@@ -160,6 +197,8 @@ async function main() {
         if (!args[0]) fail('admin.sh count <item>');
         const counted = check(await request(socketPath, '/count', { item: args[0] }));
         console.log(`${counted.item}: ${counted.has} of ${counted.total} accounts`);
+    } else if (command === 'reset-password') {
+        await runResetPassword(socketPath, args);
     } else if (command === 'items') {
         const listed = check(await request(socketPath, '/items', {}));
         const filter = (args[0] ?? '').toLowerCase();

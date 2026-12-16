@@ -189,13 +189,18 @@ export class AccountScene extends Phaser.Scene {
         this.text(TOP + 92, `Sign in to keep a copy of your progress on the ${getHomeServerName()} server, so you can load it on any BLOCK BATTLE site. It still saves on this device too.`, 14, COLORS.muted);
         const name = this.field(TOP + 172, 'USERNAME', { maxLength: ACCOUNT.nameMax, onEnter: () => password.focus() });
         const password = this.field(TOP + 252, 'PASSWORD', { type: 'password', maxLength: ACCOUNT.passwordMax, onEnter: () => submit(logIn) });
-        this.text(TOP + 292, 'There\'s no password reset, so don\'t forget it.', 13, COLORS.muted);
+        this.text(TOP + 292, 'Forgot it? Ask the game\'s owner for a temporary password.', 13, COLORS.muted);
         const submit = action => {
             const cleanName = cleanAccountName(name.value);
             if (!cleanName) return this.say(ERRORS.bad_name, true);
             if (!isAccountPasswordValid(password.value)) return this.say(ERRORS.bad_password, true);
             const signingUp = action === signUp;
-            this.run(action(cleanName, password.value), () => {
+            const typedPassword = password.value;
+            this.run(action(cleanName, typedPassword), result => {
+                if (result.mustChange) {
+                    this.showChangePassword(typedPassword);
+                    return;
+                }
                 this.showMain();
                 let sayArg;
                 if (signingUp) {
@@ -238,26 +243,40 @@ export class AccountScene extends Phaser.Scene {
         }, 16);
     }
 
-    showChangePassword() {
+    showChangePassword(tempPassword = null) {
         this.clearView();
-        this.say('');
-        const oldPassword = this.field(TOP + 132, 'OLD PASSWORD', { type: 'password', maxLength: 200, onEnter: () => newPassword.focus() });
-        const newPassword = this.field(TOP + 212, 'NEW PASSWORD', { type: 'password', maxLength: ACCOUNT.passwordMax, onEnter: () => submit() });
-        newPassword.autocomplete = 'new-password';
-        this.text(TOP + 254, 'Other devices signed in to this account get signed out.', 13, COLORS.muted);
+        const forced = tempPassword !== null;
+        let oldPassword = null;
+        let newPassword;
         const submit = () => {
             if (!isAccountPasswordValid(newPassword.value)) return this.say(ERRORS.bad_password, true);
-            this.run(changePassword(oldPassword.value, newPassword.value), () => {
+            let oldValue = tempPassword;
+            if (!forced) oldValue = oldPassword.value;
+            this.run(changePassword(oldValue, newPassword.value), () => {
                 this.showMain();
                 this.say('PASSWORD CHANGED');
             });
         };
+        if (forced) {
+            this.say('YOU LOGGED IN WITH A TEMPORARY PASSWORD');
+            this.text(TOP + 120, 'Pick a new password to finish. The temporary one keeps working until you do.', 14, COLORS.muted);
+        } else {
+            this.say('');
+            oldPassword = this.field(TOP + 132, 'OLD PASSWORD', { type: 'password', maxLength: 200, onEnter: () => newPassword.focus() });
+        }
+        newPassword = this.field(TOP + 212, 'NEW PASSWORD', { type: 'password', maxLength: ACCOUNT.passwordMax, onEnter: () => submit() });
+        newPassword.autocomplete = 'new-password';
+        this.text(TOP + 254, 'Other devices signed in to this account get signed out.', 13, COLORS.muted);
         this.button(PANEL.x - 80, TOP + 310, 150, 'SAVE', submit);
-        this.button(PANEL.x + 80, TOP + 310, 150, 'CANCEL', () => {
+        let cancelLabel = 'CANCEL';
+        if (forced) cancelLabel = 'LATER';
+        this.button(PANEL.x + 80, TOP + 310, 150, cancelLabel, () => {
             this.showMain();
             this.say('');
         });
-        setTimeout(() => oldPassword.focus(), 0);
+        let firstField = newPassword;
+        if (oldPassword) firstField = oldPassword;
+        setTimeout(() => firstField.focus(), 0);
     }
 
     finish() {

@@ -3298,7 +3298,7 @@ function applyFreezeGravity(scene, player) {
     } else if (!player.body.allowGravity && !gravityHeldOff(player)) {
         player.body.allowGravity = true;
     }
-    if (player.body.gravity.y < 0 && scene.time.now - (player.grindFloatAt || -Infinity) > STALE_FLOAT_MS) {
+    if (player.body.gravity.y < 0 && !player.smackArc && scene.time.now - (player.grindFloatAt || -Infinity) > STALE_FLOAT_MS) {
         player.body.gravity.y = 0;
     }
 }

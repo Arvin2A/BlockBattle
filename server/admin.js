@@ -85,7 +85,17 @@ export function startAdminSocket({ socketPath, dataDir, accounts, lobby, log }) 
             if (!expanded || expanded.length !== 1) return [400, { error: 'bad_item', item: body.item }];
             return [200, { item: expanded[0], ...accounts.admin.count(expanded[0]) }];
         },
-        '/items': () => [200, { shortcuts: SAVE_ITEM_SHORTCUTS, items: listSaveItems() }]
+        '/items': () => [200, { shortcuts: SAVE_ITEM_SHORTCUTS, items: listSaveItems() }],
+        '/reset-password': async body => {
+            const found = accounts.admin.show(body.name);
+            if (!found) return [404, { error: 'not_found' }];
+            if (body.dryRun !== false) return [200, { name: found.name, dryRun: true }];
+            const backupFile = accounts.admin.backup();
+            const result = await accounts.admin.resetPassword(found.name);
+            writeLog({ action: 'reset-password', users: [result.name], reason: String(body.reason ?? '') });
+            lobby.notifyAccounts([result.name]);
+            return [200, { ...result, dryRun: false, backup: backupFile }];
+        }
     };
 
     const server = http.createServer(async (request, response) => {
@@ -101,7 +111,7 @@ export function startAdminSocket({ socketPath, dataDir, accounts, lobby, log }) 
             return;
         }
         try {
-            const [status, reply] = route(body);
+            const [status, reply] = await route(body);
             response.writeHead(status, headers).end(JSON.stringify(reply));
         } catch (error) {
             log(`Admin command failed: ${error.stack ?? error.message}`);

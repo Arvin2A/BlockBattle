@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-15
+
+### Added
+- Account password resets: the owner can give an account a temporary password (`admin.sh reset-password`), which signs it out on every device. Logging in with it asks you to pick a new password. The login screen now says to ask the owner if you forget your password.
+
+### Changed
+- SLEDGEHAMMER whiff punish: missing QUICKSLAM's first slam stuns him for 1.5 seconds, a missed spike for 0.7 seconds and DOWN SLAM always leaves him stuck for 1.5 seconds. He holds the slam's last frame, then plays it backwards to lift the hammer back up as the stun ends. He's pinned in place during it (no sliding, can't be shoved), but a real hit still knocks him out of it.
+- SLEDGEHAMMER can't start an attack, tilt, charge, special or smack down while another attack or special is still going.
+- QUICKSLAM's follow-up slam always lands on whoever the first slam hit and can't be blocked (it used to miss foes launched out of its reach at high KB). It stuns for a flat 624ms (was 400ms x1.3, reduced by the target's knockback resistance).
+- HOOKER's smack down bounce: the foe tumbles on the way up.
+- SLEDGEHAMMER's WHIRLWIND lifts him less the longer he's been in the air: full height (340px) from the ground or within 0.25s of leaving it, fading to half height after 1.5s airborne. Its hitbox is now a rectangle (115px to each side, 115px up, 165px down) that hits anyone whose body it touches, and it shows in the hitbox view.
+- SLEDGEHAMMER's DOWN SLAM is now a downslam: in the air he dives straight down (1400 speed) and slams as soon as someone is in its hitbox or he lands, bouncing off them the same as off the ground; on the ground he slams right away. He's invincible from the start until 150ms after impact and hops a little off the ground. Its hitbox is the same rectangle as WHIRLWIND (all around him, reaching further down) and shows in the hitbox view during the dive. Grounded foes in reach are squashed flat and pinned for a flat 700ms with no bounce; airborne foes get knocked down. Hit or miss, he's stuck for 1.5 seconds afterwards.
+- Fighters flattened by a smack down, DOWN SLAM or any other big squash hide their weapon and arms until they mostly pop back into shape.
+- LONGSWORD's LUNGE and DOUBLE LUNGE (side, up and down special) wind up for 650ms first, frozen in place while he pulls his sword back along the lunge line. He isn't invincible during it: a hit unfreezes him, he takes the knockback, and the lunge is cancelled (the cooldown still runs).
+- MALLET's SIPHONING REPAIR is now just REPAIR: each of its 3 strikes heals 4.75% KB (was 3.75%), and landing a strike no longer heals extra (was 18.75%).
+- MALLET's UP / DOWN SPECIAL (TRIPLE DASH) hitbox is half as wide and no longer has an extra box under him, so it only hits along the dash.
+
+### Fixed
+- HOOKER's smack down bounce used normal gravity instead of its slow float, so the foe landed before the bat. It now floats up slowly and gets batted near the top.
+
 ## 2026-12-14
 
 ### Added

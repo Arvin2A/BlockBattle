@@ -55,7 +55,7 @@ async function enter(route, name, password) {
     if (result.error) return result;
     writeAccount(result.name, result.token);
     takeServerSave(result, true);
-    return { name: result.name };
+    return { name: result.name, mustChange: result.mustChange === true };
 }
 
 export function signUp(name, password) {
@@ -113,6 +113,7 @@ async function checkForAdminChange() {
     const account = readAccount();
     if (!account || document.hidden) return;
     const result = await post('check', { token: account.token });
+    if (result.error === 'signed_out') clearAccount();
     if (Number.isInteger(result.rev) && result.rev > knownRev()) syncAccount();
 }
 

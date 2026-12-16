@@ -5,7 +5,7 @@
 
 set -euo pipefail
 
-APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+APP_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 DATA_DIR="${BB_DATA_DIR:-$APP_DIR/server-data}"
 SOCKET="${BB_ADMIN_SOCKET:-$DATA_DIR/admin.sock}"
 NODE="${NODE:-$(command -v node || echo /usr/bin/node)}"

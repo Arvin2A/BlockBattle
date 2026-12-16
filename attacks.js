@@ -676,6 +676,67 @@ function spikeLaunch(facing, speed, growth) {
     };
 }
 
+const WHIFF = { holdShare: 0.5, finishSlackMs: 50 };
+
+export function startWhiffRecovery(scene, attacker, animKey, stunMs) {
+    const anim = scene.anims.get(animKey);
+    if (!anim || !attacker.active || attacker.eliminated) return;
+    const stunEnd = scene.time.now + stunMs;
+    const hitAt = attacker.lastHitAt;
+    const sequence = attacker.attackSequence;
+    attacker.hitstunUntil = Math.max(attacker.hitstunUntil ?? 0, stunEnd);
+    attacker.attackBypassesHitstun = true;
+    attacker.whiffRecovery = true;
+    attacker.unpushableUntil = Math.max(attacker.unpushableUntil ?? 0, stunEnd);
+    attacker.setVelocityX(0);
+    const interrupted = () => !attacker.active || attacker.eliminated ||
+        attacker.lastHitAt !== hitAt || attacker.attackSequence !== sequence;
+    const pin = () => {
+        if (!attacker.whiffRecovery || !attacker.active) {
+            scene.events.off('update', pin);
+            return;
+        }
+        if (attacker.lastHitAt !== hitAt) {
+            attacker.unpushableUntil = 0;
+            scene.events.off('update', pin);
+            return;
+        }
+        attacker.setVelocityX(0);
+    };
+    scene.events.on('update', pin);
+    const finish = () => {
+        if (!attacker.whiffRecovery) return;
+        attacker.whiffRecovery = false;
+        scene.events.off('update', pin);
+        if (!attacker.active || attacker.attackSequence !== sequence) return;
+        attacker.attackBypassesHitstun = false;
+        attacker.isAttacking = false;
+        hideAttackSprite(attacker);
+    };
+    const reverse = () => {
+        if (interrupted()) return finish();
+        attacker.atk.once(`animationcomplete-${animKey}`, finish);
+        const reverseMs = Math.max(1, stunEnd - scene.time.now);
+        attacker.atk.playReverse({ key: animKey, frameRate: anim.frames.length * 1000 / reverseMs });
+        scene.time.delayedCall(Math.max(0, stunEnd - scene.time.now) + WHIFF.finishSlackMs, finish);
+    };
+    const holdLastFrame = () => {
+        if (interrupted()) return finish();
+        const lastFrame = anim.frames[anim.frames.length - 1];
+        attacker.atk.stop();
+        attacker.atk.setTexture(lastFrame.textureKey, lastFrame.textureFrame);
+        attacker.atk.setVisible(true);
+        attacker.isAttacking = true;
+        attacker.attackBypassesHitstun = true;
+        scene.time.delayedCall(Math.max(0, stunEnd - scene.time.now) * WHIFF.holdShare, reverse);
+    };
+    if (attacker.atk.anims.isPlaying && attacker.atk.anims.currentAnim?.key === animKey) {
+        attacker.atk.once(`animationcomplete-${animKey}`, holdLastFrame);
+    } else {
+        holdLastFrame();
+    }
+}
+
 export function spikeAttack(scene, attacker, target, animKey, options = {}) {
     if (!attacker.canAttack || attacker.hitstun) return false;
     const {
@@ -684,6 +745,7 @@ export function spikeAttack(scene, attacker, target, animKey, options = {}) {
         recoveryMs = SPIKE.recoveryMs,
         animScale = 1,
         windupSound = null,
+        whiffStunMs = 0,
         hitstunScale = SPIKE.hitstunScale,
         hit = {}
     } = options;
@@ -750,7 +812,7 @@ export function spikeAttack(scene, attacker, target, animKey, options = {}) {
         endDive();
         poseTween?.stop();
         if (!attacker.active) return;
-        if (!attacker.atk.anims.isPlaying) {
+        if (!attacker.atk.anims.isPlaying && !attacker.whiffRecovery) {
             attacker.isAttacking = false;
             hideAttackSprite(attacker);
         }
@@ -779,6 +841,7 @@ export function spikeAttack(scene, attacker, target, animKey, options = {}) {
             knockback: spikeLaunch(facing, launchSpeed, launchGrowth)
         });
         if (!landed) attacker.combo = 0;
+        if (!landed && whiffStunMs) startWhiffRecovery(scene, attacker, animKey, whiffStunMs);
         if (landed && hitstunScale !== 1) {
             const now = scene.time.now;
             getEnemies(scene, attacker)
@@ -1138,7 +1201,7 @@ export function atChargeSpeed(player) {
 }
 
 function canChargeAttack(player, { anySpeed = false } = {}) {
-    return !player.isBot && !player.combo && (anySpeed || atChargeSpeed(player)) && !player.activeGrab && !usesToggleAttack(player) &&
+    return !player.isBot && !player.combo && !attackBusy(player) && (anySpeed || atChargeSpeed(player)) && !player.activeGrab && !usesToggleAttack(player) &&
         getCharacterStat(player, 'canChargeAttacks', true) &&
         player.canAttack && !player.hitstun && player.scene.time.now >= (player.nextAttackTime ?? 0);
 }
@@ -1458,6 +1521,7 @@ export function slowWhileAttacking(scene, player, scale, ms) {
 }
 
 const sharedAttackHelpers = {
+    startWhiffRecovery,
     chargeFraction,
     chargeFrameIndex,
     chargeReachX,
@@ -1544,8 +1608,12 @@ const sharedAttackHelpers = {
     )
 };
 
+export function attackBusy(attacker) {
+    return Boolean(getCharacterScript(attacker)?.attackBusy?.(attacker));
+}
+
 function attackLocked(scene, attacker) {
-    return scene.time.now < (attacker.attackLockedUntil ?? 0) || isSuppressed(attacker);
+    return scene.time.now < (attacker.attackLockedUntil ?? 0) || isSuppressed(attacker) || attackBusy(attacker);
 }
 
 export function handleAttack(scene, attacker, victim) {
@@ -1612,7 +1680,7 @@ function specialLockedBySmack(scene, attacker) {
 }
 
 export function handleDirSpecial(scene, attacker, direction, currentTime, victim, force = false) {
-    if (specialLockedBySmack(scene, attacker)) return;
+    if (specialLockedBySmack(scene, attacker) || attackBusy(attacker)) return;
     const characterScript = getCharacterScript(attacker);
     if (force) attacker.lastTap[direction] = currentTime - 1;
     return characterScript?.handleDirSpecial(
@@ -1629,7 +1697,7 @@ export function hasDownSpecial(attacker) {
 }
 
 export function handleNeutralSpecial(scene, attacker, victim) {
-    if (specialLockedBySmack(scene, attacker)) return;
+    if (specialLockedBySmack(scene, attacker) || attackBusy(attacker)) return;
     const characterScript = getCharacterScript(attacker);
     const variantHandler = characterScript?.variantNeutralSpecials?.[attacker.variant];
     const handler = variantHandler ?? characterScript?.handleNeutralSpecial;
@@ -1637,6 +1705,7 @@ export function handleNeutralSpecial(scene, attacker, victim) {
 }
 
 export function handleDirSpecialAttack(scene, attacker, victim) {
+    if (attackBusy(attacker)) return;
     return getCharacterScript(attacker)?.handleDirSpecialAttack?.(
         sharedAttackHelpers, scene, attacker, victim
     );

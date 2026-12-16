@@ -7,6 +7,7 @@ import { applySkin } from '../combat/skins.js';
 import { SIDE_SPECIAL_POWER } from '../gameSettings.js';
 import { kickSquash, SQUASH } from '../combat/squash.js';
 import { overAnyPlatform, smackAftermath } from '../combat/universalMoves.js';
+import { startTumble } from '../combat/hitPose.js';
 
 function tilt(api, scene, attacker, victim, xMul, yMul, kbTime) {
     api.tiltAttack(scene, attacker, victim, {
@@ -751,6 +752,7 @@ function smackBat(api, scene, attacker, target, smack) {
     if (weaponless(attacker)) return false;
     smackAftermath(scene, target, smack.dir, smack.groundTop, SMACK_BAT.bounce);
     const windupMs = SMACK_BAT.windupMs;
+    startTumble(target, smack.dir, windupMs + SMACK_BAT.holdPastBatMs);
     target.hitstunUntil = Math.max(target.hitstunUntil ?? 0, scene.time.now + windupMs + SMACK_BAT.holdPastBatMs);
     attacker.facingX = smack.dir;
     const releaseCharge = api.playChargeWindup(scene, attacker, windupMs);

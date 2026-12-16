@@ -3,7 +3,7 @@
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
 import { GOLD_ARM_COLOR } from './skins.js';
-import { getMapPlatforms, handleSmackSlam } from '../attacks.js';
+import { attackBusy, getMapPlatforms, handleSmackSlam } from '../attacks.js';
 import { landHit, strike } from './blueprints.js';
 import { getCharacterStat } from './characterStats.js';
 import { isInvincible } from './knockback.js';
@@ -48,7 +48,8 @@ export const FLAT_SQUASH = {
     holdMs: 1000,
     easeMs: 250,
     width: 0.6,
-    height: 0.65
+    height: 0.65,
+    hideWeaponAbove: 0.5
 };
 
 export const LEDGE = {
@@ -150,6 +151,7 @@ export function canSmackDown(scene, attacker, target) {
     if (scene.time.now < (attacker.nextSmackAt ?? 0)) return false;
     if (!isGrounded(attacker) || attacker.hitstun || attacker.freeze || attacker.isAttacking) return false;
     if (isUniversalBusy(attacker) || attacker.activeGrab || attacker.grabbedBy || attacker.isUsingSideSpecial) return false;
+    if (attackBusy(attacker)) return false;
     return true;
 }
 
@@ -425,6 +427,7 @@ function stepSmackWeapon(scene, player) {
 
 function weaponHidden(player) {
     if (player.ledge?.hook && !player.ledge.climbing) return false;
+    if (player.flatSquash && getFlatSquash(player, player.scene.time.now) > FLAT_SQUASH.hideWeaponAbove) return true;
     return Boolean(player.weaponHiddenBySmack || player.weaponHiddenByMove || player.smack || player.ledge || player.armFx?.visible);
 }
 

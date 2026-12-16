@@ -268,6 +268,60 @@ function lungePush(api, scene, attacker, target, animKey) {
     api.recoverAfterAttack(scene, attacker);
 }
 const LUNGE = { speed: 900, dashMs: 333, hideMs: 270, endSlowdown: 3 };
+const LUNGE_WINDUP = { ms: 650, pullPx: 28, ease: 'Quad.easeOut' };
+
+function lungeWindup(api, scene, player, aim, release) {
+    const facing = Math.sign(aim.x) || player.facingX || 1;
+    const windup = { hitAt: player.lastHitAt, freezeUntil: scene.time.now + LUNGE_WINDUP.ms, startedAt: scene.time.now };
+    player.lungeWindup = windup;
+    player.facingX = facing;
+    player.lastDir = { ...aim };
+    player.aimLock = { ...aim };
+    api.setAttackSprite(player, 'swordatk');
+    player.atk.stop();
+    player.atk.setFrame(0);
+    const angle = facing * Math.atan2(aim.y, Math.abs(aim.x)) * 180 / Math.PI;
+    player.atkAngleOverride = angle;
+    player.atk.setAngle(angle);
+    const sequence = player.attackSequence;
+    const pose = player.atkPose;
+    const base = { dx: pose.dx, dy: pose.dy };
+    const ease = Phaser.Tweens.Builders.GetEaseFunction(LUNGE_WINDUP.ease);
+    player.freezeUntil = Math.max(player.freezeUntil ?? 0, windup.freezeUntil);
+    const interrupted = () => !player.active || player.eliminated || player.hitstun ||
+        player.lastHitAt !== windup.hitAt || player.attackSequence !== sequence ||
+        player.blocking || player.ledge || player.grabbedBy;
+    let removeWatch = null;
+    const stop = () => {
+        removeWatch?.();
+        if (player.lungeWindup !== windup) return;
+        player.lungeWindup = null;
+        if (player.freezeUntil === windup.freezeUntil) player.freezeUntil = scene.time.now - 1;
+        if (player.attackSequence !== sequence) return;
+        player.isAttacking = false;
+        player.atkAngleOverride = null;
+        player.aimLock = null;
+        api.hideAttackSprite(player);
+    };
+    removeWatch = api.addSceneUpdateListener(scene, () => {
+        if (player.lungeWindup !== windup || interrupted()) {
+            stop();
+            return;
+        }
+        const pull = LUNGE_WINDUP.pullPx * ease(Math.min(1, (scene.time.now - windup.startedAt) / LUNGE_WINDUP.ms));
+        pose.dx = base.dx - aim.x * pull;
+        pose.dy = base.dy - aim.y * pull;
+        player.atk.setAngle(angle);
+    });
+    scene.time.delayedCall(LUNGE_WINDUP.ms, () => {
+        if (player.lungeWindup !== windup) return;
+        const cancelled = interrupted();
+        stop();
+        if (cancelled) return;
+        if (player.sheathed) setSheathed(player, false);
+        release();
+    });
+}
 
 const QUICKSTEP = {
     vanishMs: 180,
@@ -822,10 +876,21 @@ function releaseCarried(foe) {
 }
 
 function tryLungeCombo(api, scene, player, direction, currentTime) {
-    if (player.hitstun || player.freeze || player.lungeCombo) return;
+    if (player.hitstun || player.freeze || player.lungeCombo || player.lungeWindup) return;
     if (currentTime < player.nextSideSpecialTime) return;
     api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
-    const dirX = player.lastDir.x || player.facingX || 1;
+    const dirX = Math.sign(player.lastDir.x) || player.facingX || 1;
+    let dirY;
+    if (direction === 'up') {
+        dirY = -1;
+    } else {
+        dirY = 1;
+    }
+    const aim = { x: dirX * Math.cos(LUNGE_COMBO.angle), y: dirY * Math.sin(LUNGE_COMBO.angle) };
+    lungeWindup(api, scene, player, aim, () => startLungeCombo(api, scene, player, direction, dirX));
+}
+
+function startLungeCombo(api, scene, player, direction, dirX) {
     let dirY;
     if (direction === 'up') {
         dirY = -1;
@@ -976,52 +1041,55 @@ function tryLunge(api, scene, player, direction, currentTime, animKey = 'swordat
     const dtapDelay = 250;
     const lungecd = player.dirSpecialCooldown;
 
-    if (player.hitstun || player.freeze) return;
+    if (player.hitstun || player.freeze || player.lungeWindup) return;
     if (currentTime < player.nextSideSpecialTime) return;
 
     if (currentTime - player.lastTap[direction] < dtapDelay || player.isBot) {
-        api.setAttackSprite(player, animKey);
-        player.atk.y = player.y + player.lastDir.y * 50 + api.getAttackSpriteOffset(player).y;
-        player.isUsingSideSpecial = true;
-        player.afterimage = true;
-        player.hasHitSideSpecial = false;
-        player.hasDamagedPlanksThisDash = false;
-
-        if (player.lastDir.y < 0) {
-            player.atk.setAngle(90);
-        } else if (player.lastDir.y > 0) {
-            player.atk.setAngle(-90);
-        } else {
-            player.atk.setAngle(0);
-        }
         let side;
         if (direction === 'left') {
             side = -1;
         } else {
             side = 1;
         }
-        player.setVelocityX(side * LUNGE.speed);
-        player.lungeSide = side;
-        player.lungeTurned = false;
-        player.clipThroughPlayers = true;
-
         api.startSideSpecialCooldown(player, currentTime, lungecd);
-        scene.sound.play('lunge');
-
-        scene.time.delayedCall(LUNGE.dashMs, () => {
-            player.isUsingSideSpecial = false;
-            player.afterimage = false;
-            player.clipThroughPlayers = false;
-            if (!player.hitstun) player.setVelocityX(player.body.velocity.x / LUNGE.endSlowdown);
-            player.lungeSide = 0;
-        });
-
-        scene.time.delayedCall(LUNGE.hideMs, () => {
-            api.hideAttackSprite(player);
-        });
+        lungeWindup(api, scene, player, { x: side, y: 0 }, () => startSideLunge(api, scene, player, side, animKey));
     }
     player.lastTap[direction] = currentTime;
+}
 
+function startSideLunge(api, scene, player, side, animKey) {
+    api.setAttackSprite(player, animKey);
+    player.atk.y = player.y + player.lastDir.y * 50 + api.getAttackSpriteOffset(player).y;
+    player.isUsingSideSpecial = true;
+    player.afterimage = true;
+    player.hasHitSideSpecial = false;
+    player.hasDamagedPlanksThisDash = false;
+
+    if (player.lastDir.y < 0) {
+        player.atk.setAngle(90);
+    } else if (player.lastDir.y > 0) {
+        player.atk.setAngle(-90);
+    } else {
+        player.atk.setAngle(0);
+    }
+    player.setVelocityX(side * LUNGE.speed);
+    player.lungeSide = side;
+    player.lungeTurned = false;
+    player.clipThroughPlayers = true;
+
+    scene.sound.play('lunge');
+
+    scene.time.delayedCall(LUNGE.dashMs, () => {
+        player.isUsingSideSpecial = false;
+        player.afterimage = false;
+        player.clipThroughPlayers = false;
+        if (!player.hitstun) player.setVelocityX(player.body.velocity.x / LUNGE.endSlowdown);
+        player.lungeSide = 0;
+    });
+
+    scene.time.delayedCall(LUNGE.hideMs, () => {
+        api.hideAttackSprite(player);
+    });
 }
 
 export default {

@@ -4,6 +4,8 @@
 
 import { SIDE_SPECIAL_POWER } from '../gameSettings.js';
 import { planksLastForever } from '../modifiers.js';
+import { trackGrindHitbox } from '../combat/hitDebug.js';
+import { isGrounded, pinTarget } from '../combat/pin.js';
 
 function attackAnim(attacker) {
     if (attacker.variant === 'SLEDGEHAMMER') {
@@ -173,7 +175,7 @@ const MALLET_SWING = {
     victimShake: 8,
     shieldCost: 0.2,
     sound: 'hammerhit',
-    knockback: { x: 450, y: 300 },
+    knockback: { x: 350, y: 200 },
     decelerateAfter: 1000,
     missSound: 'miss'
 };
@@ -191,8 +193,11 @@ const SLEDGEHAMMER_SWING = {
     decelerateAfter: 1000
 };
 
+const SLEDGE_WHIFF_STUN_MS = { quickslam: 1500, spike: 700, downSlam: 1500 };
+
 const SLEDGEHAMMER_SPIKE = {
     animScale: 0.6,
+    whiffStunMs: SLEDGE_WHIFF_STUN_MS.spike,
     launchSpeed: 900,
     launchGrowth: true,
     recoveryMs: 700,
@@ -357,8 +362,7 @@ function tryAttack3(api, scene, attacker, target, animKey, thirdAnimKey) {
 
     attacker.nextAttackTime = scene.time.now + 400; // Attack cooldown
 }
-const REPAIR_BASE_HEAL = 0.0375;
-const REPAIR_SIPHON_HEAL = 0.1875;
+const REPAIR_HEAL = 0.0475;
 function tryRepair(api, scene, player, target, direction, currentTime) {
     const dtapDelay = 250;
     const repairCD = player.dirSpecialCooldown;
@@ -378,12 +382,8 @@ function tryRepair(api, scene, player, target, direction, currentTime) {
 
         const repairStrike = () => {
             scene.sound.play("repair");
-            const hasAttacked = api.pushAttack(scene, player, target, null, { special: true });
-            if (hasAttacked) {
-                player.KBmultiplier -= REPAIR_SIPHON_HEAL;
-            } else {
-                player.KBmultiplier -= REPAIR_BASE_HEAL;
-            }
+            api.pushAttack(scene, player, target, null, { special: true });
+            player.KBmultiplier -= REPAIR_HEAL;
             spawnRepairBox();
         };
         const unlockAim = api.lockAimDuringWindup(player);
@@ -404,7 +404,7 @@ function tryRepair(api, scene, player, target, direction, currentTime) {
 }
 // Quickslam's first hit pops the target straight up for the follow-up jump.
 const QUICKSLAM_POWER = SIDE_SPECIAL_POWER;
-const QUICKSLAM_HITSTUN_SCALE = 1.3;
+const QUICKSLAM2_HITSTUN_MS = 400 * 1.3 * 1.2;
 function quickslamLaunchUp({ attacker, kb, damageScale, grounded, side }) {
     let dirY;
     if (attacker.lastDir.y === 0) {
@@ -482,7 +482,10 @@ function quickslam1(api, scene, attacker, target) {
             });
         }
     });
-    if (!hit) attacker.combo = 0;
+    if (!hit) {
+        attacker.combo = 0;
+        api.startWhiffRecovery(scene, attacker, 'sledgehammerquickslam1', SLEDGE_WHIFF_STUN_MS.quickslam);
+    }
     api.clearQueuedStunTimers(scene, attacker, target);
 
     scene.sound.play('sledgewhoosh');
@@ -567,7 +570,6 @@ function quickslamFollowUp(api, scene, attacker) {
     return true;
 }
 const QUICKSLAM2_LOCK_MS = 250;
-const QUICKSLAM2_REACH = { range: 280, minDot: 0.5 };
 
 function aimAt(attacker, target) {
     const dx = target.x - attacker.x;
@@ -584,16 +586,15 @@ function quickslam2(api, scene, attacker, target, animKey = 'sledgehammerquicksl
     });
     //The second quickslam is the aerial version, instead of sending the target flying up, it sends them flying down.
     api.afterWindup(scene, attacker, 50, () => {
-        let aim;
-        if (target?.active) {
-            aim = aimAt(attacker, target);
-        } else {
-            aim = attacker.lastDir;
+        if (!target?.active || target.eliminated) {
+            attacker.combo = 0;
+            attacker.canAttack = true;
+            return;
         }
-        const hit = api.strike(scene, attacker, target, {
+        const hit = api.landHit(scene, attacker, target, {
             special: true,
-            range: QUICKSLAM2_REACH.range,
-            bypass: { ignoreCanAttack: true, allowTargetBelow: true, direction: aim, minDot: QUICKSLAM2_REACH.minDot },
+            unblockable: true,
+            direction: aimAt(attacker, target),
             damage: 0.25 * QUICKSLAM_POWER,
             hitstun: 400,
             hitstunGrowth: false,
@@ -605,69 +606,134 @@ function quickslam2(api, scene, attacker, target, animKey = 'sledgehammerquicksl
             onHit: () => scene.sound.play('damn', { volume: 2 })
         });
         if (!hit) attacker.combo = 0;
-        else api.stretchHitstun(scene, target, QUICKSLAM_HITSTUN_SCALE);
+        else target.hitstunUntil = scene.time.now + QUICKSLAM2_HITSTUN_MS;
         attacker.canAttack = true;
         api.clearQueuedStunTimers(scene, attacker, target);
     });
 }
 const SLEDGE_DOWN_SLAM = {
-    range: 200,
-    extraDownReach: 50,
-    minDot: 0.2,
     aim: { x: 0.8, y: 0.6 },
     damage: 0.15,
     hitstun: 350,
     hitFreeze: 80,
-    ground: { x: 150, y: 700 },
-    air: { x: 250, y: 600 }
+    air: { x: 250, y: 600 },
+    diveSpeed: 1400,
+    maxDiveMs: 2000,
+    invincibleAfterMs: 150,
+    pancakeMs: 700,
+    selfRebound: 280
 };
 
 function sledgeDownSlamKnockback({ attacker, target, kb, damageScale, grounded }) {
+    if (grounded) return { x: 0, y: 0 };
     const dirX = Math.sign(target.x - attacker.x) || attacker.lastDir.x || 1;
-    if (grounded) return { x: SLEDGE_DOWN_SLAM.ground.x * kb * dirX, y: -SLEDGE_DOWN_SLAM.ground.y * kb };
     return { x: SLEDGE_DOWN_SLAM.air.x * kb * damageScale * dirX, y: SLEDGE_DOWN_SLAM.air.y * kb };
 }
 
-function trySledgeDownSlam(api, scene, attacker, target, currentTime) {
-    if (attacker.hitstun || attacker.freeze || currentTime < attacker.nextSideSpecialTime) return;
-    api.startSideSpecialCooldown(attacker, currentTime, attacker.dirSpecialCooldown);
-    const facing = attacker.lastDir.x || attacker.facingX || 1;
-    attacker.lastDir = { x: facing, y: 0 };
-    api.setAttackSprite(attacker, 'sledgehammerquickslam2');
-    api.afterWindup(scene, attacker, 50, () => {
-        if (!attacker.active || attacker.hitstun) return;
-        const inReach = foe => {
-            const dy = foe.y - attacker.y;
-            let reachDy;
-            if (dy > 0) {
-                reachDy = Math.max(0, dy - SLEDGE_DOWN_SLAM.extraDownReach);
-            } else {
-                reachDy = dy;
-            }
-            return Math.hypot(foe.x - attacker.x, reachDy) <= SLEDGE_DOWN_SLAM.range;
-        };
-        let plankDamage = SLEDGE_DOWN_SLAM.damage;
-        for (const foe of api.getEnemies(scene, attacker).filter(inReach)) {
-            api.strike(scene, attacker, foe, {
-                special: true,
-                singleTarget: true,
-                plankDamage,
-                range: SLEDGE_DOWN_SLAM.range + SLEDGE_DOWN_SLAM.extraDownReach,
-                direction: { x: facing * SLEDGE_DOWN_SLAM.aim.x, y: SLEDGE_DOWN_SLAM.aim.y },
-                bypass: { ignoreCanAttack: true, allowTargetBelow: true, minDot: SLEDGE_DOWN_SLAM.minDot },
-                damage: SLEDGE_DOWN_SLAM.damage,
-                hitstun: SLEDGE_DOWN_SLAM.hitstun,
-                hitFreeze: SLEDGE_DOWN_SLAM.hitFreeze,
-                sound: 'sledgehammerquickslam',
-                knockback: sledgeDownSlamKnockback,
-                decelerateAfter: target => SLEDGE_DOWN_SLAM.hitstun * target.KBmultiplier,
-                resetCombo: false
-            });
-            plankDamage = 0;
-        }
-        if (plankDamage) api.damagePlanksInAttack(attacker, plankDamage * api.getAttackDamageScale(attacker));
-        attacker.canAttack = true;
+function downSlamBypass(attacker) {
+    return { ignoreCanAttack: true, ignoreFacing: true, shape: () => [whirlwindShape(attacker)] };
+}
+
+function downSlamReaches(api, attacker, foe) {
+    return api.attackIsElligible(attacker, foe, WHIRLWIND.range + WHIRLWIND.extraDownReach, {
+        ...downSlamBypass(attacker), silent: true, ignoreAttackerStun: true, ignoreInvincibility: true, ignoreWalls: true, ignorePlatforms: true
     });
+}
+
+function downSlamCanHit(api, attacker, foe) {
+    return api.attackIsElligible(attacker, foe, WHIRLWIND.range + WHIRLWIND.extraDownReach, {
+        ...downSlamBypass(attacker), silent: true, ignoreAttackerStun: true
+    });
+}
+
+function trackDownSlamHitbox(api, scene, attacker) {
+    const touching = api.getEnemies(scene, attacker).some(foe => downSlamReaches(api, attacker, foe));
+    trackGrindHitbox(attacker, () => [whirlwindShape(attacker)], touching);
+}
+
+function sledgeDownSlamImpact(api, scene, attacker, facing) {
+    const inReach = foe => downSlamReaches(api, attacker, foe);
+    trackDownSlamHitbox(api, scene, attacker);
+    api.spawnDirtBurst(scene, attacker.x, attacker.y, 16, 6, 10, 1.5);
+    api.spawnGroundImpact(scene, attacker, 0, -1);
+    api.triggerScreenShake(scene, 8, 200);
+    scene.sound.play('slamimpact');
+    let plankDamage = SLEDGE_DOWN_SLAM.damage;
+    for (const foe of api.getEnemies(scene, attacker).filter(inReach)) {
+        const grounded = isGrounded(foe);
+        let hitstun = SLEDGE_DOWN_SLAM.hitstun;
+        if (grounded) hitstun = SLEDGE_DOWN_SLAM.pancakeMs;
+        const landed = api.strike(scene, attacker, foe, {
+            special: true,
+            singleTarget: true,
+            plankDamage,
+            range: WHIRLWIND.range + WHIRLWIND.extraDownReach,
+            direction: { x: facing * SLEDGE_DOWN_SLAM.aim.x, y: SLEDGE_DOWN_SLAM.aim.y },
+            bypass: downSlamBypass(attacker),
+            damage: SLEDGE_DOWN_SLAM.damage,
+            hitstun,
+            hitstunGrowth: false,
+            hitFreeze: SLEDGE_DOWN_SLAM.hitFreeze,
+            sound: 'sledgehammerquickslam',
+            knockback: sledgeDownSlamKnockback,
+            decelerateAfter: hitstun,
+            resetCombo: false
+        });
+        plankDamage = 0;
+        if (!landed || !grounded) continue;
+        pinTarget(scene, attacker, foe, {
+            grounded: true,
+            groundPinMs: SLEDGE_DOWN_SLAM.pancakeMs,
+            airPinMs: 0,
+            crashSpeed: 0,
+            crashTimeoutMs: 0,
+            extendCooldown: false,
+            flatten: true
+        });
+    }
+    if (plankDamage) api.damagePlanksInAttack(attacker, plankDamage * api.getAttackDamageScale(attacker));
+}
+
+function trySledgeDownSlam(api, scene, attacker, target, currentTime) {
+    if (attacker.hitstun || attacker.freeze || attacker.sledgeDiving || currentTime < attacker.nextSideSpecialTime) return;
+    api.startSideSpecialCooldown(attacker, currentTime, attacker.dirSpecialCooldown);
+    const facing = Math.sign(attacker.lastDir.x) || attacker.facingX || 1;
+    const startedAt = scene.time.now;
+    attacker.lastDir = { x: facing, y: 0 };
+    attacker.sledgeDiving = true;
+    attacker.isUsingSideSpecial = true;
+    attacker.invincibleUntil = Math.max(attacker.invincibleUntil ?? 0, startedAt + SLEDGE_DOWN_SLAM.maxDiveMs);
+    api.setAttackSprite(attacker, 'sledgehammerquickslam2');
+    attacker.atk.anims.pause(attacker.atk.anims.currentAnim.frames[0]);
+    let done = false;
+    const land = () => {
+        if (done) return;
+        done = true;
+        removeDive();
+        attacker.sledgeDiving = false;
+        attacker.isUsingSideSpecial = false;
+        if (!attacker.active) return;
+        attacker.invincibleUntil = scene.time.now + SLEDGE_DOWN_SLAM.invincibleAfterMs;
+        attacker.setVelocity(0, -SLEDGE_DOWN_SLAM.selfRebound);
+        attacker.atk.anims.resume();
+        sledgeDownSlamImpact(api, scene, attacker, facing);
+        attacker.canAttack = true;
+        api.startWhiffRecovery(scene, attacker, 'sledgehammerquickslam2', SLEDGE_WHIFF_STUN_MS.downSlam);
+    };
+    const removeDive = api.addSceneUpdateListener(scene, () => {
+        if (done) return;
+        if (!attacker.active || attacker.eliminated || scene.time.now - startedAt > SLEDGE_DOWN_SLAM.maxDiveMs) {
+            land();
+            return;
+        }
+        if (isGrounded(attacker) || api.getEnemies(scene, attacker).some(foe => downSlamCanHit(api, attacker, foe))) {
+            land();
+            return;
+        }
+        attacker.setVelocity(0, SLEDGE_DOWN_SLAM.diveSpeed);
+        trackDownSlamHitbox(api, scene, attacker);
+    });
+    if (isGrounded(attacker)) land();
 }
 
 const WHIRLWIND = {
@@ -680,6 +746,7 @@ const WHIRLWIND = {
     tiltDegrees: 10,
     riseHeight: 340,
     riseEase: 'Quad.easeOut',
+    airLift: { graceMs: 250, fadeMs: 1250, minShare: 0.5 },
     range: 115,
     extraDownReach: 50,
     sound: { key: 'twirl', seek: 0.2, rate: 1.5, volume: 0.8 },
@@ -708,6 +775,21 @@ function whirlwindLaunch(launchX) {
     return ({ kb }) => ({ x: WHIRLWIND.launch.x * kb * launchX, y: -WHIRLWIND.launch.y * kb });
 }
 
+function whirlwindLiftShare(player) {
+    const { graceMs, fadeMs, minShare } = WHIRLWIND.airLift;
+    const faded = Phaser.Math.Clamp(((player.airTime ?? 0) - graceMs) / fadeMs, 0, 1);
+    return 1 - (1 - minShare) * faded;
+}
+
+function whirlwindShape(player) {
+    const { range, extraDownReach } = WHIRLWIND;
+    const left = player.x - range;
+    const right = player.x + range;
+    const top = player.y - range;
+    const bottom = player.y + range + extraDownReach;
+    return [{ x: left, y: top }, { x: right, y: top }, { x: right, y: bottom }, { x: left, y: bottom }];
+}
+
 function trySledgeWhirlwind(api, scene, player, victim, currentTime) {
     if (player.hitstun || player.freeze || player.sledgeWhirling) return;
     if (currentTime < player.nextSideSpecialTime) return;
@@ -718,6 +800,7 @@ function trySledgeWhirlwind(api, scene, player, victim, currentTime) {
     const riseEase = Phaser.Tweens.Builders.GetEaseFunction(WHIRLWIND.riseEase);
     const startY = player.y;
     const startedAt = scene.time.now;
+    const riseHeight = WHIRLWIND.riseHeight * whirlwindLiftShare(player);
     const sequence = (player.whirlwindSequence ?? 0) + 1;
     const launchX = facing;
     const carried = new Map();
@@ -771,18 +854,11 @@ function trySledgeWhirlwind(api, scene, player, victim, currentTime) {
         scene.time.delayedCall(WHIRLWIND.holdLastFrameMs, finish);
     };
     const playHitSound = () => scene.sound.play(WHIRLWIND.hitSound.key, { rate: WHIRLWIND.hitSound.rate });
-    const whirlBypass = { ignoreCanAttack: true, allowTargetBelow: true, ignoreFacing: true };
+    const whirlBypass = { ignoreCanAttack: true, ignoreFacing: true, shape: () => [whirlwindShape(player)] };
     const whirlRange = WHIRLWIND.range + WHIRLWIND.extraDownReach;
-    const inWhirlReach = foe => {
-        const dy = foe.y - player.y;
-        let reachDy;
-        if (dy > 0) {
-            reachDy = Math.max(0, dy - WHIRLWIND.extraDownReach);
-        } else {
-            reachDy = dy;
-        }
-        return Math.hypot(foe.x - player.x, reachDy) <= WHIRLWIND.range;
-    };
+    const inWhirlReach = foe => api.attackIsElligible(player, foe, whirlRange, {
+        ...whirlBypass, silent: true, ignoreAttackerStun: true, ignoreInvincibility: true, ignoreWalls: true, ignorePlatforms: true
+    });
     const carrySpec = {
         ...WHIRLWIND.carry,
         onHit: (hitScene, target) => {
@@ -831,7 +907,7 @@ function trySledgeWhirlwind(api, scene, player, victim, currentTime) {
         if (player.hitstun || scene.time.now - startedAt >= lastHitMs) return;
         for (const foe of api.getEnemies(scene, player)) {
             if (carried.has(foe) || scene.time.now < (catchTries.get(foe) ?? 0)) continue;
-            if (!inWhirlReach(foe) || !api.attackIsElligible(player, foe, whirlRange, { ...whirlBypass, silent: true })) continue;
+            if (!api.attackIsElligible(player, foe, whirlRange, { ...whirlBypass, silent: true })) continue;
             catchTries.set(foe, scene.time.now + WHIRLWIND.hitEveryMs);
             api.strike(scene, player, foe, {
                 special: true,
@@ -850,7 +926,7 @@ function trySledgeWhirlwind(api, scene, player, victim, currentTime) {
             return;
         }
         const progress = Math.min(1, (scene.time.now - startedAt) / riseMs);
-        const targetY = startY - WHIRLWIND.riseHeight * riseEase(progress);
+        const targetY = startY - riseHeight * riseEase(progress);
         player.setVelocity(0, Math.min(0, (targetY - player.y) * 1000 / Math.max(delta, 1)));
         for (const [foe, hold] of carried) {
             if (!foe.active || foe.eliminated || foe.lastHitAt !== hold.hitAt) {
@@ -861,6 +937,8 @@ function trySledgeWhirlwind(api, scene, player, victim, currentTime) {
             foe.setVelocity(0, 0);
         }
         catchTouching();
+        const touching = api.getEnemies(scene, player).some(inWhirlReach);
+        trackGrindHitbox(player, () => [whirlwindShape(player)], touching);
     });
     for (let index = 0; index < WHIRLWIND.hits; index++) {
         scene.time.delayedCall(WHIRLWIND.firstHitMs + WHIRLWIND.hitEveryMs * index, () => whirlHit(index));
@@ -876,6 +954,7 @@ const MALLET_DASH = {
     endSlowdown: 3,
     range: 130,
     minDot: 0.2,
+    hitboxWidth: 127,
     carryDistance: 70,
     carryHoldMs: 150,
     swing: { anim: 'hammerdash', segmentEnds: [4, 8, 12], endHoldMs: 300 },
@@ -985,7 +1064,7 @@ function malletDashStop(api, scene, player, victim, aim, stop, dashState) {
         api.clearQueuedStunTimers(scene, player, carried);
         return;
     }
-    const bypass = { ignoreCanAttack: true, allowTargetBelow: true, direction: aim, minDot: MALLET_DASH.minDot };
+    const bypass = { ignoreCanAttack: true, direction: aim, minDot: MALLET_DASH.minDot, hitbox: { width: MALLET_DASH.hitboxWidth } };
     const hit = api.strike(scene, player, victim, { ...spec, range: MALLET_DASH.range, bypass });
     if (!hit) return;
     api.clearQueuedStunTimers(scene, player, victim);
@@ -1092,7 +1171,14 @@ function tryQuickslam(api, scene, attacker, target, direction, currentTime) {
     attacker.lastTap[direction] = currentTime;
 }
 
+function sledgeAttackBusy(player) {
+    if (player.variant !== 'SLEDGEHAMMER') return false;
+    return Boolean(player.isAttacking || player.sledgeSwingBusy || player.sledgeWhirling || player.sledgeDiving ||
+        player.whiffRecovery || player.isUsingSideSpecial);
+}
+
 export default {
+    attackBusy: sledgeAttackBusy,
     spikeAnimation: attackAnim,
     variantAttackSpriteScales: { MALLET: 0.75 },
     variantDemoAnimations: {

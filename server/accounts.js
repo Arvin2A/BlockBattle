@@ -25,6 +25,8 @@ const LIMITS = { signup: 3, login: 15, loginName: 10, sync: 60, account: 20, pro
 const MAX_REVOKES = 200;
 const BACKUPS_KEPT = 30;
 const STAGE_REWARDS = [{ key: 'achievement:ALPHA_TESTER', before: 'PRE-BETA' }];
+const RESET_LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
+const RESET_GROUPS = [4, 4];
 
 const tokenHash = token => crypto.createHash('sha256').update(token).digest('hex');
 const nameKey = name => name.toLowerCase();
@@ -37,6 +39,10 @@ function cleanRev(value) {
 async function hashPassword(password, salt = crypto.randomBytes(SALT_BYTES).toString('hex')) {
     const hash = await scrypt(password, salt, HASH_BYTES);
     return { salt, hash: hash.toString('hex') };
+}
+
+function makeTempPassword() {
+    return RESET_GROUPS.map(size => Array.from({ length: size }, () => RESET_LETTERS[crypto.randomInt(RESET_LETTERS.length)]).join('')).join('-');
 }
 
 async function passwordMatches(account, password) {
@@ -137,7 +143,9 @@ export function createAccounts(dataDir, log) {
         account.updatedAt = Date.now();
     };
 
-    const signedIn = (account, token) => [200, { name: account.name, token, save: account.save, rev: account.adminRev ?? 0 }];
+    const signedIn = (account, token) => [200, {
+        name: account.name, token, save: account.save, rev: account.adminRev ?? 0, mustChange: account.mustChangePassword === true
+    }];
 
     async function signup(request, address) {
         if (!allow('account', address)) return [429, { error: 'too_many' }];
@@ -228,6 +236,7 @@ export function createAccounts(dataDir, log) {
         if (!allow('loginName', nameKey(account.name))) return [429, { error: 'too_many' }];
         if (typeof body?.oldPassword !== 'string' || !(await passwordMatches(account, body.oldPassword))) return [401, { error: 'wrong_password' }];
         Object.assign(account, await hashPassword(body.newPassword));
+        delete account.mustChangePassword;
         dropTokens(account);
         const token = issueToken(account);
         scheduleWrite();
@@ -308,6 +317,7 @@ export function createAccounts(dataDir, log) {
             createdAt: account.createdAt,
             updatedAt: account.updatedAt,
             rev: account.adminRev ?? 0,
+            mustChangePassword: account.mustChangePassword === true,
             revokes: account.revokes ?? [],
             save: account.save
         };
@@ -321,7 +331,20 @@ export function createAccounts(dataDir, log) {
         return { total: accounts.size, has };
     };
 
-    const admin = { backup, change: adminChange, show: adminShow, count: adminCount };
+    const adminResetPassword = async name => {
+        const account = accounts.get(nameKey(String(name ?? '')));
+        if (!account) return null;
+        const password = makeTempPassword();
+        Object.assign(account, await hashPassword(password));
+        account.mustChangePassword = true;
+        account.updatedAt = Date.now();
+        dropTokens(account);
+        writeNow();
+        log(`Account password reset by admin: ${account.name}`);
+        return { name: account.name, password };
+    };
+
+    const admin = { backup, change: adminChange, show: adminShow, count: adminCount, resetPassword: adminResetPassword };
 
     return { signup, login, sync, check, logout, changePassword, profile, nameForToken, flush, admin };
 }
