@@ -357,12 +357,6 @@ export function createGameAnimations(scene) {
         repeat: 0
     });
     create({
-        key: 'shotgunfire',
-        frames: frames('shotgunfire', { start: 0, end: 9 }),
-        frameRate: 20,
-        repeat: 0
-    });
-    create({
         key: 'explosion',
         frames: frames('explosion', { start: 0, end: 14 }),
         frameRate: 24,

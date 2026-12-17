@@ -1095,6 +1095,7 @@ function startSideLunge(api, scene, player, side, animKey) {
 }
 
 export default {
+    pushKeepsCombo: true,
     spikeAnimation: attacker => {
         if (attacker.variant === 'DAGGER') {
             return 'daggeratk';

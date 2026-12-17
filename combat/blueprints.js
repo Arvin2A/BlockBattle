@@ -12,6 +12,7 @@ import { hideAttackSprite } from './attackSprite.js';
 import { getAttackCooldown, getAttackDamageScale, getCharacterStat, getHitSound, getKnockbackResistance } from './characterStats.js';
 import { blocksHit } from './block.js';
 import { showHitImpact } from './impacts.js';
+import { staleScale } from './staleMoves.js';
 
 const PLUNGE_KNOCKBACK_BONUS = 0.6;
 const HORIZONTAL_MAX_UPWARD_LAUNCH = 500;
@@ -267,7 +268,7 @@ export function landHit(scene, attacker, target, spec = {}) {
     const now = scene.time.now;
     const direction = spec.direction || attacker.lastDir;
     const damageScale = getAttackDamageScale(attacker);
-    const power = basePower * chargeBoost(attacker, special, now);
+    const power = basePower * chargeBoost(attacker, special, now) * staleScale(attacker, spec, now);
 
     if (target.revokeVictimStun) {
         scene.time.removeEvent(target.revokeVictimStun);

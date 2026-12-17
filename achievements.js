@@ -39,7 +39,9 @@ export function botTargetKey(characterKey, variantName) {
 const RENAMED_BOT_TARGETS = {
     slateman: 'rockman:SLATE',
     'slateman:METAMORPHIC': 'rockman:SLATE',
-    'slateman:SLATE': 'rockman:SLATE'
+    'slateman:SLATE': 'rockman:SLATE',
+    'gunman:GRUNT': 'gunman:CHARGER',
+    'gunman:CRAZER': 'gunman:CHARGER'
 };
 
 const FUTURE_TARGET = /^[a-z]{1,32}:[A-Z][A-Z ]{0,31}$/;

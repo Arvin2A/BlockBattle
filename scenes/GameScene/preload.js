@@ -371,9 +371,7 @@ export function preload() {
     this.load.audio('gunshot', 'audio/fire.wav');
     this.load.audio('reload', 'audio/reload.mp3');
     this.load.audio('explosion', 'audio/explosion.wav');
-    this.load.audio('gunspecialend', 'audio/gunspecialend.mp3')
     this.load.audio('recoilShot', 'audio/recoilShot.wav');
-    this.load.audio('shotgun', 'audio/shotgun.wav');
 
 
     // =====================================================
@@ -390,7 +388,6 @@ export function preload() {
     this.load.audio('lawnmower-loop', 'audio/lawnmower-loop.wav');
     this.load.audio('lawnmower-end', 'audio/lawnmower-end.wav');
     this.load.audio('lawnmower-crash', 'audio/lawnmowercrash.wav');
-    this.load.audio('whirlingloop', 'audio/whirlingloop.wav');
     this.load.audio('cannonshot', 'audio/cannonshot.wav');
     this.load.audio('cannonexplosion', 'audio/cannonexplosion.wav');
 
@@ -987,6 +984,14 @@ export function preloadFighterSprites() {
 
     );
     this.load.spritesheet(
+        'gunsmack',
+        'assets/sprites/gunman/gunsmack.png',
+        {
+            frameWidth: 160,
+            frameHeight: 160
+        }
+    );
+    this.load.spritesheet(
         'gunmanspecial',
         'assets/sprites/gunman/gunmanspecial.png',
         {
@@ -994,7 +999,6 @@ export function preloadFighterSprites() {
             frameHeight: 75
         }
     );
-    this.load.spritesheet('shotgunfire', 'assets/sprites/gunman/shotgunfire.png', { frameWidth: 100, frameHeight: 100 });
     preloadGoldTextures(this.load);
     preloadGlassTextures(this.load);
 }

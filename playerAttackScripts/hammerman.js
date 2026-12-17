@@ -251,20 +251,7 @@ function slowSwingRetract(attacker, animKey, slowdown = SWING_RETRACT.slowdown) 
     atk.on('animationupdate', onUpdate);
 }
 
-const SWING_PULL_BACK = { frames: 7, frameRate: 16, speedup: 2 };
-const SWING_PULL_BACK_MS = SWING_PULL_BACK.frames * 1000 / SWING_PULL_BACK.frameRate;
-const SWING_PULL_SAVED_MS = SWING_PULL_BACK_MS - SWING_PULL_BACK_MS / SWING_PULL_BACK.speedup;
-const SLEDGE_SWING_TIMING = { hitMs: 800 - SWING_PULL_SAVED_MS, whooshMs: 750 - SWING_PULL_SAVED_MS, recoveryMs: 2000 - SWING_PULL_SAVED_MS };
-
-function quickPullBack(scene, attacker, animKey) {
-    const atk = attacker.atk;
-    const sequence = attacker.attackSequence;
-    atk.anims.msPerFrame = 1000 / (SWING_PULL_BACK.frameRate * SWING_PULL_BACK.speedup);
-    scene.time.delayedCall(SWING_PULL_BACK_MS / SWING_PULL_BACK.speedup, () => {
-        if (attacker.attackSequence !== sequence || atk.anims.currentAnim?.key !== animKey) return;
-        atk.anims.msPerFrame = 1000 / SWING_PULL_BACK.frameRate;
-    });
-}
+const SLEDGE_SWING_TIMING = { hitMs: 800, whooshMs: 750, recoveryMs: 2000 };
 const CHARGED_VERYHARDSWING = { startFrame: 7, frameRate: 24, hitMs: 240, recoveryMs: 1500, damage: 0.50 };
 
 function chargedVeryhardSwing(api, scene, attacker, target, animKey) {
@@ -306,7 +293,6 @@ function interruptSwing(api, attacker) {
 function veryhardSwing(api, scene, attacker, target, animKey) {
     if (api.isChargedAttack(attacker) && api.chargeFraction(attacker) >= 1) return chargedVeryhardSwing(api, scene, attacker, target, animKey);
     api.setAttackSprite(attacker, animKey);
-    quickPullBack(scene, attacker, animKey);
     slowSwingRetract(attacker, animKey);
     const swingSequence = attacker.attackSequence;
     attacker.sledgeSwingBusy = true;
@@ -445,7 +431,15 @@ function quickslamSpikeDown({ attacker, kb, damageScale, grounded }) {
     return { x: 500 * kb * damageScale * dirX * QUICKSLAM_POWER, y: 1000 * QUICKSLAM_POWER };
 }
 
-const QUICKSLAM_DASH = { speed: 1000, ms: 112, endSlowdown: 5, riseFrame: 1 };
+const QUICKSLAM_DASH = { speed: 1000, ms: 112, endSlowdown: 5, riseFrame: 1, hitFramesLeft: 3 };
+
+function quickslamSwingMs(attacker) {
+    const anims = attacker.atk.anims;
+    const frames = anims.currentAnim?.frames ?? [];
+    const current = frames.indexOf(anims.currentFrame);
+    const hitFrame = frames.length - QUICKSLAM_DASH.hitFramesLeft;
+    return Math.max(0, hitFrame - current) * anims.msPerFrame;
+}
 const QUICKSLAM_INVINCIBLE_MS = { dash: 320, followUp: 300 };
 
 function quickslamDash(api, scene, attacker, target, animKey = 'sledgehammerquickslam1') {
@@ -472,7 +466,15 @@ function quickslamDash(api, scene, attacker, target, animKey = 'sledgehammerquic
         }
         attacker.setVelocityX(attacker.body.velocity.x / QUICKSLAM_DASH.endSlowdown);
         attacker.atk.anims.resume();
-        quickslam1(api, scene, attacker, target);
+        api.afterWindup(scene, attacker, quickslamSwingMs(attacker), () => {
+            if (!attacker.active || attacker.attackSequence !== sequence) return;
+            if (attacker.hitstun) {
+                attacker.isAttacking = false;
+                api.hideAttackSprite(attacker);
+                return;
+            }
+            quickslam1(api, scene, attacker, target);
+        });
     });
 }
 
@@ -505,22 +507,22 @@ function quickslamBlockedSmack(api, scene, attacker, target, penaltyBefore) {
     return true;
 }
 
-function quickslam1(api, scene, attacker, target) {
-    //quickslam is a special attack that does less knockback and damage then the normal attack.
-    //This is only for sledgehammer.
-    //Used as a quick move that contrast's sledgehammer's slow, telegraphed, and easily punishable attacks.
-    if (attacker.variant === "SLEDGEHAMMER") breakOwnWallsAhead(api, scene, attacker);
+function quickslamStrike(api, scene, attacker, target, firstCheck) {
+    if (attacker.variant !== "SLEDGEHAMMER") return false;
     const blockedBefore = target?.lastBlockedHitAt;
     const penaltyBefore = attacker.blockPenaltyUntil ?? 0;
-    let hit = attacker.variant === "SLEDGEHAMMER" && api.strike(scene, attacker, target, {
+    let laterChecks = {};
+    if (!firstCheck) laterChecks = { plankDamage: 0, noGrassCut: true };
+    const hit = api.strike(scene, attacker, target, {
         special: true,
-        range: 250,
-        bypass: { ignoreCanAttack: true },
+        range: 150,
+        bypass: { ignoreCanAttack: true, hitbox: { length: 150, width: 100, back: 30 } },
         damage: 0.25 * QUICKSLAM_POWER,
         hitstun: 400,
         hitFreeze: 100,
         knockback: quickslamLaunchUp,
         decelerateAfter: 1000,
+        ...laterChecks,
         onHit: () => {
             attacker.quickslamJumpUntil = scene.time.now + 1000;
             attacker.quickslamJumpTarget = target;
@@ -531,14 +533,20 @@ function quickslam1(api, scene, attacker, target) {
             });
         }
     });
-    const blocked = !hit && Boolean(target) && target.lastBlockedHitAt !== blockedBefore;
-    if (blocked) hit = quickslamBlockedSmack(api, scene, attacker, target, penaltyBefore);
-    if (!hit) {
-        attacker.combo = 0;
-        api.startWhiffRecovery(scene, attacker, 'sledgehammerquickslam1', SLEDGE_WHIFF_STUN_MS.quickslam);
-    }
-    api.clearQueuedStunTimers(scene, attacker, target);
+    if (hit) return { hit: true };
+    const blocked = Boolean(target) && target.lastBlockedHitAt !== blockedBefore;
+    if (blocked) return { hit: quickslamBlockedSmack(api, scene, attacker, target, penaltyBefore) };
+    return null;
+}
 
+function quickslamWhiff(api, scene, attacker, target) {
+    attacker.combo = 0;
+    api.startWhiffRecovery(scene, attacker, 'sledgehammerquickslam1', SLEDGE_WHIFF_STUN_MS.quickslam);
+    api.clearQueuedStunTimers(scene, attacker, target);
+}
+
+function quickslam1(api, scene, attacker, target) {
+    if (attacker.variant === "SLEDGEHAMMER") breakOwnWallsAhead(api, scene, attacker);
     scene.sound.play('sledgewhoosh');
     scene.time.delayedCall(203, () => {
         api.spawnDirtBurst(
@@ -557,6 +565,35 @@ function quickslam1(api, scene, attacker, target) {
         scene.sound.play('sledgehammerquickslam');
     });
 
+    const sequence = attacker.attackSequence;
+    const activeUntil = scene.time.now + QUICKSLAM_DASH.hitFramesLeft * attacker.atk.anims.msPerFrame;
+    const settle = result => {
+        if (!result.hit) {
+            quickslamWhiff(api, scene, attacker, target);
+            return;
+        }
+        api.clearQueuedStunTimers(scene, attacker, target);
+    };
+    const first = quickslamStrike(api, scene, attacker, target, true);
+    if (first) {
+        settle(first);
+        return;
+    }
+    const stopChecking = api.addSceneUpdateListener(scene, () => {
+        if (!attacker.active || attacker.attackSequence !== sequence || attacker.hitstun) {
+            stopChecking();
+            return;
+        }
+        const result = quickslamStrike(api, scene, attacker, target, false);
+        if (result) {
+            stopChecking();
+            settle(result);
+            return;
+        }
+        if (scene.time.now < activeUntil) return;
+        stopChecking();
+        quickslamWhiff(api, scene, attacker, target);
+    });
 }
 const QUICKSLAM_FOLLOW_MS = 400;
 const QUICKSLAM_LEAP = { side: 70, above: 130, ms: 200 };

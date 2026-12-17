@@ -1,20 +1,47 @@
 # Changelog
 
-## 2026-12-16
+## 2026-12-17
+
+### Added
+- GUNMAN's new neutral special, GUN SMACK (replaces the never-shipped RICOCHET). The pistol flips upside down and swings around GUNMAN's center from 65° to -25° (40ms hold at the top, then a 120ms swing that speeds up, cubic ease-in), holds at -25° for 80ms, then eases back to his normal hold over 80ms and turns right side up at the end. The swing is drawn from its own 11-frame sprite sheet (gunsmack.png, with a gold copy for gold skins), rotated with RotSprite so the pistol keeps its shape at every angle. Once it passes 45° it hits with the same box as a normal attack (100 range), once per target. The sideways smack uses SMACK DOWN's hit (3% damage, 980ms hitstun, no stun growth, 60ms hit freeze), knocks them forward at a fixed 700 sideways and 350 up (no KB growth or damage scaling) and squashes them to half height for 500ms, easing back over 250ms. Aimed up (tap up, then special; holding up is still POWER SHOT), the whole swing turns 90° to smack over his head, the hitbox points straight up, and it hits like the normal uppercut (7% damage, 1000ms tumble) with an arc 150px higher, and the arc doesn't grow with KB. On the way back the gun slides into whichever hold he's in. 450ms cooldown after the swing. It can't be used during MINI or a POWER SHOT, and getting hit cancels it. CPU GUNMAN uses the sideways smack when you're within 80px on every difficulty.
 
 ### Changed
+- GUNMAN's shot beam is 3px thick (was 2px), for both how it looks and what it hits.
+
+### Fixed
+- GUNMAN's shots and POWER SHOTs fired from under a pass-through platform go through it instead of stopping at its underside. Shooting down onto one still stops at it.
+
+## 2026-12-16
+
+### Added
+- Spectating for every online match: live matches are listed in BROWSE LOBBIES (now "LOBBIES AND MATCHES") with a WATCH button and viewer count. Caps: 2 viewers for a 1v1, 1 for 3-4 player matches, 6 for tournaments. Online protocol bumped to 29. Tournament matches now count as 3 of the server's match slots (was 2).
+- Password resets (`admin.sh reset-password`) no longer sign devices out. Signed-in devices learn about the reset on their next sync or check and get the change-password screen on the main menu, with no old password needed while the reset is pending. The temporary password still works for logging in on new devices.
+- Stale moves: every fighter keeps a list of their last 9 landed moves. Each earlier copy of the move being landed takes 5% off its damage and knockback (down to 60%). Hits of the same move within 500ms of each other count as one use, so multi-hit moves and quick strings don't stale themselves. A move is told apart by its attack animation, whether it's a special or ranged, and its base damage (combat/staleMoves.js).
+
+### Changed
+- GUNMAN's only variant is renamed CRAZER → CHARGER. Old saves carry over: BOT MASTER wins on `gunman:CRAZER` / `gunman:GRUNT` count as `gunman:CHARGER`, and bridge speed records move to `GUNMAN CHARGER`.
+- MINI stops at once when the match ends or GUNMAN is eliminated, with no explosion.
+- MINI is a 10-second phase instead of lasting the rest of the match. After the 10th POWER SHOT fires (its charge flashes red with the alarm), the pistol shrinks away, GUNMAN says "screw it", and the MINI fires every 35ms for 10 seconds in whatever direction he aims, turnable mid-spray. Each bullet does 0.7%. Every 5th hit pushes for a fixed 250 along the shot and 75 to the side/up, with 350ms hitstun; the other hits do damage only, no stun and no push. GUNMAN no longer slows his fall while firing, and it no longer has a self-damage jam. Getting hit or frozen pauses it, and it resumes 150ms after the stun ends. The pistol, POWER SHOT and GUN SMACK are locked while it's out. The MINI turns gradually red, explodes at the end (visual only), and he gets the pistol back with all 10 POWER SHOTs. The meter shows MINI and a countdown. CPU GUNMAN aims it at you, and NORMAL+ CPUs still run from it.
+- GUNMAN's TRICKSHOT is POWER SHOT now: it charges and fires the way you pressed, with no whip-around to shoot behind him and no turning. Up shoots up and down shoots down (they were flipped). The upward shot keeps the 0.65x knockback and the downward shot keeps 1x, so the move is the same strength in each direction as before. The charge speed boost, air dodge out of the charge and the half-speed slowdown after the shot are unchanged. CPU GUNMAN aims it at the target instead of away.
+- SWORDMAN's push attacks add to his combo count instead of resetting it.
+- QUICKSLAM's first slam is active from the 4th to the 6th frame of its swing (it hit instantly when the dash ended) and hits the first fighter that touches it in that window; it only counts as a miss if nothing connects by the end.
+- HARD CPUs finish combos with an uppercut too. All CPUs finish a basic combo once started. CPUs recover with their fighter's up or side special after the double jump (and only air dodge when that's not an option); EASY, NORMAL and HARD sometimes forget it, misjudge it or hesitate. Lower difficulties also hesitate, misinput, block and deflect a bit less reliably.
 - SLEDGEHAMMER's THICK STEEL PLANK blocks his own attacks again (it had been letting them through since 2026-11-20). QUICKSLAM breaks his own wall instantly if it's in front of him within the slam's reach.
 - A blocked QUICKSLAM isn't fully stopped anymore: the blocker is knocked out of their block and gets the smack down effect instead (3%, squashed flat and bounced along the smack down arc, 980ms stun), with no follow-up. LONGSWORD's SWORD GUARD still stops it completely.
 - SLATE's ROCKFALL self-damage: slamming someone costs up to 15% KB (scaled by drop height, was up to 100%). Each slam after that before he touches the ground adds another 15% to the cap (30%, 45%...), and ROCKFALLING into the ground after slamming someone costs a flat 50%. Touching the ground any other way resets the stack.
 - SLATE's SLIDE: if it's blocked, the slide ends and he's knocked back and up (450 back, 250 up, about 300px total) instead of being stuck in block stun.
-- SLEDGEHAMMER's swing pulls back twice as fast (437ms down to 219ms), so it lands about 220ms sooner (581ms, was 800ms). The time after the swing is the same.
 - LONGSWORD can't attack or block during the lunge windup. Pressing attack no longer cancels the lunge, and blocking doesn't either.
 - SMACK DOWN's reach is a rectangle now (45px behind, 100px in front, 100px up) and reaches 50px further down.
 - VERY HARD CPU: blocks 90% of the time, backs away from a SLEDGEHAMMER swing up to 150px outside its reach, builds combos with basic attacks up close and finishes them with an uppercut (aims up on the last hit at any KB, replacing the old aim-up-past-160%-KB rule; SAND skips it), and jumps off stage after a knocked-off foe to spike them or use its down special (it gives up if it gets too deep or the foe gets back to the stage).
 - All CPUs finish a basic combo once they start it: no specials, smack downs or other moves until the combo ends or times out. If the target drifts out of reach they walk back in, and they wait to land instead of turning a combo hit into an aerial.
 
+### Removed
+- GUNMAN's SHOTGUN neutral special, with its sprite (shotgunfire) and sounds (shotgun, gunspecialend) no longer loaded.
+
 ### Fixed
 - The online menu's status line counts matches going ("1 match going"), not players.
+- SLEDGEHAMMER could get stuck in his miss stun forever if the slam animation was stopped early; the recovery now always ends right after the stun.
+- A fighter who started a leaning attack while still rotated from a tumble stayed tilted until the next hit.
 - The desktop app could crash ("Aw, Snap") after being in the background during an online match, from a pile-up of queued frames. The client now drops the backlog past 240 frames and asks the server for a full frame (new `fullFrame` message, protocol 28).
 
 ## 2026-12-15

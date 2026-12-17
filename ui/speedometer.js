@@ -17,7 +17,11 @@ const SLOTS = [
     { index: 1, x: 875, label: 'P2', color: COLORS.p2 }
 ];
 
-const RENAMED_RECORDS = { 'SLATEMAN METAMORPHIC': 'ROCKMAN SLATE' };
+const RENAMED_RECORDS = {
+    'SLATEMAN METAMORPHIC': 'ROCKMAN SLATE',
+    'GUNMAN GRUNT': 'GUNMAN CHARGER',
+    'GUNMAN CRAZER': 'GUNMAN CHARGER'
+};
 
 function renameRecords(records) {
     for (const [from, to] of Object.entries(RENAMED_RECORDS)) {

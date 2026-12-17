@@ -2361,7 +2361,7 @@ const IDLE_WEAPON_TEXTURES = {
     ANGLER: 'rodatk',
     TRAPPER: 'harpoonatk',
     SLATE: 'slateatk1',
-    CRAZER: 'gunmanatk'
+    CHARGER: 'gunmanatk'
 };
 
 function updateWeaponIdle(player) {

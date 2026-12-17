@@ -92,13 +92,14 @@ const SPECIAL_DODGE_MS = 450;
 const GRAB_DODGE_RANGE = 260;
 
 const RECOIL_BOT = { laneHalf: 40, maxRange: 700 };
+const GUN_SMACK_BOT = { range: 80, laneHalf: 50 };
 
 function recoilBlastDirection(dx, dy) {
     if (Math.abs(dy) > RECOIL_BOT.laneHalf || Math.abs(dx) > RECOIL_BOT.maxRange || Math.abs(dx) < 50) return null;
     if (dx < 0) {
-        return 'right';
+        return 'left';
     }
-    return 'left';
+    return 'right';
 }
 
 const MINI_LANE_HALF = 45;
@@ -120,7 +121,7 @@ const HAMMER_SWINGS = {
 };
 const HAMMER_SPACING_MARGIN = 15;
 const SLEDGE_TOO_CLOSE = 95;
-const QUICKSLAM_REACH = 240;
+const QUICKSLAM_REACH = 140;
 const QUICKSLAM_MAX_DY = 60;
 
 const HARPOON_THROW = { minDx: 220, maxDx: 750, maxDy: 60, reserve: 2 };
@@ -1240,7 +1241,7 @@ export function runBotAI(scene, bot, target, fiveframecount) {
     }
 
     updateBotBlock(scene, bot, target, distance, difficulty, now);
-    if (bot.hitstun && target.name === 'GUNMAN' && target.gunmanSpecialActive) bot.botMiniHitAt = now;
+    if (bot.hitstun && target.name === 'GUNMAN' && target.gunmanMiniActive) bot.botMiniHitAt = now;
     if (isUniversalBusy(bot)) {
         if (bot.ledge && !bot.ledge.climbing && now >= (bot.botLedgeClimbAt ?? 0)) ledgeClimb(scene, bot);
         return;
@@ -1381,22 +1382,16 @@ export function runBotAI(scene, bot, target, fiveframecount) {
         const verticalLane = Math.abs(dx) <= target.body.width / 2 + 1;
         const canShootHorizontally = horizontalLane && Math.abs(dx) > 50;
         const canShootVertically = verticalLane && (dy <= -35 || dy >= 15) &&
-            !bot.gunmanSpecialActive;
-        let miniDirection;
-        if (canShootHorizontally && Math.abs(dx) <= 1000) {
-            if (dx < 0) {
-                miniDirection = 'left';
-            } else {
-                miniDirection = 'right';
-            }
-        } else {
-            miniDirection = null;
-        }
-        let recoilDirection;
-        if (bot.recoilJammed) {
-            recoilDirection = miniDirection;
-        } else {
-            recoilDirection = recoilBlastDirection(dx, dy);
+            (!bot.gunmanSpecialActive || bot.gunmanMiniActive);
+        const recoilDirection = recoilBlastDirection(dx, dy);
+        const smackRange = Math.abs(dx) <= GUN_SMACK_BOT.range && Math.abs(dy) < GUN_SMACK_BOT.laneHalf;
+        const smackReady = now >= (bot.nextGunSmackTime ?? 0) && !bot.gunSmacking;
+        if (targetHittable && smackRange && smackReady && !bot.gunmanSpecialActive &&
+            !hesitates(bot, difficulty, now)) {
+            faceToward(bot, Math.sign(dx) || 1);
+            send(scene, bot, Commands.NONE);
+            handleNeutralSpecial(scene, bot, target);
+            return;
         }
 
         if (targetHittable && recoilDirection &&
@@ -1943,7 +1938,6 @@ const NEUTRAL_SPECIALS = {
     ANGLER: g => between(g.adx, 120, 320) && Math.abs(g.dy) < 50,
     LUMBERER: (g, bot) => !bot.isAttacking && between(g.adx, 160, 420) && Math.abs(g.dy) < 50,
     SAND: g => g.grounded && between(g.adx, 150, 380) && Math.abs(g.dy) < 50,
-    CRAZER: g => g.adx < 140 && Math.abs(g.dy) < 50,
     LANDSCAPER: (g, bot) => g.grounded && bot.canAttack && g.adx < 140 && Math.abs(g.dy) < 50,
     LONGSWORD: (g, bot) => g.grounded && !bot.sheathed && g.adx > 350,
     SLATE: (g, bot) => g.grounded && g.distance > BRACE_BOT.fromDistance && bot.KBmultiplier >= BRACE_BOT.fromKB
@@ -2352,7 +2346,7 @@ function pickMinigunEscape(bot, target, surfaces) {
 
 function dodgeMinigun(scene, bot, target, surfaces, grounded, difficulty, now) {
     const dodgingSpecial = now < (bot.botDodgeUntil ?? 0);
-    const firing = difficulty.dodgeMinigun && target.name === 'GUNMAN' && target.gunmanSpecialActive;
+    const firing = difficulty.dodgeMinigun && target.name === 'GUNMAN' && target.gunmanMiniActive;
     const recovering = difficulty.dodgeMinigun && target.name === 'GUNMAN' &&
         now - (bot.botMiniHitAt ?? -Infinity) < MINI_ESCAPE_MS;
     if (!firing && !recovering && !dodgingSpecial) return false;

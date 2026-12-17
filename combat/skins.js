@@ -89,6 +89,7 @@ export const GOLD_TEXTURES = [
     { key: 'tapefist', path: 'assets/sprites/crowbarman/tapefist-gold.png' },
     { key: 'gunmanatk', path: 'assets/sprites/gunman/gunmanatk-gold.png', frame: [50, 50] },
     { key: 'gunmanspecial', path: 'assets/sprites/gunman/gunmanspecial-gold.png', frame: [75, 75] },
+    { key: 'gunsmack', path: 'assets/sprites/gunman/gunsmack-gold.png', frame: [160, 160] },
     { key: 'hook', path: 'assets/sprites/fisherman/hook-gold.png' },
     { key: 'fish1', path: 'assets/sprites/fisherman/fish1-gold.png' },
     { key: 'fish2', path: 'assets/sprites/fisherman/fish2-gold.png' },

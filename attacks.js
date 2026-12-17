@@ -227,7 +227,11 @@ export function pushAttack(scene, attacker, target, animKey, overrides = {}) {
     } else {
         attacker.attackSequence = (attacker.attackSequence ?? 0) + 1;
     }
-    const hit = strike(scene, attacker, target, { ...STANDARD_HITS.push, missSound: 'miss', ...overrides });
+    const keepsCombo = Boolean(getCharacterScript(attacker)?.pushKeepsCombo);
+    let comboOverride = {};
+    if (keepsCombo) comboOverride = { resetCombo: false };
+    const hit = strike(scene, attacker, target, { ...STANDARD_HITS.push, missSound: 'miss', ...comboOverride, ...overrides });
+    if (hit && keepsCombo) attacker.combo = (attacker.combo || 0) + 1;
     if (!hit) missCombo(attacker);
     clearQueuedStunTimers(scene, attacker, target);
 
@@ -698,7 +702,7 @@ export function startWhiffRecovery(scene, attacker, animKey, stunMs) {
         }
         if (attacker.lastHitAt !== hitAt) {
             attacker.unpushableUntil = 0;
-            scene.events.off('update', pin);
+            finish();
             return;
         }
         attacker.setVelocityX(0);
@@ -735,6 +739,9 @@ export function startWhiffRecovery(scene, attacker, animKey, stunMs) {
     } else {
         holdLastFrame();
     }
+    scene.time.delayedCall(stunMs + WHIFF.finishSlackMs * 2, () => {
+        if (attacker.attackSequence === sequence) finish();
+    });
 }
 
 export function spikeAttack(scene, attacker, target, animKey, options = {}) {

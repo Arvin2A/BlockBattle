@@ -22,7 +22,7 @@ var navBox = null;
 var layout = []
 var selectedIndex = 0;
 var previousInput = {};
-const CHANGELOG_VERSION = "2026-12-16-3";
+const CHANGELOG_VERSION = "2026-12-17-3";
 const CHANGELOG_CHAPTERS = RELEASE_STAGES;
 const CHANGELOG_TAB = { y: 100, height: 34 };
 const CHAPTER_SELECT = { x: 370, width: 360, olderX: 150, newerX: 590, arrowWidth: 44, upcomingX: 760, upcomingWidth: 180 };
@@ -183,12 +183,24 @@ export class MenuScene extends Phaser.Scene {
                 date: "12/11/26",
                 entries: [
                     {
+                        title: "GUNMAN REWORK",
+                        body: "GUNMAN's only variant is called CHARGER now, and his TRICKSHOT is now POWER SHOT. The gun charges pointing the way you pressed and fires that same way, instead of whipping around and shooting behind him. No more guessing which way the beam is about to go, for him or for whoever he's aiming at. Up shoots up and down shoots down now.\n\n The SHOTGUN is gone. His new neutral special is GUN SMACK: he flips his pistol upside down and smacks it down in front of him, and it comes down faster the further it swings. It only reaches up close, but it squashes people flat and knocks them away, so he finally has an answer when someone gets in his face. Aim up first and he smacks over his head instead, launching them even higher than an uppercut.\n\n MINI isn't for the rest of the match anymore. Right after his 10th POWER SHOT he pulls it out for 10 seconds, and you can aim it any direction while it sprays. Every 5th hit pushes and stuns, getting hit only pauses it for a moment, and when the time's up it glows red, blows up and hands his pistol back with all 10 shots."
+                    },
+                    {
+                        title: "WATCH ANY MATCH",
+                        body: "Every online match going on now shows up in BROWSE LOBBIES. Hit WATCH to spectate it live. A 1v1 can have 2 viewers, and bigger matches can have 1.\n\n If the owner resets your password, you don't get signed out anymore. Next time your game syncs, it asks you to pick a new one right on the main menu."
+                    },
+                    {
+                        title: "STALE MOVES",
+                        body: "Landing the same move over and over makes it weaker. Each copy of a move in your last 9 landed hits takes 5% off its damage and knockback, down to 60% at most.\n\n Mixing up your moves brings them back to full power, so spamming one move isn't the best plan anymore. Multi-hit moves only count once per use.\n\n SWORDMAN's push attacks keep his combo going now instead of resetting it.\n\n QUICKSLAM's slam hits through the last few frames of the swing instead of one instant, and a missed QUICKSLAM can't leave SLEDGEHAMMER stuck anymore. His swing is back to its old speed."
+                    },
+                    {
                         title: "SMACK DOWN REACH",
                         body: "SMACK DOWN reaches further down now, so you can grab people standing a bit below you. Its reach is a box instead of a curve, a little behind you and further in front.\n\n VERY HARD CPUs got smarter. They block more often, back off when a SLEDGEHAMMER swing is coming even if they're just outside its reach, and up close they build combos with normal hits and finish with an uppercut to keep you close. No CPU drops a combo halfway to throw out a special anymore. Get knocked off the stage and they'll jump out after you to spike you or hit you with a down special.\n\n The online menu says how many matches are going, not players.\n\n The desktop app shouldn't crash anymore when it's been in the background during an online match."
                     },
                     {
                         title: "SLATE ROCKFALL",
-                        body: "ROCKFALL hurts SLATE a lot less per slam, up to 15% instead of up to 100%. Chaining slams without touching the ground stacks it though: 15%, then 30%, then 45%, and ROCKFALLING back into the ground after slamming someone costs him 50%.\n\n If SLIDE gets blocked, SLATE stops and gets knocked back a short way to safety instead of standing there stunned.\n\n SLEDGEHAMMER's swing pulls back twice as fast, so it lands sooner."
+                        body: "ROCKFALL hurts SLATE a lot less per slam, up to 15% instead of up to 100%. Chaining slams without touching the ground stacks it though: 15%, then 30%, then 45%, and ROCKFALLING back into the ground after slamming someone costs him 50%.\n\n If SLIDE gets blocked, SLATE stops and gets knocked back a short way to safety instead of standing there stunned."
                     },
                     {
                         title: "SLEDGEHAMMER WALLS",
@@ -1392,7 +1404,7 @@ export class MenuScene extends Phaser.Scene {
 
         const changelogBlurb = addLinkText(this,
             40, 180,
-            "SAND ROCKMAN is here with sand slashes, a shattering GLASS FIST, dust devils and sinkholes. SLATE's ROCKFALL stings less, QUICKSLAM smashes through blocks, SMACK DOWN reaches lower, and VERY HARD CPUs combo you and chase you off stage.",
+            "SAND ROCKMAN is here with sand slashes, a shattering GLASS FIST, dust devils and sinkholes. SLATE's ROCKFALL stings less, QUICKSLAM smashes through blocks, GUNMAN CHARGER gets POWER SHOT, GUN SMACK and a 10 second MINI, spamming one move makes it weaker, and CPUs combo, recover and chase you off stage.",
             {
                 fontFamily: "VCROSD",
                 fontSize: "16px",
