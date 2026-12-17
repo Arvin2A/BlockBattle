@@ -38,7 +38,8 @@ const SILENT_LIMIT_MS = 15000;
 const SILENT_AWAY_LIMIT_MS = 90000;
 const SILENCE_CHECK_MS = 5000;
 const SAME_DEVICE_MESSAGE = 'You are already hosting or playing in another tab. Only one match per device at a time.';
-const TOURNAMENT = { players: 2, spectators: 6, matchCost: 2, maxCodeLength: 64 };
+const TOURNAMENT = { players: 2, spectators: 6, matchCost: 3, maxCodeLength: 64 };
+const SPECTATE = { streamsPerMatch: 4, minSpectators: 1 };
 const TOURNAMENT_NAME_SUFFIX = "'s Tournament Match";
 
 const isNameBlocked = loadNameFilter();
@@ -180,6 +181,7 @@ export class Lobby {
         client.ws = null;
         client.detached = true;
         client.watchingPlayers = false;
+        if (client.spectating && !client.spectating.tournament) this.stopWatching(client, false);
         client.resumeTimer = setTimeout(() => this.removeClient(client), grace);
         const match = client.match;
         if (match && match.state !== 'ended') {
@@ -460,6 +462,9 @@ export class Lobby {
             case 'stopWatching':
                 this.stopWatching(client);
                 break;
+            case 'watchMatch':
+                this.watchMatch(client, message);
+                break;
         }
     }
 
@@ -470,6 +475,7 @@ export class Lobby {
         this.clients.delete(client.id);
         this.dequeue(client);
         this.leaveLobby(client);
+        this.stopWatching(client, false);
         if (client.match) this.forfeit(client.match, client.slot, END_REASONS.DISCONNECT);
         this.broadcastStatus();
     }
@@ -852,7 +858,19 @@ export class Lobby {
                 players: lobbyCount(lobby),
                 max: MATCH_MODES[lobby.mode].players
             }));
-        return [...tournaments, ...lobbies].slice(0, MAX_LISTED_ROOMS);
+        const liveMatches = [...this.matches.values()]
+            .filter(match => !match.tournament && match.state !== 'ended')
+            .map(match => ({
+                id: match.id,
+                liveMatch: true,
+                mode: match.mode,
+                map: match.map,
+                fighters: match.publicRoster.map(entry => entry.name),
+                inMatch: match.state === 'running',
+                spectators: this.spectatorCount(match),
+                maxSpectators: this.spectatorCap(match)
+            }));
+        return [...tournaments, ...lobbies, ...liveMatches].slice(0, MAX_LISTED_ROOMS);
     }
 
     isInMenu(client) {
@@ -1016,6 +1034,7 @@ export class Lobby {
             tournament: Boolean(room),
             room,
             viewers: new Set(),
+            watchers: new Set(),
             publicRoster: null
         };
         this.matches.set(match.id, match);
@@ -1043,6 +1062,7 @@ export class Lobby {
             sendJson(client.ws, client.matchFound);
         }
         this.log(`Match ${match.id}: ${mode} ${roster.map(entry => entry.name).join(' vs ')} on ${match.map}`);
+        if (!match.tournament) this.roomsChanged();
 
         match.bootTimer = setTimeout(() => {
             if (match.state === 'booting') {
@@ -1159,6 +1179,7 @@ export class Lobby {
         if (match.state !== 'booting' || !match.authorityReady || needed.some(slot => !match.loaded.has(slot))) return;
         match.state = 'running';
         clearTimeout(match.bootTimer);
+        if (!match.tournament) this.roomsChanged();
         sendJson(match.authority, { t: 'start' });
         for (const client of Object.values(match.players)) {
             this.sendToPlayer(client, { t: 'matchStart' });
@@ -1338,6 +1359,8 @@ export class Lobby {
             }
             viewer.spectating = null;
         }
+        match.watchers.clear();
+        if (!match.tournament) this.roomsChanged();
         if (room && room.match === match) {
             room.match = null;
             for (const member of room.members) member.ready = false;
@@ -1681,10 +1704,39 @@ export class Lobby {
         this.lobbyChanged(lobby);
     }
 
+    spectatorCap(match) {
+        if (match.tournament) return TOURNAMENT.spectators;
+        return Math.max(SPECTATE.minSpectators, SPECTATE.streamsPerMatch - Object.keys(match.players).length);
+    }
+
+    spectatorCount(match) {
+        return [...match.watchers].filter(client => client.spectating === match).length;
+    }
+
+    watchMatch(client, message) {
+        const match = this.matches.get(String(message.id ?? ''));
+        const fail = msg => sendJson(client.ws, { t: 'joinFailed', msg });
+        if (!match || match.tournament || match.state === 'ended') {
+            fail('That match already ended.');
+            return;
+        }
+        if (client.match || client.spectating || client.lobby || client.state !== 'idle') {
+            fail('Leave the queue or your lobby first.');
+            return;
+        }
+        if (this.spectatorCount(match) >= this.spectatorCap(match)) {
+            fail('That match already has as many viewers as it can take.');
+            return;
+        }
+        this.startSpectating(client, match);
+        this.roomsChanged();
+    }
+
     startSpectating(client, match) {
         if (match.state === 'ended') return;
         client.spectating = match;
         client.watching = null;
+        match.watchers.add(client);
         client.matchFound = {
             t: 'matchFound',
             matchId: match.id,
@@ -1694,7 +1746,7 @@ export class Lobby {
             map: match.map,
             mode: match.mode,
             quick: false,
-            tournament: true,
+            tournament: match.tournament,
             roster: match.publicRoster
         };
         this.sendToPlayer(client, client.matchFound);
@@ -1723,7 +1775,9 @@ export class Lobby {
         const match = client.spectating;
         if (!match) return;
         match.viewers.delete(client);
+        match.watchers.delete(client);
         client.spectating = null;
+        if (!match.tournament) this.roomsChanged();
         if (resync) this.syncClient(client);
     }
 
@@ -1734,7 +1788,7 @@ export class Lobby {
         } else {
             SetArg = [];
         }
-        return [...new Set([...match.viewers, ...SetArg])]
+        return [...new Set([...match.viewers, ...match.watchers, ...SetArg])]
             .filter(viewer => viewer.spectating === match);
     }
 

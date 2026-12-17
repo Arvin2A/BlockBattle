@@ -13,8 +13,8 @@ const USAGE = `BlockBattle admin commands (talks to the running server)
   admin.sh count <item>         how many accounts have it
   admin.sh items [filter]       every item you can grant or revoke
   admin.sh reset-password <NAME> [--reason TEXT] [--yes]
-                                gives the account a temporary password and signs out all of its devices;
-                                the player has to pick a new password after logging in with it
+                                gives the account a temporary password for new logins; devices already signed in
+                                get asked to pick a new password on their next sync
 
 Items:
   ALPHA_TESTER                          any achievement id (same as achievement:ALPHA_TESTER)
@@ -175,7 +175,7 @@ async function runResetPassword(socketPath, args) {
     }
     const done = check(await request(socketPath, '/reset-password', { name, reason, dryRun: false }));
     console.log(`\nTemporary password for ${done.name}: ${done.password}`);
-    console.log('Every device on this account is signed out now. Their progress stays on each device and merges back when they log in.');
+    console.log('Devices already signed in stay signed in and get asked to pick a new password on their next sync.');
     console.log('After logging in with it, they have to pick a new password. Send it to them privately. It is not saved anywhere else.');
     if (done.backup) console.log(`Backup: ${done.backup}`);
 }

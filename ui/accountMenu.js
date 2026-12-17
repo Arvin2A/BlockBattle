@@ -3,7 +3,7 @@
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
 import Phaser from 'phaser';
-import { changePassword, getAccountName, getLastSyncAt, logIn, logOut, signUp, syncAccount } from '../mp/account.js';
+import { changePassword, getAccountName, getLastSyncAt, logIn, logOut, needsNewPassword, signUp, syncAccount } from '../mp/account.js';
 import { cleanAccountName, isAccountPasswordValid, ACCOUNT } from '../mp/protocol.js';
 import { getHomeServerName } from '../mp/serverConfig.js';
 import { COLORS, FONTS, makeButton, makePanel, textStyle } from './theme.js';
@@ -69,7 +69,7 @@ export class AccountScene extends Phaser.Scene {
         this.showMain();
         if (getAccountName()) syncAccount().then(result => {
             if (!this.sys.isActive()) return;
-            if (result.error === 'signed_out') this.showMain();
+            if (result.error === 'signed_out' || needsNewPassword()) this.showMain();
             else this.refreshSync();
         });
     }
@@ -181,7 +181,8 @@ export class AccountScene extends Phaser.Scene {
 
     showMain() {
         this.clearView();
-        if (getAccountName()) this.showSignedIn();
+        if (getAccountName() && needsNewPassword()) this.showChangePassword();
+        else if (getAccountName()) this.showSignedIn();
         else this.showSignedOut();
     }
 
@@ -245,7 +246,8 @@ export class AccountScene extends Phaser.Scene {
 
     showChangePassword(tempPassword = null) {
         this.clearView();
-        const forced = tempPassword !== null;
+        const resetByOwner = tempPassword === null && needsNewPassword();
+        const forced = tempPassword !== null || resetByOwner;
         let oldPassword = null;
         let newPassword;
         const submit = () => {
@@ -257,7 +259,10 @@ export class AccountScene extends Phaser.Scene {
                 this.say('PASSWORD CHANGED');
             });
         };
-        if (forced) {
+        if (resetByOwner) {
+            this.say('THE OWNER RESET YOUR PASSWORD');
+            this.text(TOP + 120, 'Pick a new password. You stay signed in, and the temporary password stops working once you do.', 14, COLORS.muted);
+        } else if (forced) {
             this.say('YOU LOGGED IN WITH A TEMPORARY PASSWORD');
             this.text(TOP + 120, 'Pick a new password to finish. The temporary one keeps working until you do.', 14, COLORS.muted);
         } else {
@@ -271,7 +276,8 @@ export class AccountScene extends Phaser.Scene {
         let cancelLabel = 'CANCEL';
         if (forced) cancelLabel = 'LATER';
         this.button(PANEL.x + 80, TOP + 310, 150, cancelLabel, () => {
-            this.showMain();
+            this.clearView();
+            this.showSignedIn();
             this.say('');
         });
         let firstField = newPassword;

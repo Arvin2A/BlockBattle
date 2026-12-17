@@ -17,6 +17,17 @@ let syncTimer = null;
 let syncing = null;
 let started = false;
 let onAdminChange = () => {};
+let passwordResetPending = false;
+let onPasswordReset = () => {};
+
+function notePasswordReset(result) {
+    passwordResetPending = result.mustChange === true;
+    if (passwordResetPending) onPasswordReset();
+}
+
+export function needsNewPassword() {
+    return passwordResetPending;
+}
 
 function post(route, body) {
     if (isOnlineConfigured()) {
@@ -55,6 +66,7 @@ async function enter(route, name, password) {
     if (result.error) return result;
     writeAccount(result.name, result.token);
     takeServerSave(result, true);
+    passwordResetPending = result.mustChange === true;
     return { name: result.name, mustChange: result.mustChange === true };
 }
 
@@ -75,6 +87,7 @@ export function syncAccount() {
         if (result.error === 'signed_out') clearAccount();
         if (result.error) return result;
         takeServerSave(result, true);
+        notePasswordReset(result);
         return {};
     });
     return syncing;
@@ -91,6 +104,7 @@ export async function logOut() {
     lastSynced = null;
     lastSyncAt = null;
     resetSaveData();
+    passwordResetPending = false;
     return {};
 }
 
@@ -101,6 +115,7 @@ export async function changePassword(oldPassword, newPassword) {
     if (result.error === 'signed_out') clearAccount();
     if (result.error) return result;
     writeAccount(result.name, result.token, knownRev());
+    passwordResetPending = false;
     takeServerSave(result, false);
     return {};
 }
@@ -114,13 +129,15 @@ async function checkForAdminChange() {
     if (!account || document.hidden) return;
     const result = await post('check', { token: account.token });
     if (result.error === 'signed_out') clearAccount();
+    if (typeof result.mustChange === 'boolean') notePasswordReset(result);
     if (Number.isInteger(result.rev) && result.rev > knownRev()) syncAccount();
 }
 
-export function startAccountSync(adminChangeListener = () => {}) {
+export function startAccountSync(adminChangeListener = () => {}, passwordResetListener = () => {}) {
     if (started) return;
     started = true;
     onAdminChange = adminChangeListener;
+    onPasswordReset = passwordResetListener;
     setInterval(checkForAdminChange, CHECK_EVERY_MS);
     net.on('saveChanged', () => syncAccount());
     onSaveChanged(() => {

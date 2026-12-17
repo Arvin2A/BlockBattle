@@ -64,6 +64,7 @@ import { startAccountSync } from './mp/account.js';
 import { qualifiesForAchievements, recordLiveResult, recordMatchResult } from './achievements.js';
 import { ControllerSetupScene, controllerInputs } from './scenes/ControllerSetupScene.js';
 import { startDesktopPresence } from './desktopPresence.js';
+import { openOverlayScene } from './ui/achievementsButton.js';
 
 window.Phaser = Phaser;
 unmuteAudio();
@@ -309,9 +310,15 @@ loadFont().then(() => {
         installCharacterInfoHotkey(game);
         applyVolume(game, false);
         startDesktopPresence(game);
+        let resetPrompted = false;
         startAccountSync(updates => {
             const scene = game.scene.getScenes(true).find(each => each.sys.settings.key !== 'AchievementToastScene');
             if (scene) showAchievementToasts(scene, updates);
+        }, () => {
+            const menu = game.scene.getScene('MenuScene');
+            if (resetPrompted || !menu?.sys.isActive() || menu.settingsPanel) return;
+            resetPrompted = true;
+            openOverlayScene(menu, 'AccountScene');
         });
     });
 });

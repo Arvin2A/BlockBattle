@@ -193,7 +193,7 @@ export function createAccounts(dataDir, log) {
         mergeInto(account, body.save, cleanRev(body.rev));
         giveStageRewards(account);
         if (account.save !== before) scheduleWrite();
-        return [200, { name: account.name, save: account.save, rev: account.adminRev ?? 0 }];
+        return [200, { name: account.name, save: account.save, rev: account.adminRev ?? 0, mustChange: account.mustChangePassword === true }];
     }
 
     async function check(request) {
@@ -201,7 +201,7 @@ export function createAccounts(dataDir, log) {
         const account = findByToken(body?.token);
         if (!account) return [401, { error: 'signed_out' }];
         if (!allow('check', nameKey(account.name))) return [429, { error: 'too_many' }];
-        return [200, { rev: account.adminRev ?? 0 }];
+        return [200, { rev: account.adminRev ?? 0, mustChange: account.mustChangePassword === true }];
     }
 
     async function logout(request, address) {
@@ -234,7 +234,8 @@ export function createAccounts(dataDir, log) {
         if (!account) return [401, { error: 'signed_out' }];
         if (!isAccountPasswordValid(body?.newPassword)) return [400, { error: 'bad_password' }];
         if (!allow('loginName', nameKey(account.name))) return [429, { error: 'too_many' }];
-        if (typeof body?.oldPassword !== 'string' || !(await passwordMatches(account, body.oldPassword))) return [401, { error: 'wrong_password' }];
+        const resetByAdmin = account.mustChangePassword === true;
+        if (!resetByAdmin && (typeof body?.oldPassword !== 'string' || !(await passwordMatches(account, body.oldPassword)))) return [401, { error: 'wrong_password' }];
         Object.assign(account, await hashPassword(body.newPassword));
         delete account.mustChangePassword;
         dropTokens(account);
@@ -338,7 +339,6 @@ export function createAccounts(dataDir, log) {
         Object.assign(account, await hashPassword(password));
         account.mustChangePassword = true;
         account.updatedAt = Date.now();
-        dropTokens(account);
         writeNow();
         log(`Account password reset by admin: ${account.name}`);
         return { name: account.name, password };

@@ -2390,7 +2390,7 @@ export class OnlineLobbyScene extends Phaser.Scene {
         } else {
             pageText = '';
         }
-        this.roomsHeader.setText(`OPEN LOBBIES (${this.rooms.length})${pageText}`);
+        this.roomsHeader.setText(`LOBBIES AND MATCHES (${this.rooms.length})${pageText}`);
         this.pageArrows.forEach(arrow => arrow.setVisible(visible && pages > 1));
         this.emptyRoomsText.setVisible(visible && this.rooms.length === 0);
 
@@ -2402,6 +2402,10 @@ export class OnlineLobbyScene extends Phaser.Scene {
                 .forEach(part => part.setVisible(visible && Boolean(room)));
             row.badge.setVisible(visible && Boolean(room?.tournament));
             if (!room) return;
+            if (room.liveMatch) {
+                this.showLiveMatchRow(row, room, index);
+                return;
+            }
             const hostLabel = personLabel({ name: room.host, tag: room.hostTag, account: room.hostAccount });
             let colorValue11;
             if (room.tournament) {
@@ -2461,6 +2465,31 @@ export class OnlineLobbyScene extends Phaser.Scene {
             row.join.text.setText('JOIN').setFontSize(16).setColor(COLORS.text);
             row.join.box.setAlpha(1);
         });
+    }
+
+    showLiveMatchRow(row, room, index) {
+        let phase;
+        if (room.inMatch) {
+            phase = 'LIVE NOW';
+        } else {
+            phase = 'STARTING';
+        }
+        row.name.setText(`${index + 1}. LIVE ${room.mode.toUpperCase()}`).setColor(COLORS.text);
+        row.box.setFillStyle(HEX.panel).setStrokeStyle(2, HEX.border);
+        row.details.setText(`${room.fighters.join(' VS ')}   ${phase}   ${mapLabel(room.map)}`.toUpperCase()).setColor('#aaaaaa');
+        row.count.setText(`${room.spectators}/${room.maxSpectators}`).setColor(COLORS.text);
+        const full = room.spectators >= room.maxSpectators;
+        let watchColor;
+        let watchAlpha;
+        if (full) {
+            watchColor = COLORS.muted;
+            watchAlpha = 0.5;
+        } else {
+            watchColor = COLORS.text;
+            watchAlpha = 1;
+        }
+        row.join.text.setText('WATCH').setFontSize(14).setColor(watchColor);
+        row.join.box.setAlpha(watchAlpha);
     }
 
     refreshLobby() {
@@ -2981,6 +3010,17 @@ export class OnlineLobbyScene extends Phaser.Scene {
     }
 
     joinRoom(room) {
+        if (room?.liveMatch) {
+            if (room.spectators >= room.maxSpectators) {
+                this.sound.play('deny');
+                return;
+            }
+            if (!this.canStartOnline()) return;
+            net.send({ t: 'watchMatch', id: room.id });
+            this.queueState = 'joining';
+            this.queueText.setText('JOINING...');
+            return;
+        }
         if (room?.tournament) {
             if (room.spectators >= room.maxSpectators) {
                 this.sound.play('deny');
