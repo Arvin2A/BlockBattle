@@ -967,6 +967,7 @@ const GUN_SMACK = {
     settleMs: 80,
     returnMs: 80,
     cooldownMs: 450,
+    stunMs: 500,
     texture: 'gunsmack',
     swingFrameDegrees: [65, 64.6, 61.7, 53.8, 38.3, 12.9, -25],
     returnFrames: [8, 9, 10],
@@ -977,7 +978,7 @@ const GUN_SMACK = {
     impact: { style: 'blunt', tint: 0xd8d8d8 },
     knockback: { x: 500, lift: 300 },
     hit: { special: true, staleKey: 'gunsmack' },
-    squash: { height: 0.5, width: 0.4, holdMs: 500, easeMs: 250 },
+    squash: { height: 0.5, width: 0.4, maxHoldMs: 3000, easeMs: 250 },
     up: {
         rotationDegrees: -90,
         aimDegrees: 40,
@@ -1032,6 +1033,43 @@ function gunSmackUppercutSpec(facing) {
     };
 }
 
+function squashUntilLanded(api, scene, victim) {
+    const { height, width, maxHoldMs, easeMs } = GUN_SMACK.squash;
+    const hitAt = victim.lastHitAt;
+    const startedAt = scene.time.now;
+    const squash = { startedAt, height, width, holdMs: maxHoldMs, easeMs };
+    victim.flatSquash = squash;
+    let leftGround = false;
+    let stunned = false;
+    const unsquash = () => {
+        if (victim.flatSquash === squash) victim.flatSquash = { ...squash, startedAt: scene.time.now, holdMs: 0 };
+    };
+    const removeWatch = api.addSceneUpdateListener(scene, () => {
+        const gone = !victim.active || victim.eliminated || victim.outOfBounds;
+        if (gone || victim.lastHitAt !== hitAt || scene.time.now - startedAt >= maxHoldMs) {
+            unsquash();
+            removeWatch();
+            return;
+        }
+        const grounded = victim.body.blocked.down || victim.body.touching.down;
+        if (!grounded) leftGround = true;
+        if (leftGround && grounded) {
+            if (!stunned) {
+                victim.hitstunUntil = Math.min(victim.hitstunUntil, scene.time.now);
+                api.applyStun(scene, victim, GUN_SMACK.stunMs);
+            }
+            victim.setVelocity(0, 0);
+            unsquash();
+            removeWatch();
+            return;
+        }
+        if (!stunned && !victim.hitstun) {
+            stunned = true;
+            api.applyStun(scene, victim, GUN_SMACK.stunMs);
+        }
+    });
+}
+
 function gunSmackSideSpec(api, facing) {
     return {
         ...smackHitSpec(),
@@ -1039,7 +1077,7 @@ function gunSmackSideSpec(api, facing) {
         sound: null,
         direction: { x: facing, y: 0 },
         onHit: (hitScene, victim) => {
-            victim.flatSquash = { startedAt: hitScene.time.now, ...GUN_SMACK.squash };
+            squashUntilLanded(api, hitScene, victim);
         },
         knockback: () => ({
             x: facing * GUN_SMACK.knockback.x,
