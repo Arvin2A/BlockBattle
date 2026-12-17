@@ -20,7 +20,7 @@ export const SMACK = {
     range: 100,
     backRange: 45,
     belowTolerance: 33,
-    debugPoints: 24,
+    extraBelow: 50,
     cooldownMs: 1500,
     grabMs: 140,
     slamMs: 80,
@@ -160,17 +160,20 @@ function smackFacing(attacker) {
 }
 
 function smackRangeShape(attacker, facing) {
-    const floorY = attacker.body.bottom + SMACK.belowTolerance - attacker.body.height;
-    const points = [];
-    for (let i = 0; i <= SMACK.debugPoints; i++) {
-        const angle = Math.PI * 2 * i / SMACK.debugPoints;
-        const cos = Math.cos(angle);
-        let reachX = SMACK.backRange;
-        if (Math.sign(cos) === facing) reachX = SMACK.range;
-        const y = Math.min(attacker.y + Math.sin(angle) * SMACK.range, floorY);
-        points.push({ x: attacker.x + cos * reachX, y });
+    const bottom = attacker.body.bottom + SMACK.belowTolerance - attacker.body.height + SMACK.extraBelow;
+    const top = attacker.y - SMACK.range;
+    let left = attacker.x - SMACK.backRange;
+    let right = attacker.x + SMACK.range;
+    if (facing < 0) {
+        left = attacker.x - SMACK.range;
+        right = attacker.x + SMACK.backRange;
     }
-    return points;
+    return [
+        { x: left, y: top },
+        { x: right, y: top },
+        { x: right, y: bottom },
+        { x: left, y: bottom }
+    ];
 }
 
 function hurtboxCorners(hurt) {

@@ -4,8 +4,8 @@
 
 import { Commands } from "../../commands.js";
 import { executeStateCommand } from "../../commands.js";
-import { handleAttack, handleMisc, tryExtraJump, canExtraJump, handleUpTilt, SPIKE } from "../../attacks.js";
-import { handleDirSpecial } from "../../attacks.js";
+import { handleAttack, handleMisc, tryExtraJump, canExtraJump, handleUpTilt, SPIKE, UPPERCUT } from "../../attacks.js";
+import { handleDirSpecial, hasDownSpecial } from "../../attacks.js";
 import { handleDirSpecialAttack } from "../../attacks.js";
 import { toggleChainsawMode } from "../../attacks.js";
 import { isInvincible, attackIsElligible } from "../../attacks.js";
@@ -27,37 +27,43 @@ import { harpoonsLeft } from "../../playerAttackScripts/fisherman.js";
 //  edgeguard / dodgeSpecials / downslam / smack / ledge: whether it does these at all.
 const DIFFICULTY = {
     EASY: {
-        thinkMs: 320, attackDelayMs: 450, hesitateChance: 0.55, hesitateMs: 500,
+        thinkMs: 320, attackDelayMs: 450, hesitateChance: 0.65, hesitateMs: 500,
         edgeguard: false, dodgeSpecials: false, downslam: false, edgeFling: false,
         smack: false, ledge: false, blockChance: 0, dodgeMinigun: false,
         deflectChance: 0, hookReactChance: 0, netReactChance: 0, respectCounter: false, blockReactMs: 0, counterNoticeMs: 0,
-        superPry: { chance: 0.3, delayMs: 900, missChance: 0.5 },
-        rangeBuffer: 60, specialMisinput: 0.25
+        superPry: { chance: 0.2, delayMs: 900, missChance: 0.6 },
+        recovery: { forgetChance: 0.5, misjudgeChance: 0.5, misjudgePx: 140, delayChance: 0.6, delayMs: 450 },
+        rangeBuffer: 60, specialMisinput: 0.35
     },
     NORMAL: {
-        thinkMs: 220, attackDelayMs: 300, hesitateChance: 0.4, hesitateMs: 400,
+        thinkMs: 220, attackDelayMs: 300, hesitateChance: 0.5, hesitateMs: 400,
         edgeguard: false, dodgeSpecials: false, downslam: true, edgeFling: false,
-        smack: false, ledge: false, blockChance: 0.3, dodgeMinigun: true,
-        deflectChance: 0.3, hookReactChance: 0, netReactChance: 0, respectCounter: false, blockReactMs: 300, counterNoticeMs: 0,
-        superPry: { chance: 0.55, delayMs: 600, missChance: 0.3 },
-        rangeBuffer: 35, specialMisinput: 0.12
+        smack: false, ledge: false, blockChance: 0.2, dodgeMinigun: true,
+        deflectChance: 0.2, hookReactChance: 0, netReactChance: 0, respectCounter: false, blockReactMs: 300, counterNoticeMs: 0,
+        superPry: { chance: 0.45, delayMs: 600, missChance: 0.4 },
+        recovery: { forgetChance: 0.3, misjudgeChance: 0.35, misjudgePx: 100, delayChance: 0.4, delayMs: 300 },
+        rangeBuffer: 35, specialMisinput: 0.22
     },
     HARD: {
-        thinkMs: 0, attackDelayMs: 0, hesitateChance: 0, hesitateMs: 0,
+        thinkMs: 0, attackDelayMs: 0, hesitateChance: 0.1, hesitateMs: 150,
         edgeguard: true, dodgeSpecials: true, downslam: true, edgeFling: true,
-        smack: false, ledge: true, blockChance: 0.5, dodgeMinigun: true, predictBlock: false, pathfind: true,
-        deflectChance: 0.6, hookReactChance: 0, netReactChance: 0.6, respectCounter: true, blockReactMs: 90, counterNoticeMs: 450,
+        smack: false, ledge: true, blockChance: 0.4, dodgeMinigun: true, predictBlock: false, pathfind: true,
+        uppercutCombo: true,
+        deflectChance: 0.5, hookReactChance: 0, netReactChance: 0.5, respectCounter: true, blockReactMs: 90, counterNoticeMs: 450,
         extraSpecials: { chance: 0.5, gapMs: 1200, spreadMs: 1200 },
-        superPry: { chance: 0.85, delayMs: 250, missChance: 0.1 },
-        rangeBuffer: 15, specialMisinput: 0.05
+        superPry: { chance: 0.75, delayMs: 250, missChance: 0.2 },
+        recovery: { forgetChance: 0.15, misjudgeChance: 0.2, misjudgePx: 60, delayChance: 0.2, delayMs: 150 },
+        rangeBuffer: 15, specialMisinput: 0.15
     },
     'VERY HARD': {
         thinkMs: 0, attackDelayMs: 0, hesitateChance: 0, hesitateMs: 0,
         edgeguard: true, dodgeSpecials: true, downslam: true, edgeFling: true,
-        smack: true, ledge: true, blockChance: 0.7, dodgeMinigun: true, predictBlock: true, pathfind: true,
+        smack: true, ledge: true, blockChance: 0.9, dodgeMinigun: true, predictBlock: true, pathfind: true,
+        sledgeFleeMargin: 150, comboFirst: true, offstageHunt: true, uppercutCombo: true,
         deflectChance: 0.85, hookReactChance: 0.85, netReactChance: 0.85, respectCounter: true, blockReactMs: 0, counterNoticeMs: 0,
         edgeCombo: true, extraSpecials: { chance: 0.8, gapMs: 700, spreadMs: 800, neutrals: true },
         superPry: { chance: 1, delayMs: 0, missChance: 0 },
+        recovery: { forgetChance: 0, misjudgeChance: 0, misjudgePx: 0, delayChance: 0, delayMs: 0 },
         rangeBuffer: 0, specialMisinput: 0
     }
 };
@@ -149,10 +155,10 @@ function grabComingAt(bot, target, distance) {
 
 const SLEDGE_SWING_FLEE = { margin: 45, maxDy: 110 };
 
-function sledgeSwingComing(bot, target, distance, now) {
+function sledgeSwingComing(bot, target, distance, now, margin = SLEDGE_SWING_FLEE.margin) {
     if (now >= (target.sledgeSwingLandsAt ?? 0)) return false;
     const inFront = Math.sign(bot.x - target.x) === Math.sign(target.lastDir?.x ?? 0);
-    return inFront && distance < (target.sledgeSwingRange ?? 0) + SLEDGE_SWING_FLEE.margin &&
+    return inFront && distance < (target.sledgeSwingRange ?? 0) + margin &&
         Math.abs(bot.y - target.y) < SLEDGE_SWING_FLEE.maxDy;
 }
 
@@ -398,9 +404,21 @@ const CHASE_DEADZONE = 12;
 const FLANK_OFFSET = 70;
 // How far from a drop the bot will walk.
 const LEDGE_MARGIN = 30;
-// From this KB on, a launch back toward the stage is wasted, so launch upward instead.
-const KILL_KB = 1.6;
 // Rough horizontal reach of the dash specials, used to avoid dashing off the stage.
+const RECOVERY_MOVES = {
+    LONGSWORD: [{ dir: 'side', rise: 0, reach: 380 }, { dir: 'up', rise: 120, reach: 150 }],
+    DAGGER: [{ dir: 'side', rise: 0, reach: 240 }, { dir: 'up', rise: 70, reach: 170 }],
+    LUMBERER: [{ dir: 'up', rise: 50, reach: 140 }, { dir: 'side', rise: -100, reach: 200 }],
+    TRAPPER: [{ dir: 'up', rise: 120, reach: 340 }],
+    LANDSCAPER: [{ dir: 'side', rise: 120, reach: 290 }],
+    LAWNMOWER: [{ dir: 'up', rise: 360, reach: 400 }],
+    MALLET: [{ dir: 'up', rise: 170, reach: 170 }],
+    SLEDGEHAMMER: [{ dir: 'up', rise: 300, reach: 0 }],
+    SLATE: [{ dir: 'up', rise: 50, reach: 180 }],
+    SAND: [{ dir: 'up', rise: 70, reach: 0 }, { dir: 'side', rise: 60, reach: 90 }]
+};
+const RECOVERY_SLACK = { rise: 20, reach: 40, desperateRise: 40 };
+
 const DASH_REACH = {
     LONGSWORD: 300,
     DAGGER: 180,
@@ -698,20 +716,65 @@ function wouldHit(attacker, target, dir, range) {
 }
 
 // Which way to face for a basic attack that lands, or null if none would.
-function chooseAttackDir(bot, target, range, stageCenter) {
+function chooseAttackDir(bot, target, range) {
     const side = Math.sign(target.x - bot.x) || bot.lastDir.x || 1;
     const horizontal = { x: side, y: 0 };
     const up = { x: 0, y: -1 };
     const down = { x: 0, y: 1 };
     const options = [horizontal, up, down];
-
-    // The combo's third hit launches. Late in a stock, sending them back over
-    // the stage wastes it, so launch them upward when that's the only choice.
-    const launchesInward = (side > 0) === (target.x < stageCenter);
-    if (bot.combo >= 2 && target.KBmultiplier >= KILL_KB && launchesInward) {
-        options.unshift(up);
-    }
     return options.find(dir => wouldHit(bot, target, dir, range)) ?? null;
+}
+
+const UPPERCUT_BOT = { skipVariants: ['SAND'] };
+
+function uppercutLands(bot, target, range) {
+    if (UPPERCUT_BOT.skipVariants.includes(bot.variant) || (bot.combo ?? 0) < comboFinisherAt(bot)) return false;
+    const side = Math.sign(target.x - bot.x) || bot.lastDir.x || 1;
+    const radians = UPPERCUT.aimDegrees * Math.PI / 180;
+    const aim = { x: side * Math.cos(radians), y: -Math.sin(radians) };
+    return wouldHit(bot, target, aim, range);
+}
+
+function comboRangeDir(bot, target, difficulty) {
+    const isDagger = bot.name === 'SWORDMAN' && bot.variant === 'DAGGER';
+    let lightRangePart;
+    if (isDagger) {
+        lightRangePart = DAGGER_RANGE;
+    } else {
+        lightRangePart = LIGHT_RANGE;
+    }
+    const range = judgedRange(bot, lightRangePart - RANGE_MARGIN);
+    if (difficulty.uppercutCombo && uppercutLands(bot, target, range)) return { x: 0, y: -1 };
+    return chooseAttackDir(bot, target, range);
+}
+
+function swingCombo(scene, bot, target, attackDir, difficulty, now) {
+    if (attackDir.y < 0) bot.facingX = Math.sign(target.x - bot.x) || bot.facingX || 1;
+    bot.lastDir = attackDir;
+    bot.lastAttack = now;
+    send(scene, bot, Commands.NONE);
+    handleAttack(scene, bot, target);
+    if (bot.combo > 0) {
+        bot.botNextAttackAt = now;
+        bot.botNextThinkAt = Math.min(bot.botNextThinkAt, bot.nextAttackTime ?? now);
+    } else {
+        bot.botNextAttackAt = now + difficulty.attackDelayMs;
+    }
+}
+
+function holdCombo(scene, bot, target, surfaces, difficulty, now) {
+    if ((bot.combo ?? 0) === 0 || !target.active || isInvincible(target)) return false;
+    const attackDir = comboRangeDir(bot, target, difficulty);
+    if (attackDir) {
+        const turnsAerial = !isGrounded(bot) && attackDir.y >= 0;
+        if (bot.canAttack && now >= bot.nextAttackTime && !turnsAerial) swingCombo(scene, bot, target, attackDir, difficulty, now);
+        else send(scene, bot, Commands.NONE);
+        return true;
+    }
+    const side = Math.sign(target.x - bot.x) || bot.lastDir.x || 1;
+    if (isGrounded(bot) && Math.abs(target.y - bot.y) < 60) walk(scene, bot, side, surfaces);
+    else send(scene, bot, Commands.NONE);
+    return true;
 }
 
 // Walks toward dirX unless that step would leave nothing to land on.
@@ -836,7 +899,9 @@ function recover(scene, bot, target, surfaces) {
         tryExtraJump(scene, bot, target);
         return;
     }
-    if (bot.hasDoubleJumped && needsLift && bot.body.velocity.y > 40 && !bot.airDodgeUsed &&
+    const moveLeft = bot.hasDoubleJumped && recoveryMoveLeft(scene, bot);
+    if (moveLeft && tryRecoverySpecial(scene, bot, target, goal, feet - goal.top, dirX)) return;
+    if (bot.hasDoubleJumped && needsLift && bot.body.velocity.y > 40 && !bot.airDodgeUsed && !moveLeft &&
         bot.body.velocity.x * dirX >= -10) {
         bot.botWantsBlock = true;
         return;
@@ -846,9 +911,61 @@ function recover(scene, bot, target, surfaces) {
     const recoveryTowardStage = Math.sign(aimX - bot.x);
     if (bot.variant === 'ANGLER' && goal.gap < 550 && feet - goal.top < 250) {
         useDirSpecial(scene, bot, target, recoveryTowardStage, true);
-    } else if (bot.hasDoubleJumped && DASH_REACH[bot.variant]) {
+    } else if (bot.hasDoubleJumped && DASH_REACH[bot.variant] && !RECOVERY_MOVES[bot.variant]) {
         useDirSpecial(scene, bot, target, recoveryTowardStage, true);
     }
+}
+
+function recoveryPlan(scene, bot) {
+    if (bot.botRecoveryPlan) return bot.botRecoveryPlan;
+    const odds = getDifficulty(bot).recovery;
+    let error = 0;
+    if (Math.random() < odds.misjudgeChance) error = odds.misjudgePx * (0.5 + Math.random() * 0.5);
+    let readyAt = scene.time.now;
+    if (Math.random() < odds.delayChance) readyAt += odds.delayMs * (0.5 + Math.random() * 0.5);
+    bot.botRecoveryPlan = { forgot: Math.random() < odds.forgetChance, error, readyAt, tried: [] };
+    return bot.botRecoveryPlan;
+}
+
+function availableRecoveryMoves(scene, bot) {
+    const moves = RECOVERY_MOVES[bot.variant];
+    if (!moves || scene.time.now < bot.nextSideSpecialTime) return [];
+    const plan = recoveryPlan(scene, bot);
+    if (plan.forgot) return [];
+    return moves.filter(move => !plan.tried.includes(move.dir));
+}
+
+function recoveryMoveLeft(scene, bot) {
+    return availableRecoveryMoves(scene, bot).length > 0;
+}
+
+function tryRecoverySpecial(scene, bot, target, goal, below, dirX) {
+    const now = scene.time.now;
+    const plan = recoveryPlan(scene, bot);
+    if (now < plan.readyAt || bot.body.velocity.y < 0) return true;
+    const moves = availableRecoveryMoves(scene, bot);
+    const judged = move => move.rise + plan.error;
+    const fits = move => judged(move) + RECOVERY_SLACK.rise >= below && move.reach + RECOVERY_SLACK.reach >= goal.gap;
+    let move = moves.find(fits);
+    if (!move) {
+        const best = moves.reduce((top, next) => {
+            if (!top || judged(next) > judged(top)) return next;
+            return top;
+        }, null);
+        if (!best || below < judged(best) - RECOVERY_SLACK.desperateRise) return false;
+        move = best;
+    }
+    const cooldownBefore = bot.nextSideSpecialTime;
+    plan.tried.push(move.dir);
+    bot.facingX = dirX;
+    if (move.dir === 'up') {
+        bot.lastDir = { x: 0, y: -1 };
+        bot.lastDirSpecial = now;
+        handleDirSpecial(scene, bot, 'up', now, target, true);
+    } else {
+        useDirSpecial(scene, bot, target, dirX, true);
+    }
+    return bot.nextSideSpecialTime !== cooldownBefore || bot.isUsingSideSpecial;
 }
 
 const EDGE_FLING_MAX_MS = 2600;
@@ -935,6 +1052,47 @@ const EDGE_COMBO = {
     noComboVariants: ['SLEDGEHAMMER', 'DEMOLITIONIST', 'LAWNMOWER', 'CHAINSAW']
 };
 
+const HUNT = {
+    reach: { x: 450, up: 150, down: 350 },
+    maxMs: 1800,
+    maxDepth: 160,
+    retryMs: 2000,
+    chance: 0.85,
+    downSpecialReach: { x: 90, down: 300, minDown: 30 },
+    skipVariants: ['CHAINSAW', 'LAWNMOWER']
+};
+
+function canHunt(bot) {
+    return bot.name !== 'GUNMAN' && !HUNT.skipVariants.includes(bot.variant);
+}
+
+function tryStartHunt(bot, target, now) {
+    if (now < (bot.nextHuntAt ?? 0) || bot.hasDoubleJumped || isInvincible(target) || target.eliminated) return false;
+    const dx = target.x - bot.x;
+    const dy = target.y - bot.y;
+    if (Math.abs(dx) > HUNT.reach.x || dy < -HUNT.reach.up || dy > HUNT.reach.down) return false;
+    bot.nextHuntAt = now + HUNT.retryMs;
+    if (Math.random() > HUNT.chance) return false;
+    const side = Math.sign(dx) || 1;
+    bot.edgeCombo = { target, side, startedAt: now, jumped: false, spikedAt: 0, hunt: true };
+    return true;
+}
+
+function huntTooDeep(scene, bot) {
+    const top = scene.gameState.map.ground?.body?.top;
+    return Number.isFinite(top) && bot.y > top + HUNT.maxDepth;
+}
+
+function tryHuntDownSpecial(scene, bot, target, dx, dy, now) {
+    const reach = HUNT.downSpecialReach;
+    if (!hasDownSpecial(bot) || now < bot.nextSideSpecialTime || now - bot.lastDirSpecial <= 500) return false;
+    if (Math.abs(dx) > reach.x || dy < reach.minDown || dy > reach.down) return false;
+    bot.facingX = Math.sign(dx) || bot.facingX || 1;
+    bot.lastDirSpecial = now;
+    handleDirSpecial(scene, bot, 'down', now, target, true);
+    return true;
+}
+
 function canEdgeCombo(bot) {
     return bot.name !== 'GUNMAN' && !EDGE_COMBO.noComboVariants.includes(bot.variant);
 }
@@ -975,7 +1133,10 @@ function runEdgeCombo(scene, bot, surfaces, now) {
     const target = combo.target;
     const elapsed = now - combo.startedAt;
     const stop = () => { bot.edgeCombo = null; return false; };
-    if (!target.active || target.eliminated || bot.hitstun || bot.freeze || elapsed > EDGE_COMBO.maxMs) return stop();
+    let maxMs = EDGE_COMBO.maxMs;
+    if (combo.hunt) maxMs = HUNT.maxMs;
+    if (!target.active || target.eliminated || bot.hitstun || bot.freeze || elapsed > maxMs) return stop();
+    if (combo.hunt && (huntTooDeep(scene, bot) || !isOffStage(target, surfaces))) return stop();
     if (combo.spikedAt) {
         if (now - combo.spikedAt > EDGE_COMBO.spikeSettleMs) return stop();
         send(scene, bot, Commands.NONE);
@@ -1007,6 +1168,10 @@ function runEdgeCombo(scene, bot, surfaces, now) {
     }
     if (!grounded && bot.body.velocity.y > -60 && bot.y > target.y - 30) tryDoubleJump(scene, bot);
 
+    if (combo.hunt && !grounded && tryHuntDownSpecial(scene, bot, target, dx, dy, now)) {
+        combo.spikedAt = now;
+        return true;
+    }
     const reach = EDGE_COMBO.spikeReach;
     const inReach = Math.abs(dx) <= reach.x && dy >= -reach.up && dy <= reach.down;
     if (!grounded && inReach && bot.canAttack && now >= bot.nextAttackTime && !isInvincible(target)) {
@@ -1031,6 +1196,7 @@ export function runBotAI(scene, bot, target, fiveframecount) {
     }
     const surfaces = getSurfaces(scene);
     const grounded = isGrounded(bot);
+    if (grounded) bot.botRecoveryPlan = null;
     if (grounded) bot.hasDoubleJumped = false;
 
     const dx = target.x - bot.x;
@@ -1161,6 +1327,9 @@ export function runBotAI(scene, bot, target, fiveframecount) {
     }
     bot.botNextThinkAt = now + difficulty.thinkMs;
 
+    const basicComboer = bot.name !== 'GUNMAN' && bot.name !== 'HAMMERMAN' && !isChainsawAxeman;
+    if (basicComboer && holdCombo(scene, bot, target, surfaces, difficulty, now)) return;
+
     if (noticesCounterBlock(bot, target, difficulty, now)) {
         keepAwayFromCounter(scene, bot, target, side, distance, surfaces);
         return;
@@ -1185,7 +1354,7 @@ export function runBotAI(scene, bot, target, fiveframecount) {
 
     // Back off from a dir special that's already coming at us.
     const specialComing = (target.isUsingSideSpecial && distance < 200) || grabComingAt(bot, target, distance) ||
-        sledgeSwingComing(bot, target, distance, now);
+        sledgeSwingComing(bot, target, distance, now, difficulty.sledgeFleeMargin);
     if (difficulty.dodgeSpecials && specialComing && !targetOffStage) {
         if (!walk(scene, bot, -side, surfaces) && grounded &&
             now - bot.lastJump > 500) {
@@ -1195,7 +1364,9 @@ export function runBotAI(scene, bot, target, fiveframecount) {
         return;
     }
 
-    if (targetHittable && !targetOffStage &&
+    const comboFirst = difficulty.comboFirst && basicComboer && targetHittable && !targetOffStage;
+    const openingCombo = comboFirst && distance < COMBO_FIRST.approachRange;
+    if (targetHittable && !targetOffStage && !openingCombo &&
         tryExtraSpecial(scene, bot, target, surfaces, dx, dy, distance, side, grounded, difficulty, now)) {
         return;
     }
@@ -1359,35 +1530,16 @@ export function runBotAI(scene, bot, target, fiveframecount) {
         return;
     }
     if (!hammerSwing && usesBasicCombo && targetHittable && readyToAttack) {
-        const isDagger = bot.name === 'SWORDMAN' && bot.variant === 'DAGGER';
-        let lightRangePart;
-        if (isDagger) {
-            lightRangePart = DAGGER_RANGE;
-        } else {
-            lightRangePart = LIGHT_RANGE;
-        }
-        const lightRange = judgedRange(bot, lightRangePart - RANGE_MARGIN);
-        const attackDir = chooseAttackDir(bot, target, lightRange, stageCenter);
-        const midCombo = bot.combo > 0;
-        if (attackDir && (midCombo || !hesitates(bot, difficulty, now))) {
-            bot.lastDir = attackDir;
-            bot.lastAttack = now;
-            // Standing still keeps tryAttack on the combo instead of pushAttack.
-            send(scene, bot, Commands.NONE);
-            handleAttack(scene, bot, target);
-            if (bot.combo > 0) {
-                bot.botNextAttackAt = now;
-                bot.botNextThinkAt = Math.min(bot.botNextThinkAt, bot.nextAttackTime ?? now);
-            } else {
-                bot.botNextAttackAt = now + difficulty.attackDelayMs;
-            }
+        const attackDir = comboRangeDir(bot, target, difficulty);
+        if (attackDir && !hesitates(bot, difficulty, now)) {
+            swingCombo(scene, bot, target, attackDir, difficulty, now);
             return;
         }
 
         // Running in from just outside combo range: the moving attack reaches further.
         const runningIn = Math.sign(bot.body.velocity.x) === side &&
             Math.abs(bot.body.velocity.x) > 40;
-        if (bot.combo === 0 && runningIn && Math.abs(dy) < 60 &&
+        if (bot.combo === 0 && runningIn && !openingCombo && Math.abs(dy) < 60 &&
             wouldHit(bot, target, { x: side, y: 0 }, PUSH_RANGE - RANGE_MARGIN) &&
             !hesitates(bot, difficulty, now)) {
             bot.lastAttack = now;
@@ -1407,6 +1559,10 @@ export function runBotAI(scene, bot, target, fiveframecount) {
     // EDGEGUARD
     // ======================
 
+    if (targetOffStage && difficulty.offstageHunt && canHunt(bot) && targetHittable &&
+        tryStartHunt(bot, target, now) && runEdgeCombo(scene, bot, surfaces, now)) {
+        return;
+    }
     if (targetOffStage && usesBasicCombo && difficulty.edgeguard) {
         edgeguard(scene, bot, target, surfaces, stageCenter);
         return;
@@ -1416,7 +1572,7 @@ export function runBotAI(scene, bot, target, fiveframecount) {
     // CHARACTER SPECIALS
     // ======================
 
-    if (targetHittable && !targetOffStage && now >= bot.nextSideSpecialTime &&
+    if (targetHittable && !targetOffStage && !openingCombo && now >= bot.nextSideSpecialTime &&
         now - bot.lastDirSpecial > 500 && specialFits(bot, dx, dy, grounded) &&
         !hesitates(bot, difficulty, now)) {
         // Don't dash off the end of the stage.
@@ -1826,6 +1982,12 @@ function tryExtraSpecial(scene, bot, target, surfaces, dx, dy, distance, side, g
     }
     send(scene, bot, Commands.NONE);
     return true;
+}
+
+const COMBO_FIRST = { approachRange: 220, finisherAt: { LUMBERER: 1, DAGGER: 5 } };
+
+function comboFinisherAt(bot) {
+    return COMBO_FIRST.finisherAt[bot.variant] ?? getCharacterStat(bot, 'comboLength', 3) - 1;
 }
 
 function holdBrace(scene, bot, target, distance, now) {

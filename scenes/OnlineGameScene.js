@@ -58,6 +58,8 @@ const CLOCK_WINDOW_MS = 2000;
 const RESYNC_MS = 250;
 const CLOCK_CATCH_UP = 0.05;
 const MAX_CLOCK_ADJUST = 0.1;
+const MAX_QUEUED_FRAMES = 240;
+const FULL_FRAME_ASK_GAP_MS = 2000;
 const MAX_STEP_MS = 100;
 const SEEN_FRAME_MEMORY = 1200;
 const LATE_BUCKETS_MS = [50, 100, 200, 500];
@@ -74,6 +76,7 @@ function emptyNetStats() {
         maxLateMs: 0,
         lateOver: Object.fromEntries(LATE_BUCKETS_MS.map(ms => [ms, 0])),
         resyncs: 0,
+        backlogDrops: 0,
         fastFirst: 0,
         fastReceived: 0,
         fastConnected: false,
@@ -288,6 +291,18 @@ export class OnlineGameScene extends Phaser.Scene {
         let index = queue.length;
         while (index > 0 && queue[index - 1].f > message.f) index--;
         queue.splice(index, 0, message);
+        if (queue.length > MAX_QUEUED_FRAMES) this.dropBacklog();
+    }
+
+    dropBacklog() {
+        this.frameQueue = [];
+        this.playTime = null;
+        this.netStats.backlogDrops++;
+        this.mirror.expectFullFrame();
+        const now = performance.now();
+        if (now - (this.lastFullFrameAsk ?? -Infinity) < FULL_FRAME_ASK_GAP_MS) return;
+        this.lastFullFrameAsk = now;
+        net.send({ t: 'fullFrame' });
     }
 
     trackFastPath(fast) {

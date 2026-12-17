@@ -22,7 +22,7 @@ var navBox = null;
 var layout = []
 var selectedIndex = 0;
 var previousInput = {};
-const CHANGELOG_VERSION = "2026-12-16-1";
+const CHANGELOG_VERSION = "2026-12-16-3";
 const CHANGELOG_CHAPTERS = RELEASE_STAGES;
 const CHANGELOG_TAB = { y: 100, height: 34 };
 const CHAPTER_SELECT = { x: 370, width: 360, olderX: 150, newerX: 590, arrowWidth: 44, upcomingX: 760, upcomingWidth: 180 };
@@ -182,6 +182,14 @@ export class MenuScene extends Phaser.Scene {
                 name: "SAND ROCKMAN",
                 date: "12/11/26",
                 entries: [
+                    {
+                        title: "SMACK DOWN REACH",
+                        body: "SMACK DOWN reaches further down now, so you can grab people standing a bit below you. Its reach is a box instead of a curve, a little behind you and further in front.\n\n VERY HARD CPUs got smarter. They block more often, back off when a SLEDGEHAMMER swing is coming even if they're just outside its reach, and up close they build combos with normal hits and finish with an uppercut to keep you close. No CPU drops a combo halfway to throw out a special anymore. Get knocked off the stage and they'll jump out after you to spike you or hit you with a down special.\n\n The online menu says how many matches are going, not players.\n\n The desktop app shouldn't crash anymore when it's been in the background during an online match."
+                    },
+                    {
+                        title: "SLATE ROCKFALL",
+                        body: "ROCKFALL hurts SLATE a lot less per slam, up to 15% instead of up to 100%. Chaining slams without touching the ground stacks it though: 15%, then 30%, then 45%, and ROCKFALLING back into the ground after slamming someone costs him 50%.\n\n If SLIDE gets blocked, SLATE stops and gets knocked back a short way to safety instead of standing there stunned.\n\n SLEDGEHAMMER's swing pulls back twice as fast, so it lands sooner."
+                    },
                     {
                         title: "SLEDGEHAMMER WALLS",
                         body: "SLEDGEHAMMER's own wall blocks his attacks again, but QUICKSLAM smashes straight through it.\n\n Blocking QUICKSLAM doesn't save you anymore. You still get squashed flat and bounced away like a smack down, just without the follow-up slam. LONGSWORD's SWORD GUARD is the exception and stops it cold.\n\n LONGSWORD can't attack or block while winding up a lunge, so pressing attack won't cancel it by accident anymore."
@@ -1384,7 +1392,7 @@ export class MenuScene extends Phaser.Scene {
 
         const changelogBlurb = addLinkText(this,
             40, 180,
-            "SAND ROCKMAN is here with sand slashes, a shattering GLASS FIST, dust devils and sinkholes. SLEDGEHAMMER whiffs get punished but QUICKSLAM now smashes through blocks, and the online menu has a public quick chat with pings.",
+            "SAND ROCKMAN is here with sand slashes, a shattering GLASS FIST, dust devils and sinkholes. SLATE's ROCKFALL stings less, QUICKSLAM smashes through blocks, SMACK DOWN reaches lower, and VERY HARD CPUs combo you and chase you off stage.",
             {
                 fontFamily: "VCROSD",
                 fontSize: "16px",

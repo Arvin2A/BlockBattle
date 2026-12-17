@@ -23,7 +23,7 @@ const ROCKFALL = {
     launch: { x: 80, spikeSpeedScale: 0.75, groundPush: 0.85 },
     fullFallPx: 500,
     maxFallKnockbackScale: 1.5,
-    maxFallSelfDamage: 1,
+    selfDamage: { perSlam: 0.15, groundSlam: 0.5 },
     shake: 6,
     sound: 'sledgewhoosh',
     hit: {
@@ -173,7 +173,8 @@ function updateRockfall(api, scene, player) {
         });
         if (landed && !player.rockfallPaid) {
             player.rockfallPaid = true;
-            player.KBmultiplier += ROCKFALL.maxFallSelfDamage * fallPower;
+            player.rockfallStack = (player.rockfallStack ?? 0) + 1;
+            player.KBmultiplier += ROCKFALL.selfDamage.perSlam * player.rockfallStack * fallPower;
         }
         if (landed) {
             stopBrace(player);
@@ -183,6 +184,8 @@ function updateRockfall(api, scene, player) {
         }
     }
     if (isGrounded(player)) {
+        if (player.rockfallStack > 0) player.KBmultiplier += ROCKFALL.selfDamage.groundSlam;
+        player.rockfallStack = 0;
         player.rockfalling = false;
         api.spawnDirtBurst(scene, player.x, player.body.bottom, 14);
         api.spawnGroundImpact(scene, player, 0, -1);
@@ -198,6 +201,7 @@ function updateBrace(api, scene, player) {
         updateRockfall(api, scene, player);
         return;
     }
+    if (isGrounded(player)) player.rockfallStack = 0;
     if (!player.bracing) return;
     if (inHitstun(scene, player)) {
         const taken = player.KBmultiplier - player.braceKB;
@@ -342,6 +346,16 @@ function tryPlungeDash(api, scene, player, target, direction, currentTime) {
 }
 
 const SLIDE_UP_REACH = 50;
+const SLIDE_BLOCKED = { speedX: 450, speedY: 250, pushMs: 250 };
+
+function bounceOffBlock(scene, player, dirX) {
+    const now = scene.time.now;
+    if ((player.hitstunUntil ?? 0) > now) return;
+    player.freezeUntil = now - 1;
+    player.setVelocity(-dirX * SLIDE_BLOCKED.speedX, -SLIDE_BLOCKED.speedY);
+    player.blockPushUntil = now + SLIDE_BLOCKED.pushMs;
+    player.willDecelerate = true;
+}
 
 function plungeHit(api, scene, attacker, target, dirX, spec) {
     const bypass = { ignoreCanAttack: true, direction: { x: dirX, y: 0 }, verticalReach: { up: SLIDE_UP_REACH, down: Infinity } };
@@ -413,10 +427,15 @@ function tryPlunge(api, scene, player, target, direction, currentTime) {
     const tried = { drawOut: false, blade: false };
     const tryHit = (key, spec) => {
         if (tried[key]) return false;
+        const blockedBefore = target.lastBlockedHitAt;
         const result = plungeHit(api, scene, player, target, dirX, spec);
         if (result === null) return false;
         tried[key] = true;
         hits[key] = result;
+        if (!result && target.lastBlockedHitAt !== blockedBefore) {
+            finishPlunge();
+            bounceOffBlock(scene, player, dirX);
+        }
         return result;
     };
     let missPlayed = false;

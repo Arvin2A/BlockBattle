@@ -99,7 +99,6 @@ export function updateHitPose(scene, players) {
     for (const player of players) {
         if (!player?.active || !player.body) continue;
         if (leaningIntoAttack(player)) {
-            player.hitPosed = false;
             player.spinSpeed = 0;
             continue;
         }

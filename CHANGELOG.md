@@ -5,7 +5,17 @@
 ### Changed
 - SLEDGEHAMMER's THICK STEEL PLANK blocks his own attacks again (it had been letting them through since 2026-11-20). QUICKSLAM breaks his own wall instantly if it's in front of him within the slam's reach.
 - A blocked QUICKSLAM isn't fully stopped anymore: the blocker is knocked out of their block and gets the smack down effect instead (3%, squashed flat and bounced along the smack down arc, 980ms stun), with no follow-up. LONGSWORD's SWORD GUARD still stops it completely.
+- SLATE's ROCKFALL self-damage: slamming someone costs up to 15% KB (scaled by drop height, was up to 100%). Each slam after that before he touches the ground adds another 15% to the cap (30%, 45%...), and ROCKFALLING into the ground after slamming someone costs a flat 50%. Touching the ground any other way resets the stack.
+- SLATE's SLIDE: if it's blocked, the slide ends and he's knocked back and up (450 back, 250 up, about 300px total) instead of being stuck in block stun.
+- SLEDGEHAMMER's swing pulls back twice as fast (437ms down to 219ms), so it lands about 220ms sooner (581ms, was 800ms). The time after the swing is the same.
 - LONGSWORD can't attack or block during the lunge windup. Pressing attack no longer cancels the lunge, and blocking doesn't either.
+- SMACK DOWN's reach is a rectangle now (45px behind, 100px in front, 100px up) and reaches 50px further down.
+- VERY HARD CPU: blocks 90% of the time, backs away from a SLEDGEHAMMER swing up to 150px outside its reach, builds combos with basic attacks up close and finishes them with an uppercut (aims up on the last hit at any KB, replacing the old aim-up-past-160%-KB rule; SAND skips it), and jumps off stage after a knocked-off foe to spike them or use its down special (it gives up if it gets too deep or the foe gets back to the stage).
+- All CPUs finish a basic combo once they start it: no specials, smack downs or other moves until the combo ends or times out. If the target drifts out of reach they walk back in, and they wait to land instead of turning a combo hit into an aerial.
+
+### Fixed
+- The online menu's status line counts matches going ("1 match going"), not players.
+- The desktop app could crash ("Aw, Snap") after being in the background during an online match, from a pile-up of queued frames. The client now drops the backlog past 240 frames and asks the server for a full frame (new `fullFrame` message, protocol 28).
 
 ## 2026-12-15
 

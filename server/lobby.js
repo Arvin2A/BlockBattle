@@ -25,6 +25,7 @@ const MAX_PLAYER_MESSAGE_BYTES = 4096;
 const MAX_LISTED_ROOMS = 50;
 const MAX_LISTED_PLAYERS = 100;
 const INVITE_GAP_MS = 3000;
+const FULL_FRAME_ASK_GAP_MS = 2000;
 const BAD_INVITE_CODE_WINDOW_MS = 60 * 1000;
 const MAX_BAD_INVITE_CODES = 10;
 const BOT_NAME = 'CPU';
@@ -427,6 +428,9 @@ export class Lobby {
                 break;
             case 'sync':
                 this.syncClient(client);
+                break;
+            case 'fullFrame':
+                this.askForFullFrame(client);
                 break;
             case 'createTournament':
                 client.watching = null;
@@ -1382,6 +1386,15 @@ export class Lobby {
 
     hasRoomFor(cost) {
         return this.slotsUsed() + cost <= this.maxMatches;
+    }
+
+    askForFullFrame(client) {
+        const match = client.match ?? client.spectating;
+        if (!match || match.state !== 'running') return;
+        const now = Date.now();
+        if (now - (client.lastFullFrameAsk ?? 0) < FULL_FRAME_ASK_GAP_MS) return;
+        client.lastFullFrameAsk = now;
+        sendJson(match.authority, { t: 'fullFrame' });
     }
 
     syncClient(client) {
