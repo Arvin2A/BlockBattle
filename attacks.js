@@ -690,13 +690,14 @@ export function startWhiffRecovery(scene, attacker, animKey, stunMs) {
     const sequence = attacker.attackSequence;
     attacker.hitstunUntil = Math.max(attacker.hitstunUntil ?? 0, stunEnd);
     attacker.attackBypassesHitstun = true;
-    attacker.whiffRecovery = true;
+    const recovery = {};
+    attacker.whiffRecovery = recovery;
     attacker.unpushableUntil = Math.max(attacker.unpushableUntil ?? 0, stunEnd);
     attacker.setVelocityX(0);
     const interrupted = () => !attacker.active || attacker.eliminated ||
         attacker.lastHitAt !== hitAt || attacker.attackSequence !== sequence;
     const pin = () => {
-        if (!attacker.whiffRecovery || !attacker.active) {
+        if (attacker.whiffRecovery !== recovery || !attacker.active) {
             scene.events.off('update', pin);
             return;
         }
@@ -709,7 +710,7 @@ export function startWhiffRecovery(scene, attacker, animKey, stunMs) {
     };
     scene.events.on('update', pin);
     const finish = () => {
-        if (!attacker.whiffRecovery) return;
+        if (attacker.whiffRecovery !== recovery) return;
         attacker.whiffRecovery = false;
         scene.events.off('update', pin);
         if (!attacker.active || attacker.attackSequence !== sequence) return;

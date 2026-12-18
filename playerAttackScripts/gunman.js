@@ -794,6 +794,7 @@ function startRecoilBlast(api, scene, attacker, direction, currentTime, victim) 
         .setDepth(attacker.depth + 1);
     scene.objs.add(ring);
     const startedAt = scene.time.now;
+    attacker.recoilFiresAt = startedAt + RECOIL.chargeMs;
 
     const lastShot = recoilShotsLeft(attacker) <= 1;
     let alarm;
@@ -1094,7 +1095,9 @@ function landGunSmack(api, scene, attacker, target, facing, aimedUp) {
         spec = gunSmackSideSpec(api, facing);
     }
     const landed = api.landHit(scene, attacker, target, { ...spec, impact: GUN_SMACK.impact });
-    if (landed) scene.sound.play(GUN_SMACK.hitSound);
+    if (!landed) return;
+    scene.sound.play(GUN_SMACK.hitSound);
+    attacker.gunSmackLandedAt = scene.time.now;
 }
 
 function smackReturnFrame(progress) {

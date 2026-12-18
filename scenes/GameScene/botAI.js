@@ -33,7 +33,8 @@ const DIFFICULTY = {
         deflectChance: 0, hookReactChance: 0, netReactChance: 0, respectCounter: false, blockReactMs: 0, counterNoticeMs: 0,
         superPry: { chance: 0.2, delayMs: 900, missChance: 0.6 },
         recovery: { forgetChance: 0.5, misjudgeChance: 0.5, misjudgePx: 140, delayChance: 0.6, delayMs: 450 },
-        rangeBuffer: 60, specialMisinput: 0.35
+        rangeBuffer: 60, specialMisinput: 0.35,
+        gunCounter: null, powerShotMissPx: 110
     },
     NORMAL: {
         thinkMs: 220, attackDelayMs: 300, hesitateChance: 0.5, hesitateMs: 400,
@@ -42,7 +43,8 @@ const DIFFICULTY = {
         deflectChance: 0.2, hookReactChance: 0, netReactChance: 0, respectCounter: false, blockReactMs: 300, counterNoticeMs: 0,
         superPry: { chance: 0.45, delayMs: 600, missChance: 0.4 },
         recovery: { forgetChance: 0.3, misjudgeChance: 0.35, misjudgePx: 100, delayChance: 0.4, delayMs: 300 },
-        rangeBuffer: 35, specialMisinput: 0.22
+        rangeBuffer: 35, specialMisinput: 0.22,
+        gunCounter: { chance: 0.35, reactMs: 280, followUpMs: 350 }, powerShotMissPx: 70
     },
     HARD: {
         thinkMs: 0, attackDelayMs: 0, hesitateChance: 0.1, hesitateMs: 150,
@@ -53,7 +55,8 @@ const DIFFICULTY = {
         extraSpecials: { chance: 0.5, gapMs: 1200, spreadMs: 1200 },
         superPry: { chance: 0.75, delayMs: 250, missChance: 0.2 },
         recovery: { forgetChance: 0.15, misjudgeChance: 0.2, misjudgePx: 60, delayChance: 0.2, delayMs: 150 },
-        rangeBuffer: 15, specialMisinput: 0.15
+        rangeBuffer: 15, specialMisinput: 0.15,
+        gunCounter: { chance: 0.7, reactMs: 120, followUpMs: 250 }, powerShotMissPx: 35
     },
     'VERY HARD': {
         thinkMs: 0, attackDelayMs: 0, hesitateChance: 0, hesitateMs: 0,
@@ -64,7 +67,8 @@ const DIFFICULTY = {
         edgeCombo: true, extraSpecials: { chance: 0.8, gapMs: 700, spreadMs: 800, neutrals: true },
         superPry: { chance: 1, delayMs: 0, missChance: 0 },
         recovery: { forgetChance: 0, misjudgeChance: 0, misjudgePx: 0, delayChance: 0, delayMs: 0 },
-        rangeBuffer: 0, specialMisinput: 0
+        rangeBuffer: 0, specialMisinput: 0,
+        gunCounter: { chance: 1, reactMs: 0, followUpMs: 180 }, powerShotMissPx: 10
     }
 };
 
@@ -91,15 +95,69 @@ const AFTER_SMACK_BLOCK_MS = 600;
 const SPECIAL_DODGE_MS = 450;
 const GRAB_DODGE_RANGE = 260;
 
-const RECOIL_BOT = { laneHalf: 40, maxRange: 700 };
-const GUN_SMACK_BOT = { range: 80, laneHalf: 50 };
+const RECOIL_BOT = { laneHalf: 90, maxRange: 700, verticalReachX: 200, verticalMinY: 80, verticalMaxY: 650 };
+const GUN_SMACK_BOT = { range: 100, laneHalf: 50, blockWindowMs: 400, followUpWindowMs: 1500 };
+const POWER_SHOT_AIM = { lead: 1.15, overshootPx: 12, jumpGap: 45, deadzone: 6 };
 
 function recoilBlastDirection(dx, dy) {
-    if (Math.abs(dy) > RECOIL_BOT.laneHalf || Math.abs(dx) > RECOIL_BOT.maxRange || Math.abs(dx) < 50) return null;
+    const ady = Math.abs(dy);
+    if (Math.abs(dx) <= RECOIL_BOT.verticalReachX && ady >= RECOIL_BOT.verticalMinY && ady <= RECOIL_BOT.verticalMaxY) {
+        if (dy < 0) return 'up';
+        return 'down';
+    }
+    if (ady > RECOIL_BOT.laneHalf || Math.abs(dx) > RECOIL_BOT.maxRange || Math.abs(dx) < 50) return null;
     if (dx < 0) {
         return 'left';
     }
     return 'right';
+}
+
+function startBotPowerShot(scene, bot, target, direction, difficulty, now) {
+    const missPx = (Math.random() * 2 - 1) * (difficulty.powerShotMissPx ?? 0);
+    let kind = 'side';
+    if (direction === 'up' || direction === 'down') kind = 'vertical';
+    bot.botPowerShot = { kind, missPx };
+    handleDirSpecial(scene, bot, direction, now, target);
+    if (!bot.gunmanSpecialActive) bot.botPowerShot = null;
+}
+
+function aimPowerShot(scene, bot, target, surfaces, grounded, now) {
+    const shot = bot.botPowerShot;
+    const secondsLeft = Math.max(0, (bot.recoilFiresAt ?? now) - now) / 1000;
+    const velocity = target.body?.velocity ?? { x: 0, y: 0 };
+    const leadX = velocity.x * secondsLeft * POWER_SHOT_AIM.lead + Math.sign(velocity.x) * POWER_SHOT_AIM.overshootPx;
+    const leadY = velocity.y * secondsLeft * POWER_SHOT_AIM.lead + Math.sign(velocity.y) * POWER_SHOT_AIM.overshootPx;
+    if (shot.kind === 'vertical') {
+        walkTo(scene, bot, target.x + leadX + shot.missPx, surfaces, POWER_SHOT_AIM.deadzone);
+        return;
+    }
+    const gap = target.y + leadY + shot.missPx - bot.y;
+    if (gap < -POWER_SHOT_AIM.jumpGap && grounded) {
+        send(scene, bot, Commands.UP);
+        return;
+    }
+    send(scene, bot, Commands.NONE);
+}
+
+function gunSmackOpening(bot, target, now) {
+    if (now - (bot.lastBlockedHitAt ?? -Infinity) <= GUN_SMACK_BOT.blockWindowMs) return 'block' + bot.lastBlockedHitAt;
+    if (target.whiffRecovery) return 'whiff';
+    if (target.isAttacking && !target.hitstun) return 'swing' + (target.attackSequence ?? 0);
+    return null;
+}
+
+function wantsGunSmackCounter(bot, target, difficulty, now) {
+    const counter = difficulty.gunCounter;
+    if (!counter) return false;
+    const opening = gunSmackOpening(bot, target, now);
+    if (!opening) {
+        bot.botGunOpening = null;
+        return false;
+    }
+    if (bot.botGunOpening?.key !== opening) {
+        bot.botGunOpening = { key: opening, seenAt: now, take: Math.random() < counter.chance };
+    }
+    return bot.botGunOpening.take && now - bot.botGunOpening.seenAt >= counter.reactMs;
 }
 
 const MINI_LANE_HALF = 45;
@@ -408,7 +466,7 @@ const LEDGE_MARGIN = 30;
 // Rough horizontal reach of the dash specials, used to avoid dashing off the stage.
 const RECOVERY_MOVES = {
     LONGSWORD: [{ dir: 'side', rise: 0, reach: 380 }, { dir: 'up', rise: 120, reach: 150 }],
-    DAGGER: [{ dir: 'side', rise: 0, reach: 240 }, { dir: 'up', rise: 70, reach: 170 }],
+    DAGGER: [{ dir: 'side', rise: 0, reach: 240 }, { dir: 'up', rise: 210, reach: 40 }],
     LUMBERER: [{ dir: 'up', rise: 50, reach: 140 }, { dir: 'side', rise: -100, reach: 200 }],
     TRAPPER: [{ dir: 'up', rise: 120, reach: 340 }],
     LANDSCAPER: [{ dir: 'side', rise: 120, reach: 290 }],
@@ -1378,6 +1436,11 @@ export function runBotAI(scene, bot, target, fiveframecount) {
     }
 
     if (bot.name === "GUNMAN") {
+        if (!bot.gunmanSpecialActive) bot.botPowerShot = null;
+        if (bot.botPowerShot && !bot.gunmanMiniActive) {
+            aimPowerShot(scene, bot, target, surfaces, grounded, now);
+            return;
+        }
         const horizontalLane = Math.abs(dy + 10) <= target.body.height / 2 + 1;
         const verticalLane = Math.abs(dx) <= target.body.width / 2 + 1;
         const canShootHorizontally = horizontalLane && Math.abs(dx) > 50;
@@ -1387,16 +1450,25 @@ export function runBotAI(scene, bot, target, fiveframecount) {
         const smackRange = Math.abs(dx) <= GUN_SMACK_BOT.range && Math.abs(dy) < GUN_SMACK_BOT.laneHalf;
         const smackReady = now >= (bot.nextGunSmackTime ?? 0) && !bot.gunSmacking;
         if (targetHittable && smackRange && smackReady && !bot.gunmanSpecialActive &&
-            !hesitates(bot, difficulty, now)) {
+            wantsGunSmackCounter(bot, target, difficulty, now)) {
             faceToward(bot, Math.sign(dx) || 1);
             send(scene, bot, Commands.NONE);
             handleNeutralSpecial(scene, bot, target);
             return;
         }
 
-        if (targetHittable && recoilDirection &&
-            !bot.gunmanSpecialActive && now >= bot.nextSideSpecialTime) {
-            handleDirSpecial(scene, bot, recoilDirection, now, target);
+        const sinceSmack = now - (bot.gunSmackLandedAt ?? -Infinity);
+        const followUpMs = difficulty.gunCounter?.followUpMs;
+        const followingUp = followUpMs !== undefined && sinceSmack >= followUpMs &&
+            sinceSmack <= followUpMs + GUN_SMACK_BOT.followUpWindowMs;
+        if (targetHittable && recoilDirection && !bot.gunmanSpecialActive && !bot.gunSmacking &&
+            now >= bot.nextSideSpecialTime && (followingUp || !hesitates(bot, difficulty, now))) {
+            if (followingUp) bot.gunSmackLandedAt = null;
+            startBotPowerShot(scene, bot, target, recoilDirection, difficulty, now);
+            if (bot.botPowerShot) {
+                send(scene, bot, Commands.NONE);
+                return;
+            }
         }
 
         if (canShootHorizontally || canShootVertically) {
@@ -1572,7 +1644,9 @@ export function runBotAI(scene, bot, target, fiveframecount) {
         !hesitates(bot, difficulty, now)) {
         // Don't dash off the end of the stage.
         const reach = DASH_REACH[bot.variant] ?? 0;
-        if (!reach || surfaceBelow(surfaces, bot.x + side * reach, bot.body.bottom)) {
+        const groundSlide = bot.name === 'ROCKMAN' && bot.variant === 'SLATE' && grounded;
+        const runwayClear = !groundSlide || groundSlideRunwayClear(bot, surfaces, side);
+        if (runwayClear && (!reach || surfaceBelow(surfaces, bot.x + side * reach, bot.body.bottom))) {
             useDirSpecial(scene, bot, target, side);
             send(scene, bot, Commands.NONE);
             return;
@@ -1855,6 +1929,7 @@ function specialFits(bot, dx, dy, grounded) {
             return adx < 80 && ady < 100;
         case 'ROCKMAN':
             if (bot.variant === 'SAND') return grounded && adx > 120 && adx < 450 && ady < 120;
+            if (grounded) return adx > GROUND_SLIDE_BOT.minDx && adx < GROUND_SLIDE_BOT.maxDx && ady < SLIDE_TRIGGER.maxDy;
             return adx < SLIDE_TRIGGER.maxDx && ady < SLIDE_TRIGGER.maxDy;
         case 'CROWBARMAN':
             if (bot.variant === 'DEMOLITIONIST') return grounded && adx < 220 && ady < 80;
@@ -1885,7 +1960,11 @@ function airDrop(g, maxX, minY, maxY) {
 }
 
 const VERTICAL_SPECIALS = {
-    DAGGER: g => diagonalSpecial(g, 40, 200),
+    DAGGER: g => {
+        if (g.adx < 110 && between(g.dy, -260, -50)) return 'up';
+        if (!g.grounded && between(g.adx, 30, 260) && between(g.dy, g.adx * 0.9, g.adx * 2.2) && g.dy > 60) return 'down';
+        return null;
+    },
     LONGSWORD: g => diagonalSpecial(g, 60, 260),
     LUMBERER: g => diagonalSpecial(g, 40, 200),
     MALLET: g => diagonalSpecial(g, 50, 220),
@@ -1991,6 +2070,15 @@ function holdBrace(scene, bot, target, distance, now) {
     const healed = bot.KBmultiplier <= BRACE_BOT.doneKB;
     const tooLong = now - (bot.botBraceStartedAt ?? 0) > BRACE_BOT.maxMs;
     if (threatened || healed || tooLong) handleNeutralSpecial(scene, bot, target);
+}
+
+const GROUND_SLIDE_BOT = { minDx: 250, maxDx: 1000, runway: 1250, step: 40 };
+
+function groundSlideRunwayClear(bot, surfaces, side) {
+    for (let along = 0; along <= GROUND_SLIDE_BOT.runway; along += GROUND_SLIDE_BOT.step) {
+        if (!surfaceBelow(surfaces, bot.x + side * along, bot.body.bottom)) return false;
+    }
+    return true;
 }
 
 const SLIDE_HOLD_RANGE = 40;

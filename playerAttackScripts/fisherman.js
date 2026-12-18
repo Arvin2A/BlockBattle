@@ -6,6 +6,8 @@ import Phaser from 'phaser';
 import { applySkin } from '../combat/skins.js';
 import { getCharacterStat } from '../combat/characterStats.js';
 import { SIDE_SPECIAL_POWER } from '../gameSettings.js';
+import { startUppercutArc } from '../combat/universalMoves.js';
+import { startTumble } from '../combat/hitPose.js';
 
 function basicAttack(api, scene, attacker, victim) {
     if (attacker.variant === 'TRAPPER') return harpoonAttack(api, scene, attacker, victim);
@@ -640,16 +642,25 @@ const SPEARFISH = {
         noDeathRay: true,
         resetCombo: false
     },
-    fling: {
+    streak: {
+        thickness: 5,
+        length: 1.4,
+        degrees: 60,
+        distance: 400,
+        ms: 120,
+        reformMs: 90
+    },
+    finalSlash: {
         damage: 0.10,
         plankDamage: 0,
-        hitstun: 450,
-        hitFreeze: 70,
+        hitstun: 1500,
+        hitFreeze: 90,
         sound: 'axeslash1',
-        knockback: { x: 750, y: 750 },
-        decelerateAfter: target => 450 * target.KBmultiplier,
+        slashScale: 2.4,
         resetCombo: false
-    }
+    },
+    landingStunMs: 500,
+    maxWatchMs: 3000
 };
 
 const HARPOON_FLURRY = { stabs: 8, stabMs: 40, damage: 0.10 };
@@ -753,11 +764,16 @@ function spearfish(api, scene, player, currentTime) {
             if (foe.body) foe.body.setAllowGravity(true);
         };
         harpoonFlurry(api, scene, player, foe, held, aim, () => {
-            release();
-            api.landHit(scene, player, foe, { ...SPEARFISH.fling, direction: aim });
-            useHarpoon(scene, player);
-            stickHarpoon(api, scene, foe, angle, player.skin);
-            done();
+            spearfishStreak(api, scene, player, foe, Math.sign(facing) || 1, () => {
+                release();
+                spearfishFinalSlash(api, scene, player, foe, Math.sign(facing) || 1);
+                useHarpoon(scene, player);
+                stickHarpoon(api, scene, foe, angle, player.skin);
+                done();
+            }, () => {
+                release();
+                done();
+            });
         }, () => {
             release();
             done();
@@ -798,6 +814,121 @@ function spearfish(api, scene, player, currentTime) {
     });
 }
 
+function spearfishStreak(api, scene, player, foe, facing, onDone, onBreak) {
+    const { thickness, length, degrees, distance, ms, reformMs } = SPEARFISH.streak;
+    const radians = Phaser.Math.DegToRad(degrees);
+    const dir = { x: facing * Math.cos(radians), y: Math.sin(radians) };
+    const speed = distance / (ms / 1000);
+    const startX = player.x;
+    const startY = player.y;
+    const foeX = foe.x;
+    const foeY = foe.y;
+    const startedAt = scene.time.now;
+    player.streakPose = { thickness, length, rotation: facing * radians };
+    player.body.setAllowGravity(false);
+    player.afterimage = true;
+    api.startDashTrail(player, ms + reformMs);
+    scene.sound.play('lunge');
+    foe.hitstunUntil = Math.max(foe.hitstunUntil ?? 0, startedAt + ms + reformMs + 100);
+    let phase = 'zoom';
+    let reformStartedAt = null;
+    let finished = false;
+    const end = broken => {
+        if (finished) return;
+        finished = true;
+        removeUpdate();
+        player.streakPose = null;
+        if (broken) {
+            onBreak();
+            return;
+        }
+        onDone();
+    };
+    const removeUpdate = api.addSceneUpdateListener(scene, () => {
+        if (finished) return;
+        if (!player.active || player.eliminated || player.hitstun) {
+            end(true);
+            return;
+        }
+        if (foe.active && foe.body) {
+            foe.setPosition(foeX, foeY);
+            foe.setVelocity(0, 0);
+        }
+        const now = scene.time.now;
+        if (phase === 'zoom') {
+            const travelled = Math.hypot(player.x - startX, player.y - startY);
+            const blocked = player.body.blocked.down || player.body.touching.down ||
+                player.body.blocked.left || player.body.blocked.right;
+            if (travelled < distance && now - startedAt < ms * 1.5 && !(blocked && now - startedAt > 20)) {
+                player.setVelocity(dir.x * speed, dir.y * speed);
+                return;
+            }
+            phase = 'reform';
+            reformStartedAt = now;
+            player.setVelocity(0, 0);
+        }
+        player.setVelocity(0, 0);
+        const u = Math.min(1, (now - reformStartedAt) / reformMs);
+        const eased = 1 - Math.pow(1 - u, 3);
+        const fullScale = Math.max(thickness, player.displayHeight);
+        player.streakPose = {
+            thickness: thickness + (fullScale - thickness) * eased,
+            length: length + (1 - length) * eased,
+            rotation: facing * radians * (1 - eased)
+        };
+        if (u >= 1) end(false);
+    });
+}
+
+function stunWhenLanded(api, scene, victim) {
+    const { landingStunMs, maxWatchMs } = SPEARFISH;
+    const hitAt = victim.lastHitAt;
+    const startedAt = scene.time.now;
+    let leftGround = false;
+    let stunned = false;
+    const removeWatch = api.addSceneUpdateListener(scene, () => {
+        const gone = !victim.active || victim.eliminated || victim.outOfBounds;
+        if (gone || victim.lastHitAt !== hitAt || scene.time.now - startedAt >= maxWatchMs) {
+            removeWatch();
+            return;
+        }
+        const grounded = victim.body.blocked.down || victim.body.touching.down;
+        if (!grounded) leftGround = true;
+        if (leftGround && grounded) {
+            if (!stunned) {
+                victim.hitstunUntil = Math.min(victim.hitstunUntil, scene.time.now);
+                api.applyStun(scene, victim, landingStunMs);
+            }
+            victim.setVelocity(0, 0);
+            removeWatch();
+            return;
+        }
+        if (!stunned && !victim.hitstun) {
+            stunned = true;
+            api.applyStun(scene, victim, landingStunMs);
+        }
+    });
+}
+
+function spearfishFinalSlash(api, scene, player, foe, facing) {
+    if (!foe.active || foe.eliminated || api.isInvincible(foe)) return;
+    const { slashScale, ...hit } = SPEARFISH.finalSlash;
+    api.landHit(scene, player, foe, {
+        special: true,
+        ...hit,
+        direction: { x: facing * 0.3, y: -1 },
+        knockback: null,
+        hitstunGrowth: false,
+        decelerateAfter: null,
+        uppercut: true,
+        onHit: (hitScene, victim) => {
+            startUppercutArc(hitScene, player, victim);
+            startTumble(victim, facing, SPEARFISH.finalSlash.hitstun);
+            api.spawnSlashEffect(hitScene, victim, slashScale);
+            stunWhenLanded(api, hitScene, victim);
+        }
+    });
+}
 
 function harpoonFlurry(api, scene, player, foe, held, aim, onDone, onBreak) {
     const facing = Math.sign(aim.x) || player.facingX || 1;

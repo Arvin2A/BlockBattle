@@ -5,7 +5,6 @@
 import Phaser from 'phaser';
 import { SIDE_SPECIAL_POWER } from '../gameSettings.js';
 import { BLOCK } from '../combat/block.js';
-import { startSmackArc, UPPERCUT_ARC } from '../combat/universalMoves.js';
 
 function tilt(api, scene, attacker, victim, xMul, yMul, kbTime) {
     api.tiltAttack(scene, attacker, victim, {
@@ -569,32 +568,80 @@ function plungeStop(api, scene, player, victim, dir, stop) {
     });
 }
 
-const DAGGER_DASH = { windupMs: 350, speed: 900 * 1.5, ms: 130 * 1.2 / 1.5, angle: Math.PI / 4, endSlowdown: 3 * 1.5, backReach: 160, forwardReach: 110, minDot: 0.7, invincibleStepMs: 50, afterInvincibleMs: 150 };
-const DAGGER_SLASHES = {
-    gapMs: 50,
-    damages: [0.06, 0.06, 0.08],
-    hit: {
+const DAGGER_FLURRY = {
+    riseSpeed: 850,
+    riseKeep: 0.5,
+    driftX: 120,
+    ms: 360,
+    stabs: 4,
+    firstStabMs: 40,
+    stabEveryMs: 70,
+    range: 110,
+    width: 130,
+    wobbleDegrees: 20,
+    endSlowdown: 2,
+    slashScales: [1.1, 1.9],
+    finisherSlashScale: 2.4,
+    stab: {
+        damage: 0.03,
         plankDamage: 0,
+        hitstun: 250,
         hitstunGrowth: false,
-        hitFreeze: 0,
         sound: 'swordslash1',
         noDeathRay: true,
         resetCombo: false
     },
-    stunPerKB: 500,
-    maxStunMs: 1000
+    finisher: {
+        damage: 0.07,
+        plankDamage: 0.04,
+        hitstun: 500,
+        hitFreeze: 80,
+        sound: 'finisher',
+        noDeathRay: true,
+        resetCombo: false
+    },
+    launch: { x: 250, y: 850 }
 };
 
-function daggerSlashSpec(index, aim) {
-    const holdMs = DAGGER_SLASHES.gapMs * 3;
-    return {
-        special: true,
-        ...DAGGER_SLASHES.hit,
-        damage: DAGGER_SLASHES.damages[index],
-        hitstun: holdMs,
-        stun: { target: holdMs, attacker: 0 },
-        direction: aim
-    };
+const DAGGER_DIVE = {
+    hopSpeed: 450,
+    windupMs: 90,
+    groundWindupMs: 140,
+    angleDegrees: 55,
+    speed: 1300,
+    maxMs: 450,
+    reach: 60,
+    hitbox: { width: 75, height: 120 },
+    bounceBack: { x: 120, y: 420 },
+    landingLagMs: 220,
+    spike: {
+        damage: 0.09,
+        plankDamage: 0.05,
+        hitstun: 450,
+        hitFreeze: 100,
+        sound: 'finisher',
+        noDeathRay: true,
+        resetCombo: false
+    },
+    spikeLaunch: { x: 150, y: 900 },
+    landing: {
+        radius: 110,
+        height: 60,
+        hit: {
+            damage: 0.06,
+            plankDamage: 0,
+            hitstun: 600,
+            hitstunGrowth: false,
+            sound: 'swordslash1',
+            noDeathRay: true,
+            resetCombo: false
+        },
+        popUp: { x: 150, y: 700 }
+    }
+};
+
+function daggerGrounded(player) {
+    return player.body.blocked.down || player.body.touching.down;
 }
 
 function holdInPlace(foe) {
@@ -603,110 +650,95 @@ function holdInPlace(foe) {
     foe.willDecelerate = false;
 }
 
-function tryDaggerDash(api, scene, player, victim, direction, currentTime) {
-    if (player.hitstun || player.freeze || player.daggerDashing) return;
+function tryDaggerFlurry(api, scene, player, currentTime) {
+    if (player.hitstun || player.freeze || player.daggerSpecialActive) return;
     if (currentTime < player.nextSideSpecialTime) return;
+    if (player.daggerFlurrySpent && !daggerGrounded(player)) return;
     api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
-    const dirX = player.lastDir.x || player.facingX || 1;
-    let dirY;
-    if (direction === 'up') {
-        dirY = -1;
-    } else {
-        dirY = 1;
-    }
-    const aim = { x: dirX * Math.cos(DAGGER_DASH.angle), y: dirY * Math.sin(DAGGER_DASH.angle) };
-    player.daggerDashing = true;
+    const dirX = Math.sign(player.lastDir.x) || player.facingX || 1;
+    const startedAt = scene.time.now;
+    const { riseSpeed, riseKeep, driftX, ms, stabs, firstStabMs, stabEveryMs, range, width, wobbleDegrees } = DAGGER_FLURRY;
+    player.daggerSpecialActive = true;
+    player.daggerFlurrySpent = true;
     player.isUsingSideSpecial = true;
     player.straightDash = true;
-    player.clipThroughPlayers = true;
     player.lastDir = { x: dirX, y: 0 };
     player.body.setAllowGravity(false);
-    player.setVelocity(0, 0);
-    player.atkAngleOverride = dirX * dirY * DAGGER_DASH.angle * 180 / Math.PI;
-    scene.sound.play('swosh');
-
-    let phase = 'windup';
-    let pierced = null;
-    let dartFrom = null;
+    api.setAttackSprite(player, 'daggeratk');
+    player.atkAngleOverride = -90 * dirX;
+    player.afterimage = true;
+    scene.sound.play('lunge');
+    const carried = new Set();
+    let stabbed = 0;
     let finished = false;
+
+    const stabTargets = () => api.getEnemies(scene, player).filter(foe => foe.active && !foe.eliminated &&
+        api.attackIsElligible(player, foe, range, {
+            ignoreCanAttack: true,
+            direction: { x: 0, y: -1 },
+            hitbox: { width },
+            showHitbox: true
+        }));
+
+    const stab = index => {
+        const last = index === stabs - 1;
+        let wobble = wobbleDegrees;
+        if (index % 2 === 1) wobble = -wobbleDegrees;
+        player.atkAngleOverride = -90 * dirX + wobble * dirX;
+        for (const foe of stabTargets()) {
+            if (last) {
+                const landed = api.landHit(scene, player, foe, {
+                    special: true,
+                    ...DAGGER_FLURRY.finisher,
+                    direction: { x: dirX * 0.3, y: -1 },
+                    knockback: ({ kb, damageScale }) => ({
+                        x: dirX * DAGGER_FLURRY.launch.x * kb * damageScale,
+                        y: -DAGGER_FLURRY.launch.y * kb * damageScale
+                    })
+                });
+                if (landed) {
+                    carried.delete(foe);
+                    releaseCarried(foe);
+                    api.spawnSlashEffect(scene, foe, DAGGER_FLURRY.finisherSlashScale);
+                }
+                continue;
+            }
+            const landed = api.landHit(scene, player, foe, { special: true, ...DAGGER_FLURRY.stab, direction: { x: 0, y: -1 } });
+            if (!landed) continue;
+            api.clearQueuedStunTimers(scene, player, foe);
+            holdInPlace(foe);
+            carried.add(foe);
+            const slashScales = DAGGER_FLURRY.slashScales;
+            api.spawnSlashEffect(scene, foe, slashScales[index % slashScales.length]);
+        }
+    };
 
     const update = () => {
         if (finished) return;
-        if (!player.active) {
+        if (!player.active || player.eliminated || player.hitstun) {
             finish();
             return;
         }
-        const now = scene.time.now;
-        player.invincibleUntil = Math.max(player.invincibleUntil ?? 0, now + DAGGER_DASH.invincibleStepMs);
-        if (phase !== 'dash') {
-            player.setVelocity(0, 0);
-            return;
-        }
-        player.setVelocity(aim.x * DAGGER_DASH.speed, aim.y * DAGGER_DASH.speed);
-        if (pierced) return;
-        pierced = api.getEnemies(scene, player).find(inPierceReach) ?? null;
-    };
-
-    const inPierceReach = foe => {
-        let back = { x: -aim.x, y: -aim.y };
-        if (dartFrom) {
-            const travelled = { x: dartFrom.x - player.x, y: dartFrom.y - player.y };
-            const length = Math.hypot(travelled.x, travelled.y);
-            if (length > 1) back = { x: travelled.x / length, y: travelled.y / length };
-        }
-        const behind = { ignoreCanAttack: true, direction: back, minDot: DAGGER_DASH.minDot, silent: true, showHitbox: true };
-        const ahead = { ignoreCanAttack: true, direction: { x: -back.x, y: -back.y }, minDot: DAGGER_DASH.minDot, silent: true, showHitbox: true };
-        return api.attackIsElligible(player, foe, DAGGER_DASH.backReach, behind) || api.attackIsElligible(player, foe, DAGGER_DASH.forwardReach, ahead);
-    };
-
-    const slashThrough = () => {
-        const foe = pierced;
-        if (!foe || !foe.active || foe.eliminated || api.isInvincible(foe) || !inPierceReach(foe)) {
+        const elapsed = scene.time.now - startedAt;
+        if (elapsed >= ms) {
             finish();
             return;
         }
-        finish();
-        nextSlash(foe, 0);
-    };
-
-    const afterSlash = (foe, index) => {
-        api.clearQueuedStunTimers(scene, player, foe);
-        holdInPlace(foe);
-        api.spawnSlashEffect(scene, foe);
-        scene.sound.play('slash');
-        if (index === DAGGER_SLASHES.damages.length - 1) {
-            launchFinisher(foe);
-            return;
+        const progress = elapsed / ms;
+        const velocity = { x: dirX * driftX, y: -riseSpeed * (1 - riseKeep * progress) };
+        player.setVelocity(velocity.x, velocity.y);
+        for (const foe of carried) {
+            if (!foe.active || foe.eliminated || !foe.hitstun) {
+                carried.delete(foe);
+                releaseCarried(foe);
+                continue;
+            }
+            foe.setVelocity(velocity.x, velocity.y);
         }
-        scene.time.delayedCall(DAGGER_SLASHES.gapMs, () => nextSlash(foe, index + 1));
-    };
-
-    const nextSlash = (foe, index) => {
-        if (!foe.active || foe.eliminated) return;
-        const opener = index === 0;
-        if (opener && !player.active) return;
-        const spec = daggerSlashSpec(index, aim);
-        if (!opener) spec.unblockable = true;
-        const keptVelocity = { x: player.body.velocity.x, y: player.body.velocity.y };
-        const keptDecelerate = player.willDecelerate;
-        const landed = api.landHit(scene, player, foe, spec);
-        if (player.active) {
-            player.setVelocity(keptVelocity.x, keptVelocity.y);
-            player.willDecelerate = keptDecelerate;
+        while (stabbed < stabs && elapsed >= firstStabMs + stabbed * stabEveryMs) {
+            stab(stabbed);
+            stabbed += 1;
         }
-        if (opener && !landed) return;
-        afterSlash(foe, index);
-    };
-
-    const launchFinisher = foe => {
-        const facing = Math.sign(aim.x) || player.facingX || 1;
-        const stunMs = Math.min(DAGGER_SLASHES.maxStunMs, DAGGER_SLASHES.stunPerKB * (foe.KBmultiplier ?? 1));
-        foe.hitstunUntil = Math.max(foe.hitstunUntil ?? 0, scene.time.now + DAGGER_SLASHES.hit.hitFreeze + stunMs);
-        scene.time.delayedCall(DAGGER_SLASHES.hit.hitFreeze, () => {
-            if (!foe.active || foe.eliminated) return;
-            foe.freezeUntil = scene.time.now - 1;
-            startSmackArc(scene, foe, facing, UPPERCUT_ARC);
-        });
     };
 
     const removeUpdate = api.addSceneUpdateListener(scene, update);
@@ -715,34 +747,159 @@ function tryDaggerDash(api, scene, player, victim, direction, currentTime) {
         if (finished) return;
         finished = true;
         removeUpdate();
+        for (const foe of carried) releaseCarried(foe);
+        carried.clear();
         player.body.setAllowGravity(true);
-        player.daggerDashing = false;
+        player.daggerSpecialActive = false;
         player.straightDash = false;
-        player.clipThroughPlayers = false;
-        player.atkAngleOverride = null;
         player.isUsingSideSpecial = false;
+        player.atkAngleOverride = null;
         player.afterimage = false;
-        player.invincibleUntil = Math.max(player.invincibleUntil ?? 0, scene.time.now + DAGGER_DASH.afterInvincibleMs);
-        if (!player.hitstun) {
-            player.setVelocity(player.body.velocity.x / DAGGER_DASH.endSlowdown, player.body.velocity.y / DAGGER_DASH.endSlowdown);
-            if (player.body.velocity.y < 0) player.setVelocityY(player.body.velocity.y / 2);
+        if (!player.hitstun && player.active) {
+            player.setVelocity(player.body.velocity.x / DAGGER_FLURRY.endSlowdown, player.body.velocity.y / DAGGER_FLURRY.endSlowdown);
         }
         api.hideAttackSprite(player);
     };
+}
 
-    scene.time.delayedCall(DAGGER_DASH.windupMs, () => {
-        if (finished) return;
-        phase = 'dash';
-        dartFrom = { x: player.x, y: player.y };
-        player.afterimage = true;
-        api.startDashTrail(player, DAGGER_DASH.ms);
-        api.setAttackSprite(player, 'daggeratk');
-        player.atk.setAngle(player.atkAngleOverride);
-        scene.sound.play('lunge');
-        scene.time.delayedCall(DAGGER_DASH.ms, () => {
-            if (phase === 'dash') slashThrough();
-        });
+function daggerDiveHitbox(player) {
+    const halfWidth = DAGGER_DIVE.hitbox.width / 2;
+    const top = player.body.top;
+    const bottom = top + DAGGER_DIVE.hitbox.height;
+    return [
+        { x: player.x - halfWidth, y: top },
+        { x: player.x + halfWidth, y: top },
+        { x: player.x + halfWidth, y: bottom },
+        { x: player.x - halfWidth, y: bottom }
+    ];
+}
+
+function tryDaggerDive(api, scene, player, currentTime) {
+    if (player.hitstun || player.freeze || player.daggerSpecialActive) return;
+    if (currentTime < player.nextSideSpecialTime) return;
+    api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
+    const dirX = Math.sign(player.lastDir.x) || player.facingX || 1;
+    const radians = Phaser.Math.DegToRad(DAGGER_DIVE.angleDegrees);
+    const aim = { x: dirX * Math.cos(radians), y: Math.sin(radians) };
+    const fromGround = daggerGrounded(player);
+    let windupMs = DAGGER_DIVE.windupMs;
+    if (fromGround) windupMs = DAGGER_DIVE.groundWindupMs;
+    player.daggerSpecialActive = true;
+    player.isUsingSideSpecial = true;
+    player.straightDash = true;
+    player.lastDir = { x: dirX, y: 0 };
+    api.setAttackSprite(player, 'daggeratk');
+    player.atkAngleOverride = dirX * DAGGER_DIVE.angleDegrees;
+    scene.sound.play('swosh');
+    if (fromGround) {
+        player.setVelocity(0, -DAGGER_DIVE.hopSpeed);
+    } else {
+        player.body.setAllowGravity(false);
+        player.setVelocity(0, 0);
+    }
+    const startedAt = scene.time.now;
+    let phase = 'windup';
+    let diveStartedAt = null;
+    let finished = false;
+
+    const spikeFoe = foe => api.landHit(scene, player, foe, {
+        special: true,
+        ...DAGGER_DIVE.spike,
+        direction: aim,
+        knockback: ({ kb, damageScale }) => ({
+            x: dirX * DAGGER_DIVE.spikeLaunch.x * kb * damageScale,
+            y: DAGGER_DIVE.spikeLaunch.y * kb * damageScale
+        })
     });
+
+    const landingShock = () => {
+        const { radius, height, hit, popUp } = DAGGER_DIVE.landing;
+        let hitAny = false;
+        for (const foe of api.getEnemies(scene, player)) {
+            if (!foe.active || foe.eliminated || !foe.body) continue;
+            if (Math.abs(foe.x - player.x) > radius || Math.abs(foe.body.bottom - player.body.bottom) > height) continue;
+            const away = Math.sign(foe.x - player.x) || dirX;
+            const landed = api.landHit(scene, player, foe, {
+                special: true,
+                ...hit,
+                direction: { x: away, y: -1 },
+                knockback: () => ({ x: away * popUp.x, y: -popUp.y })
+            });
+            if (landed) hitAny = true;
+        }
+        api.spawnDirtBurst(scene, player.x, player.body.bottom, 16, 6, 10, 1.5);
+        api.triggerScreenShake(scene, 4, 150);
+        return hitAny;
+    };
+
+    const update = () => {
+        if (finished) return;
+        if (!player.active || player.eliminated || player.hitstun) {
+            finish(false);
+            return;
+        }
+        const now = scene.time.now;
+        if (phase === 'windup') {
+            if (now - startedAt < windupMs) {
+                if (!fromGround) player.setVelocity(0, 0);
+                return;
+            }
+            phase = 'dive';
+            diveStartedAt = now;
+            player.body.setAllowGravity(false);
+            player.afterimage = true;
+            api.startDashTrail(player, DAGGER_DIVE.maxMs);
+            scene.sound.play('lunge');
+        }
+        player.setVelocity(aim.x * DAGGER_DIVE.speed, aim.y * DAGGER_DIVE.speed);
+        const foe = api.getEnemies(scene, player).find(enemy => enemy.active && !enemy.eliminated &&
+            !daggerGrounded(enemy) && api.attackIsElligible(player, enemy, DAGGER_DIVE.reach, {
+                ignoreCanAttack: true,
+                silent: true,
+                showHitbox: true,
+                solidPlatforms: true,
+                shape: [daggerDiveHitbox(player)]
+            }));
+        if (foe) {
+            const landed = spikeFoe(foe);
+            finish(landed);
+            if (landed && player.active) {
+                player.setVelocity(-dirX * DAGGER_DIVE.bounceBack.x, -DAGGER_DIVE.bounceBack.y);
+                api.spawnSlashEffect(scene, foe);
+            }
+            return;
+        }
+        if (daggerGrounded(player) && now - diveStartedAt > 30) {
+            const hitAny = landingShock();
+            finish(hitAny);
+            return;
+        }
+        if (now - diveStartedAt >= DAGGER_DIVE.maxMs) finish(false);
+    };
+
+    const removeUpdate = api.addSceneUpdateListener(scene, update);
+
+    const finish = landed => {
+        if (finished) return;
+        finished = true;
+        removeUpdate();
+        player.body.setAllowGravity(true);
+        player.daggerSpecialActive = false;
+        player.straightDash = false;
+        player.isUsingSideSpecial = false;
+        player.atkAngleOverride = null;
+        player.afterimage = false;
+        api.hideAttackSprite(player);
+        if (!player.active || player.hitstun) return;
+        player.setVelocity(player.body.velocity.x / 3, player.body.velocity.y / 3);
+        if (!landed && daggerGrounded(player)) {
+            player.canAttack = false;
+            player.nextAttackTime = Math.max(player.nextAttackTime ?? 0, scene.time.now + DAGGER_DIVE.landingLagMs);
+            scene.time.delayedCall(DAGGER_DIVE.landingLagMs, () => {
+                if (player.active && !player.isUsingSideSpecial) player.canAttack = true;
+            });
+        }
+    };
 }
 
 function wantsDiagonalQuickstep(scene, player) {
@@ -1131,6 +1288,7 @@ export default {
     },
     textureAttackSpriteScales: { sheathe: 2 / 3, sheatheatk: 2 / 3 },
     update: (api, scene, player) => {
+        if (player.daggerFlurrySpent && !player.daggerSpecialActive && daggerGrounded(player)) player.daggerFlurrySpent = false;
         updateSheathe(api, scene, player);
         updateLungeTurn(scene, player);
     },
@@ -1141,7 +1299,8 @@ export default {
     downSpecialVariants: ['DAGGER', 'LONGSWORD'],
     handleDirSpecial: (api, scene, attacker, direction, currentTime, victim) => {
         if (attacker.variant === 'DAGGER') {
-            if (direction === 'up' || direction === 'down') tryDaggerDash(api, scene, attacker, victim, direction, currentTime);
+            if (direction === 'up') tryDaggerFlurry(api, scene, attacker, currentTime);
+            else if (direction === 'down') tryDaggerDive(api, scene, attacker, currentTime);
             else tryPlunge(api, scene, attacker, direction, victim, currentTime);
             return;
         }

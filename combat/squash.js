@@ -74,12 +74,26 @@ export function squashOnLanding(player, fallSpeed) {
     kickSquash(player, SQUASH.landMin + (SQUASH.landMax - SQUASH.landMin) * t);
 }
 
-function stretchObject(object, scaleX, scaleY, offsetY) {
+function stretchObject(object, scaleX, scaleY, offsetY, offsetX = 0, rotation = 0) {
     if (!object) return null;
-    const applied = { object, scaleX: object.scaleX, scaleY: object.scaleY, offsetY };
+    const applied = { object, scaleX: object.scaleX, scaleY: object.scaleY, offsetY, offsetX, rotation };
     object.setScale(object.scaleX * scaleX, object.scaleY * scaleY);
+    object.x += offsetX;
     object.y += offsetY;
+    object.rotation += rotation;
     return applied;
+}
+
+function cornerPivotOffset(width, height, rotation) {
+    const side = Math.sign(rotation);
+    const fromPivotX = -side * width / 2;
+    const fromPivotY = -height / 2;
+    const cos = Math.cos(rotation);
+    const sin = Math.sin(rotation);
+    return {
+        x: fromPivotX * cos - fromPivotY * sin - fromPivotX,
+        y: fromPivotX * sin + fromPivotY * cos - fromPivotY
+    };
 }
 
 export function applySquash(scene, players) {
@@ -88,6 +102,16 @@ export function applySquash(scene, players) {
     for (const player of players) {
         if (!player?.active) continue;
         const squash = getSquash(player);
+        const streak = player.streakPose;
+        if (streak) {
+            const streakScaleY = Math.min(1, streak.thickness / Math.max(1, player.displayHeight));
+            squash.visual = { scaleX: streak.length, scaleY: streakScaleY, offsetY: 0 };
+            squash.applied = [
+                stretchObject(player, streak.length, streakScaleY, 0, 0, streak.rotation),
+                stretchObject(player.flashObject, streak.length, streakScaleY, 0, 0, streak.rotation)
+            ];
+            continue;
+        }
         const held = scene.time.now < (player.squashHeldUntil ?? 0);
         if (!frozen && !held) {
             if (scene.time.now >= squash.holdUntil) {
@@ -103,9 +127,10 @@ export function applySquash(scene, players) {
         const flatHeight = flatShape?.height ?? FLAT_SQUASH.height;
         const flatWidth = flatShape?.width ?? FLAT_SQUASH.width;
         const lift = player.renderLiftY ?? 0;
+        const rock = player.rockTilt ?? 0;
         const squashed = Math.abs(squash.value) >= 0.002 || flat > 0;
         const stretching = squash.motion >= 0.002 && flat <= 0;
-        if (!squashed && !stretching && !lift) {
+        if (!squashed && !stretching && !lift && !rock) {
             squash.visual = null;
             continue;
         }
@@ -143,13 +168,19 @@ export function applySquash(scene, players) {
             squash.shownX = shownXPart * motionX;
             squash.nextChopAt = scene.time.now + SQUASH.chopMs;
         }
-        const scaleY = squash.shownY;
-        const scaleX = squash.shownX;
-        const offsetY = player.displayHeight * 0.5 * (1 - scaleY) - lift;
+        let scaleY = squash.shownY ?? 1;
+        let scaleX = squash.shownX ?? 1;
+        if (!squashed && !stretching) {
+            scaleY = 1;
+            scaleX = 1;
+        }
+        let pivot = { x: 0, y: 0 };
+        if (rock) pivot = cornerPivotOffset(player.displayWidth * scaleX, player.displayHeight * scaleY, rock);
+        const offsetY = player.displayHeight * 0.5 * (1 - scaleY) - lift + pivot.y;
         squash.visual = { scaleX, scaleY, offsetY };
         squash.applied = [
-            stretchObject(player, scaleX, scaleY, offsetY),
-            stretchObject(player.flashObject, scaleX, scaleY, offsetY)
+            stretchObject(player, scaleX, scaleY, offsetY, pivot.x, rock),
+            stretchObject(player.flashObject, scaleX, scaleY, offsetY, pivot.x, rock)
         ];
     }
 }
@@ -161,7 +192,9 @@ export function restoreSquash(players) {
         for (const entry of applied) {
             if (!entry) continue;
             entry.object.setScale(entry.scaleX, entry.scaleY);
+            entry.object.x -= entry.offsetX;
             entry.object.y -= entry.offsetY;
+            entry.object.rotation -= entry.rotation;
         }
         player.squash.applied = null;
     }

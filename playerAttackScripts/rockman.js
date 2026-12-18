@@ -5,6 +5,7 @@
 import { SIDE_SPECIAL_POWER } from '../gameSettings.js';
 import { applySkin } from '../combat/skins.js';
 import { kickSquash } from '../combat/squash.js';
+import { FLAT_SQUASH } from '../combat/universalMoves.js';
 
 function tilt(api, scene, attacker, victim, xMul, yMul, kbTime) {
     api.tiltAttack(scene, attacker, victim, {
@@ -235,16 +236,6 @@ function updateBrace(api, scene, player) {
 const PLUNGE_FRAMES = { bladeOut: 15, bladeIn: 33 };
 const PLUNGE_BLADE_SPEED_BOOST = 1.5;
 const PLUNGE_ARM_OFFSET = 38;
-const PLUNGE_DRAW_HIT = {
-    range: 150,
-    damage: 0.035,
-    hitstun: 900,
-    hitstunGrowth: false,
-    hitFreeze: 80,
-    sound: 'swosh',
-    knockback: { x: 600, y: 500, growth: false, maxDamageScale: 2 },
-    decelerateAfter: 600
-};
 const PLUNGE_BLADE_HIT = {
     range: 150,
     damage: 0.075,
@@ -252,7 +243,7 @@ const PLUNGE_BLADE_HIT = {
     hitstun: 450,
     hitFreeze: 50,
     sound: 'plunge',
-    knockback: { x: 300, y: 500 },
+    knockback: { x: 550, y: 400 },
     decelerateAfter: 600
 };
 
@@ -374,16 +365,106 @@ function markPlunged(scene, target) {
     });
 }
 
-function updatePlungeMovement(api, scene, player) {
-    if (!player.isPlunging || player.hitstun || player.freeze || !player.horizontalMovementActive) return;
+const GROUND_SLIDE = {
+    squash: { beforeRockMs: 80, unsquashMs: 400 },
+    rock: { firstDegrees: 20, keep: 0.6, firstMs: 180, faster: 0.8, snapBelowDegrees: 1 },
+    speedScale: 2,
+    accelMs: 90,
+    durationScale: 0.5,
+    bladeKnockbackX: 1.3
+};
+
+function groundSlideRocks(dirX) {
+    const { firstDegrees, keep, firstMs, faster, snapBelowDegrees } = GROUND_SLIDE.rock;
+    const rocks = [];
+    let degrees = firstDegrees;
+    let ms = firstMs;
+    let side = -dirX;
+    while (degrees >= snapBelowDegrees) {
+        rocks.push({ degrees, side, ms });
+        degrees *= keep;
+        ms *= faster;
+        side = -side;
+    }
+    return rocks;
+}
+
+function groundSlideTilt(rocks, elapsed) {
+    let start = 0;
+    for (const rock of rocks) {
+        if (elapsed < start + rock.ms) {
+            const progress = (elapsed - start) / rock.ms;
+            return rock.side * Phaser.Math.DegToRad(rock.degrees) * 4 * progress * (1 - progress);
+        }
+        start += rock.ms;
+    }
+    return 0;
+}
+
+function groundSlideWindup(api, scene, player, dirX, onDone) {
+    const startedAt = scene.time.now;
+    const { beforeRockMs, unsquashMs } = GROUND_SLIDE.squash;
+    const rocks = groundSlideRocks(dirX);
+    const totalMs = beforeRockMs + rocks.reduce((sum, rock) => sum + rock.ms, 0);
+    const sequence = player.attackSequence;
+    const squash = { startedAt, height: FLAT_SQUASH.height, width: FLAT_SQUASH.width, holdMs: totalMs, easeMs: unsquashMs };
+    player.flatSquash = squash;
+    player.invincibleUntil = Math.max(player.invincibleUntil ?? 0, startedAt + totalMs);
+    player.uninterruptible = true;
+    player.straightDash = true;
+    player.slideWindup = true;
+    let ended = false;
+    const end = completed => {
+        if (ended) return;
+        ended = true;
+        scene.events.off('postupdate', update);
+        scene.events.off('shutdown', abort);
+        player.rockTilt = 0;
+        player.uninterruptible = false;
+        player.straightDash = false;
+        player.slideWindup = false;
+        if (completed) {
+            onDone();
+            return;
+        }
+        player.isPlunging = false;
+        if (player.attackSequence === sequence) player.isAttacking = false;
+        if (player.flatSquash === squash) player.flatSquash = { ...squash, startedAt: scene.time.now, holdMs: 0 };
+    };
+    const abort = () => end(false);
+    const update = () => {
+        if (!player.active || player.eliminated || player.attackSequence !== sequence) {
+            abort();
+            return;
+        }
+        const elapsed = scene.time.now - startedAt;
+        player.setVelocityX(0);
+        player.atk.setVisible(false);
+        if (elapsed >= totalMs) {
+            end(true);
+            return;
+        }
+        player.rockTilt = 0;
+        if (elapsed >= beforeRockMs) player.rockTilt = groundSlideTilt(rocks, elapsed - beforeRockMs);
+    };
+    scene.events.on('postupdate', update);
+    scene.events.once('shutdown', abort);
+}
+
+function plungeSpeed(api, player) {
     let boost;
     if (player.plungeBladeOut) {
         boost = PLUNGE_BLADE_SPEED_BOOST;
     } else {
         boost = 1;
     }
-    player.movementSpeed = player.baseMovementSpeed * (1 + player.playerSpeedScaling) * boost *
+    return player.baseMovementSpeed * (1 + player.playerSpeedScaling) * boost *
         api.getHeatStat(player, 'speedScale') * api.getHeatStat(player, 'slideScale');
+}
+
+function updatePlungeMovement(api, scene, player) {
+    if (!player.isPlunging || player.hitstun || player.freeze || !player.horizontalMovementActive) return;
+    player.movementSpeed = plungeSpeed(api, player);
 }
 
 function tryPlunge(api, scene, player, target, direction, currentTime) {
@@ -412,6 +493,18 @@ function tryPlunge(api, scene, player, target, direction, currentTime) {
     } else {
         dirX = 1;
     }
+    player.lastTap[direction] = currentTime;
+    player.atk.stop();
+    player.atk.setVisible(false);
+    if (isGrounded(player)) {
+        player.isPlunging = true;
+        groundSlideWindup(api, scene, player, dirX, () => startSlide(api, scene, player, target, dirX, true));
+        return;
+    }
+    startSlide(api, scene, player, target, dirX, false);
+}
+
+function startSlide(api, scene, player, target, dirX, fromGround) {
     const arm = scene.physics.add.sprite(player.x + dirX * PLUNGE_ARM_OFFSET, player.y, 'slateplunge');
     arm.body.setAllowGravity(false);
     arm.setFrame(0);
@@ -423,8 +516,13 @@ function tryPlunge(api, scene, player, target, direction, currentTime) {
     player.atk.stop();
     player.atk.setVisible(false);
 
-    const hits = { drawOut: false, blade: false };
-    const tried = { drawOut: false, blade: false };
+    let bladeHit = PLUNGE_BLADE_HIT;
+    if (fromGround) {
+        const knockback = { ...PLUNGE_BLADE_HIT.knockback, x: PLUNGE_BLADE_HIT.knockback.x * GROUND_SLIDE.bladeKnockbackX };
+        bladeHit = { ...PLUNGE_BLADE_HIT, knockback };
+    }
+    const hits = { blade: false };
+    const tried = { blade: false };
     const tryHit = (key, spec) => {
         if (tried[key]) return false;
         const blockedBefore = target.lastBlockedHitAt;
@@ -445,17 +543,16 @@ function tryPlunge(api, scene, player, target, direction, currentTime) {
             finishPlunge();
             return;
         }
-        arm.setPosition(player.x + dirX * PLUNGE_ARM_OFFSET, player.y);
+        arm.setPosition(player.x + dirX * PLUNGE_ARM_OFFSET, player.y + (player.squash?.visual?.offsetY ?? 0));
         player.atk.setVisible(false);
         const frame = arm.anims.currentFrame?.index - 1;
         if (!(frame >= 0)) return;
 
         player.plungeBladeOut = frame >= PLUNGE_FRAMES.bladeOut && frame < PLUNGE_FRAMES.bladeIn;
 
-        if (frame < PLUNGE_FRAMES.bladeOut) {
-            tryHit('drawOut', PLUNGE_DRAW_HIT);
-        } else if (player.plungeBladeOut) {
-            if (tryHit('blade', PLUNGE_BLADE_HIT)) {
+        if (frame < PLUNGE_FRAMES.bladeOut) return;
+        if (player.plungeBladeOut) {
+            if (tryHit('blade', bladeHit)) {
                 markPlunged(scene, target);
                 api.clearQueuedStunTimers(scene, player, target);
             }
@@ -469,8 +566,15 @@ function tryPlunge(api, scene, player, target, direction, currentTime) {
     };
 
     const removePlungeUpdate = api.addSceneUpdateListener(scene, plungeUpdate);
+    const slideStartedAt = scene.time.now;
+    const zoom = () => {
+        const ramp = Phaser.Math.Easing.Quadratic.In(Math.min(1, (scene.time.now - slideStartedAt) / GROUND_SLIDE.accelMs));
+        player.setVelocityX(dirX * plungeSpeed(api, player) * GROUND_SLIDE.speedScale * ramp);
+    };
+    if (fromGround) scene.events.on('postupdate', zoom);
 
     arm.play('slateplunge');
+    if (fromGround) arm.anims.timeScale = 1 / GROUND_SLIDE.durationScale;
     player.afterimage = true;
     player.isPlunging = true;
     player.plungeBladeOut = false;
@@ -480,6 +584,8 @@ function tryPlunge(api, scene, player, target, direction, currentTime) {
         if (finished) return;
         finished = true;
         removePlungeUpdate();
+        scene.events.off('postupdate', zoom);
+        scene.events.off('shutdown', finishPlunge);
         player.afterimage = false;
         player.isPlunging = false;
         player.plungeBladeOut = false;
@@ -489,8 +595,7 @@ function tryPlunge(api, scene, player, target, direction, currentTime) {
         if (arm.active) arm.destroy();
     };
     arm.once('animationcomplete-slateplunge', finishPlunge);
-
-    player.lastTap[direction] = currentTime;
+    scene.events.once('shutdown', finishPlunge);
 }
 
 const unlessPlunging = handler => (api, scene, attacker, ...args) => {

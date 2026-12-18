@@ -22,7 +22,7 @@ var navBox = null;
 var layout = []
 var selectedIndex = 0;
 var previousInput = {};
-const CHANGELOG_VERSION = "2026-12-17-3";
+const CHANGELOG_VERSION = "2026-12-17-7";
 const CHANGELOG_CHAPTERS = RELEASE_STAGES;
 const CHANGELOG_TAB = { y: 100, height: 34 };
 const CHAPTER_SELECT = { x: 370, width: 360, olderX: 150, newerX: 590, arrowWidth: 44, upcomingX: 760, upcomingWidth: 180 };
@@ -182,6 +182,18 @@ export class MenuScene extends Phaser.Scene {
                 name: "SAND ROCKMAN",
                 date: "12/11/26",
                 entries: [
+                    {
+                        title: "SPEARFISH",
+                        body: "TRAPPER's SPEARFISH doesn't just fling them off the end anymore. After the flurry of stabs FISHERMAN squashes into a thin streak and zooms down and forward past them, then pops back into shape.\n\n The final slash lands right after and uppercuts them, and they tumble 1.5x longer than a normal uppercut, so there's time to chase. Hitting the ground stops them dead and stuns them a little longer, same as GUN SMACK.\n\n Slash effects are a clean white streak now instead of red, and RISING FLURRY's slashes alternate between small and big."
+                    },
+                    {
+                        title: "DAGGER UP AND DOWN SPECIALS",
+                        body: "DAGGER finally has ways to KO. His old diagonal DASH is gone and both directions do something new.\n\n RISING FLURRY (up special): he spins straight up stabbing, carrying anyone he catches up with him, and the last stab launches them off the top at high damage. It's also a big recovery boost, once per jump.\n\n DIVE STAB (down special): he dives blade-first at a steep angle. Catch someone in the air and they get spiked straight down, which is deadly off stage. Land next to someone and the impact pops them up so you can keep the combo going."
+                    },
+                    {
+                        title: "SLATE SLIDE",
+                        body: "SLATE's SLIDE only has one hit now, the dagger stab that PLUNGES them. The shove at the start of the slide is gone, so it doesn't knock people out of range before the stab can land.\n\n Starting a SLIDE on the ground has a windup now. ROCKMAN gets squashed flat and rocks back and forth on his corners like a glass set down on a table, faster and smaller each time, then settles and rockets off twice as fast as a SLIDE in the air, popping back into shape as he goes. Nothing can hit him during the windup.\n\n SLEDGEHAMMER can't get stuck anymore. Getting hit while recovering from a missed side or down special could leave him unable to attack for the rest of the match."
+                    },
                     {
                         title: "GUNMAN REWORK",
                         body: "GUNMAN's only variant is called CHARGER now, and his TRICKSHOT is now POWER SHOT. The gun charges pointing the way you pressed and fires that same way, instead of whipping around and shooting behind him. No more guessing which way the beam is about to go, for him or for whoever he's aiming at. Up shoots up and down shoots down now.\n\n The SHOTGUN is gone. His new neutral special is GUN SMACK: he flips his pistol upside down and smacks it down in front of him, and it comes down faster the further it swings. It only reaches up close, but it squashes people flat and knocks them away, so he finally has an answer when someone gets in his face. Aim up first and he smacks over his head instead, launching them even higher than an uppercut.\n\n MINI isn't for the rest of the match anymore. Right after his 10th POWER SHOT he pulls it out for 10 seconds, and you can aim it any direction while it sprays. Every 5th hit pushes and stuns, getting hit only pauses it for a moment, and when the time's up it glows red, blows up and hands his pistol back with all 10 shots."
@@ -1404,7 +1416,7 @@ export class MenuScene extends Phaser.Scene {
 
         const changelogBlurb = addLinkText(this,
             40, 180,
-            "SAND ROCKMAN is here with sand slashes, a shattering GLASS FIST, dust devils and sinkholes. SLATE's ROCKFALL stings less, QUICKSLAM smashes through blocks, GUNMAN CHARGER gets POWER SHOT, GUN SMACK and a 10 second MINI, spamming one move makes it weaker, and CPUs combo, recover and chase you off stage.",
+            "SAND ROCKMAN is here with sand slashes, a shattering GLASS FIST, dust devils and sinkholes. GUNMAN CHARGER gets POWER SHOT, GUN SMACK and a 10 second MINI, DAGGER gets up and down specials that can KO, TRAPPER's SPEARFISH ends in a streaking uppercut, and CPUs combo, recover and chase you off stage.",
             {
                 fontFamily: "VCROSD",
                 fontSize: "16px",

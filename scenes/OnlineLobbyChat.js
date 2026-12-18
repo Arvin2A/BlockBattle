@@ -3,6 +3,7 @@
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
 import { net } from '../mp/client.js';
+import { getAccountName } from '../mp/account.js';
 import { LOBBY_CHAT, LOBBY_CHAT_PHRASES, LOBBY_CHAT_TABS, LobbyChatLimiter, phraseNeeds, splitPhrase, usesMentionGap } from '../mp/lobbyChat.js';
 import { COLORS, FONTS, HEX, makeButton, textStyle } from '../ui/theme.js';
 
@@ -226,7 +227,10 @@ export class LobbyChat {
     }
 
     isMine(entry) {
-        return Boolean(net.tag) && entry.from?.tag === net.tag;
+        if (Boolean(net.tag) && entry.from?.tag === net.tag) return true;
+        const account = getAccountName();
+        if (!account || !entry.from?.account) return false;
+        return String(entry.from.account).toLowerCase() === account.toLowerCase();
     }
 
     mentionsMe(entry) {
@@ -446,12 +450,12 @@ export class LobbyChat {
             if (joinable) bodyLength = 44;
             line.body.setText(shorten(this.describe(entry), bodyLength));
             if (mine) {
-                line.name.setVisible(false);
-                line.body.setOrigin(1, 0.5).setX(this.rowRight - LINE_PAD);
+                line.name.setText(':YOU').setOrigin(1, 0.5).setX(this.rowRight - LINE_PAD);
+                line.body.setOrigin(1, 0.5).setX(line.name.x - line.name.width - 8);
                 line.join.box.setX(this.rowLeft + 40);
                 line.join.text.setX(this.rowLeft + 40);
             } else {
-                line.name.setText(`${shorten(chatName(entry.from), 18)}:`);
+                line.name.setText(`${shorten(chatName(entry.from), 18)}:`).setOrigin(0, 0.5).setX(this.rowLeft + LINE_PAD);
                 line.body.setOrigin(0, 0.5).setX(line.name.x + line.name.width + 8);
                 line.join.box.setX(this.rowRight - 40);
                 line.join.text.setX(this.rowRight - 40);
