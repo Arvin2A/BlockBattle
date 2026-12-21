@@ -387,9 +387,21 @@ function flingWall(scene, plank, fromX) {
     scene.time.delayedCall(WALL_FLING.lifeMs, () => debris.destroy());
 }
 
+const WALL_CLANG = { sound: 'ripfling', rate: 1.8, volume: 0.6, gapMs: 150 };
+
+function clangWall(scene, plank) {
+    if (scene.time.now < (plank.nextClangAt ?? 0)) return;
+    plank.nextClangAt = scene.time.now + WALL_CLANG.gapMs;
+    scene.sound.play(WALL_CLANG.sound, { rate: WALL_CLANG.rate, volume: WALL_CLANG.volume });
+}
+
 export function damagePlank(api, scene, plank, damage = 0.02, fromX = null) {
     plank = plank.plankParent ?? plank;
     if (!plank.active || plank.broken || !Number.isFinite(damage) || damage <= 0) return;
+    if (plank.unbreakable) {
+        clangWall(scene, plank);
+        return;
+    }
 
     plank.health = Math.max(0, plank.health - damage);
 
@@ -419,6 +431,11 @@ function breakPlanksWithChainsaw(api, scene, attacker) {
                 plank.body
             )
         ) {
+            continue;
+        }
+
+        if (plank.unbreakable) {
+            clangWall(scene, plank);
             continue;
         }
 

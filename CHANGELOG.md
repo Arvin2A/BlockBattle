@@ -1,13 +1,25 @@
 # Changelog
 
-## 2026-12-20
+## 2026-12-21
 
 ### Changed
+- CPU GUNMAN heads for the ground after 900ms in the air instead of shooting and jumping to stay up. For 2 seconds after landing, if his target is in the air above him, he backs off to about 260px, faces them and waits instead of jumping up at them.
+
+## 2026-12-20
+
+### Added
+- LANDSCAPER shoots the grass he cuts (LAWNMOWER doesn't). Each cut leaves a clipping where the grass was; 500ms after his last cut they fly at the enemy nearest to him at 1500 speed, 20ms apart, homing for up to 2 seconds. Each does 1%, 100/100 knockback with no growth, and 200ms hitstun plus 20ms per clipping that already landed. They can be blocked (no shield cost), and don't replace the launch, hold or longer stun of a hit the target is still caught in.
+
+### Changed
+- DEMOLITIONIST's planted crowbar is an unbreakable wall (14px wide, 87px tall) for every other fighter, teammates included. It blocks movement, melee and shots, stops POWER SHOT's beam, clangs when hit, and launched fighters bounce off it. He walks and hits through it, and ZIP still works. It's gone when the crowbar is picked up, called back or flung by SUPER PRY, or when he's out of the match. CPUs jump over it instead of trying to break it.
+- LAWNMOWER's CLIPPINGS are a push instead of a slow. No hitstun (was 120ms), no slow and no double jump lock (was 1200ms). Each clipping does 1% (was 0.4%), and every 2nd one that lands adds 200 sideways / 100 up to the target's speed, up to 500 / 250, with 200ms where they can't steer but can still attack and jump. After the 380ms straight flight they curve down for up to a second and can still hit. Targets stunned by another hit only take the damage. Storage is 80 (was 45).
+- CPU LAWNMOWER only sprays CLIPPINGS when the push would send you off the stage (no floor within 300px behind you), or when you're mid-attack within 170px. It holds off while you block, and stops mid-spray once neither is true. Before, it sprayed at anyone 120-380px away.
 - Melee hits ignore range against a fighter you put in block stun (from a normal block or LONGSWORD's counter), until that stun's original end time. Only the blocker gets this. The swing has to point toward the target horizontally, or mostly up or down. Walls, platforms, invincibility and teammates still stop the hit. Projectiles and dust devils keep their normal range, and so do SMACK DOWN's grab and the few abilities that only hit on contact through their own checks (like the ridden mower's ram and DAGGER's DIVE STAB landing).
 - SLATE's ground SLIDE skewers instead of shoving. The dagger stab (no longer launching 1.3x harder sideways) now does 7% with no knockback and no damage scaling from side ability power, 300ms hitstun with no growth, and pins the target 80px in front of ROCKMAN with gravity off for the rest of the blade-out frames (15-32), refreshing 150ms of hitstun each frame. The skewer can land from frame 12 of the slide animation, 3 frames before the blade's normal hit frames. When the blade starts coming back in (frame 33), the target is released with the regular SLIDE stab (7.5% at side ability power, its normal launch) and then PLUNGED. If ROCKMAN gets hit first, the target is just dropped. ROCKMAN is crash-immune for the whole ground slide (he used to crash into anyone he ran into at slide speed, which stunned him before the stab could land), and the skewered target is crash-immune while carried. A blocked skewer still stops the slide and knocks ROCKMAN back. The air SLIDE is unchanged.
 - LONGSWORD's side LUNGE: the windup is 1000ms (was 650ms) and still hittable, he's invincible from takeoff until 150ms after the 333ms dash ends, his attacks are locked until 200ms after it ends, and the lunge hit is unblockable.
 - LONGSWORD's UP / DOWN DOUBLE LUNGE: same 1000ms windup as the side LUNGE (was 650ms), and both of its hits are unblockable (their shield cost is gone).
 - Hit freeze in matches with 3+ fighters is local: only the attacker and victim freeze (body stops moving, their sprite and weapon animations and tweens pause, hitstun and launch arcs are extended by the frozen time), and the attacker's running moves and thrown objects that already pause during a freeze (WHIRLWIND, DUST DEVIL, sinkholes, QUICKSTEP, crowbar spike, thrown fish and axe, mower) pause with their owner. Physics, animations and the camera keep going for everyone else, and the camera no longer zooms on a hit in those matches. 1v1 matches freeze the whole scene as before.
+- LANDSCAPER's seeds fly in random arcs: each one's sideways speed is off by up to 60 either way, and it launches up at 300 to 480 (was always 380). Applies to the normal seeds, the red ones and the seeds knocked out by hits.
 
 ### Fixed
 - LANDSCAPER's seeds sometimes vanished on landing without growing grass. Fast-falling seeds got pushed 11-13px below the thin map platforms, too deep for the grass check to find the platform. Seeds now grow on the surface of whichever platform they touched.

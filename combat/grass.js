@@ -65,6 +65,7 @@ export function removeGrass(scene, grass, cutter) {
         cutter.grassCutCount += 1;
         cutter.onGrassCut?.();
     }
+    if (cutter) getCharacterStat(cutter, 'onCutGrass', null)?.(scene, cutter, grass);
     if (grass.malevolent && cutter && cutter.name !== 'SCYTHEMAN') healFromMalevolentGrass(scene, cutter);
     spawnDirtBurst(scene, grass.x, grass.y);
     grass.destroy();

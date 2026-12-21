@@ -129,6 +129,8 @@ const CROWBAR = {
     wedgeClangRate: 1.1
 };
 
+const CROWBAR_WALL = { width: 14, height: 87 };
+
 const FLING = { speed: { x: 900, y: 1300 }, gravity: 2600, spin: 0.03, returnMs: 2000, returnFrom: { x: 700, y: 600 } };
 
 const SLAM_SPEED = 3.6;
@@ -193,6 +195,7 @@ function stateOf(scene, player) {
         slam: null,
         crowbar: { state: 'back', x: 0, y: 0 },
         pry: null,
+        wall: null,
         flight: null,
         snap: scene.sound.add('ratchet', { loop: true, volume: TAPE.ratchetVolume, rate: TAPE.snapRate })
     };
@@ -402,7 +405,7 @@ function firstContact(api, scene, player, d, mouth, reach) {
     const tape = d.tape;
     let best = null;
     for (const plank of scene.planks?.getChildren() ?? []) {
-        if (!plank.active || !plank.body?.enable) continue;
+        if (!plank.active || !plank.body?.enable || plank === d.wall) continue;
         const at = boxContact(mouth, tape.dir, plank.body, reach);
         if (at !== null && (!best || at < best.at)) best = { at, plank };
     }
@@ -695,6 +698,7 @@ function plantCrowbar(api, scene, player, d) {
         onComplete: () => {
             if (d.crowbar.state !== 'planting') return;
             d.crowbar.state = 'planted';
+            raiseCrowbarWall(api, scene, player, d, groundY);
             api.spawnDirtBurst(scene, spot.x, groundY, 10, 4, 8, 1.2);
             api.triggerScreenShake(scene, 3, 120);
             if (!d.pry) {
@@ -730,7 +734,31 @@ function pickUpCrowbar(scene, player, d) {
     });
 }
 
+function raiseCrowbarWall(api, scene, player, d, groundY) {
+    const lean = Math.cos(d.parts.crowbar.rotation) * CROWBAR_WALL.height / 2;
+    const wall = scene.physics.add.image(d.crowbar.x + lean, groundY - CROWBAR_WALL.height / 2, 'bigcrowbar').setVisible(false);
+    scene.objs.add(wall);
+    scene.planks.add(wall);
+    wall.body.setSize(CROWBAR_WALL.width, CROWBAR_WALL.height);
+    wall.health = 1;
+    wall.maxHealth = 1;
+    wall.unbreakable = true;
+    wall.owner = player;
+    wall.solidFor = fighter => fighter !== player;
+    const stopWatching = api.addSceneUpdateListener(scene, () => {
+        if (player.eliminated) strapOn(d);
+    });
+    wall.once('destroy', stopWatching);
+    d.wall = wall;
+}
+
+function dropCrowbarWall(d) {
+    d.wall?.destroy();
+    d.wall = null;
+}
+
 function dropPry(d) {
+    dropCrowbarWall(d);
     clearNotches(d.pry);
     releaseBar(d.pry);
     d.pry = null;

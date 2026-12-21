@@ -99,6 +99,24 @@ const RECOIL_BOT = { laneHalf: 90, maxRange: 700, verticalReachX: 200, verticalM
 const GUN_SMACK_BOT = { range: 100, laneHalf: 50, blockWindowMs: 400, followUpWindowMs: 1500 };
 const POWER_SHOT_AIM = { lead: 1.15, overshootPx: 12, jumpGap: 45, deadzone: 6 };
 
+const GUN_BAIT = { airMs: 900, keepAwayPx: 260, abovePx: 40, baitMs: 2000 };
+
+function landAndBait(scene, bot, target, surfaces, grounded, now) {
+    const side = Math.sign(target.x - bot.x) || 1;
+    if (!grounded) {
+        if (bot.airTime < GUN_BAIT.airMs) return false;
+        bot.botBaitUntil = now + GUN_BAIT.baitMs;
+        if (!walk(scene, bot, -side, surfaces)) walk(scene, bot, side, surfaces);
+        return true;
+    }
+    if (now >= (bot.botBaitUntil ?? 0)) return false;
+    if (isGrounded(target) || target.y > bot.y - GUN_BAIT.abovePx) return false;
+    const tooClose = Math.abs(target.x - bot.x) < GUN_BAIT.keepAwayPx;
+    if (!tooClose || !walk(scene, bot, -side, surfaces)) send(scene, bot, Commands.NONE);
+    bot.lastDir = { x: side, y: 0 };
+    return true;
+}
+
 function recoilBlastDirection(dx, dy) {
     const ady = Math.abs(dy);
     if (Math.abs(dx) <= RECOIL_BOT.verticalReachX && ady >= RECOIL_BOT.verticalMinY && ady <= RECOIL_BOT.verticalMaxY) {
@@ -542,7 +560,7 @@ function getWalls(scene) {
 }
 
 function canBreakWall(bot, wall) {
-    if (wall.plank.owner === bot) return false;
+    if (wall.plank.owner === bot || wall.plank.unbreakable) return false;
     return bot.name === 'HAMMERMAN' || (wall.plank.health ?? Infinity) <= WALL_BREAK_HEALTH;
 }
 
@@ -1441,6 +1459,7 @@ export function runBotAI(scene, bot, target, fiveframecount) {
             aimPowerShot(scene, bot, target, surfaces, grounded, now);
             return;
         }
+        if (!bot.gunmanMiniActive && landAndBait(scene, bot, target, surfaces, grounded, now)) return;
         const horizontalLane = Math.abs(dy + 10) <= target.body.height / 2 + 1;
         const verticalLane = Math.abs(dx) <= target.body.width / 2 + 1;
         const canShootHorizontally = horizontalLane && Math.abs(dx) > 50;
@@ -2489,13 +2508,23 @@ const MOWER_BOT = {
     cordReach: 115,
     cordSpacing: 200,
     clipRange: 380,
-    clipMinRange: 120,
+    clipPushPx: 300,
+    clipDefendRange: 170,
     clipMinAmmo: 5,
     clipBurst: 6,
     clipCooldownMs: 2500
 };
 
-function lawnmowerClipBurst(scene, bot, target, adx, dy, side, hittable, now) {
+function clipPushPaysOff(bot, target, adx, dy, side, surfaces) {
+    if (target.blocking || Math.abs(dy) >= 60 || adx <= MOWER_BOT.plowStop) return false;
+    if (adx >= judgedRange(bot, MOWER_BOT.clipRange)) return false;
+    if (target.isAttacking && adx < MOWER_BOT.clipDefendRange) return true;
+    return !surfaceBelow(surfaces, target.x + side * MOWER_BOT.clipPushPx, target.body.bottom);
+}
+
+function lawnmowerClipBurst(scene, bot, target, adx, dy, side, hittable, now, surfaces) {
+    const paysOff = hittable && clipPushPaysOff(bot, target, adx, dy, side, surfaces);
+    if (!paysOff) bot.botClipBurst = 0;
     if ((bot.botClipBurst ?? 0) > 0) {
         if (now >= (bot.nextClippingsTime ?? 0)) {
             bot.lastDir = { x: side, y: 0 };
@@ -2504,8 +2533,7 @@ function lawnmowerClipBurst(scene, bot, target, adx, dy, side, hittable, now) {
         }
         return;
     }
-    if (hittable && (bot.clippings ?? 0) >= MOWER_BOT.clipMinAmmo && adx > MOWER_BOT.clipMinRange &&
-        adx < judgedRange(bot, MOWER_BOT.clipRange) && Math.abs(dy) < 60 && now >= (bot.botNextClipAt ?? 0)) {
+    if (paysOff && (bot.clippings ?? 0) >= MOWER_BOT.clipMinAmmo && now >= (bot.botNextClipAt ?? 0)) {
         bot.botClipBurst = MOWER_BOT.clipBurst;
         bot.botNextClipAt = now + MOWER_BOT.clipCooldownMs;
     }
@@ -2530,7 +2558,7 @@ function runLawnmowerBot(scene, bot, target, surfaces, grounded, difficulty, now
         return true;
     }
 
-    lawnmowerClipBurst(scene, bot, target, adx, dy, side, hittable, now);
+    lawnmowerClipBurst(scene, bot, target, adx, dy, side, hittable, now, surfaces);
 
     if (state === 'ride') {
         if (adx < MOWER_BOT.dismountAt || targetOffStage) {

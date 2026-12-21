@@ -907,9 +907,9 @@ function piercingRecoilBeam(api, scene, shooter, sprite, aim, kind, scale) {
             break;
         }
         if (stop.plank) {
-            const finalStand = stop.plank.finalStand;
+            const stopsBeam = stop.plank.finalStand || stop.plank.unbreakable;
             api.damagePlank(scene, stop.plank, RECOIL.damage * power);
-            if (finalStand) {
+            if (stopsBeam) {
                 end = stop.at;
                 break;
             }

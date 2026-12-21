@@ -22,7 +22,7 @@ var navBox = null;
 var layout = []
 var selectedIndex = 0;
 var previousInput = {};
-const CHANGELOG_VERSION = "2026-12-20-7";
+const CHANGELOG_VERSION = "2026-12-21-1";
 const CHANGELOG_CHAPTERS = RELEASE_STAGES;
 const CHANGELOG_TAB = { y: 100, height: 34 };
 const CHAPTER_SELECT = { x: 370, width: 360, olderX: 150, newerX: 590, arrowWidth: 44, upcomingX: 760, upcomingWidth: 180 };
@@ -183,12 +183,28 @@ export class MenuScene extends Phaser.Scene {
                 date: "12/11/26",
                 entries: [
                     {
+                        title: "CPU GUNMAN",
+                        body: "CPU GUNMAN doesn't hang in the air forever anymore. If he's been up there too long he heads for the ground, then backs off and waits for you to come down instead of jumping up at you."
+                    },
+                    {
+                        title: "LANDSCAPER GRASS SHOTS",
+                        body: "Cutting grass is an attack for LANDSCAPER now. Every grass he cuts leaves a clipping behind, and half a second after his last cut they all zoom at the nearest enemy one after another. Each does 1%, and each one that lands stuns a little longer than the last.\n\n Cutting more grass makes them wait longer, so he has to stop cutting to let them fly. LAWNMOWER doesn't get this one."
+                    },
+                    {
+                        title: "LAWNMOWER CLIPPINGS",
+                        body: "LAWNMOWER's CLIPPINGS push people away now instead of slowing them down so he can run them over. They don't stun, don't slow and don't take your double jump, but each one does 1% and every 2 that land shove you back.\n\n Clippings that miss curve down to the ground instead of disappearing, so they can still hit you on the way, and he can store 80 of them now. CPU LAWNMOWER uses them to shove you off the stage, or to stop you when you swing at him up close."
+                    },
+                    {
+                        title: "DEMOLITIONIST CROWBAR WALL",
+                        body: "DEMOLITIONIST's planted crowbar is a wall now, and nothing can break it. Everyone else has to jump over it, and it stops their swings and shots while he walks and punches right through.\n\n Knock someone into it and they bounce off. It goes away when he picks the crowbar up or calls it back."
+                    },
+                    {
                         title: "BLOCK PUNISHES",
                         body: "Blocking a melee hit gives you a real punish now. Until their block stun runs out, your melee hits reach them from any distance, so getting pushed apart doesn't save them.\n\n You have to swing toward them, or up or down. Swinging the other way still misses, and so do projectiles that wouldn't have hit anyway."
                     },
                     {
                         title: "LANDSCAPER SEEDS",
-                        body: "LANDSCAPER's seeds grow grass every time they land now. Some of them used to sink into the platform and disappear."
+                        body: "LANDSCAPER's seeds grow grass every time they land now. Some of them used to sink into the platform and disappear.\n\n They also fly in random arcs instead of the same neat fan every time."
                     },
                     {
                         title: "LONGSWORD LUNGE",
@@ -1444,7 +1460,7 @@ export class MenuScene extends Phaser.Scene {
 
         const changelogBlurb = addLinkText(this,
             40, 180,
-            "SAND ROCKMAN is here with sand slashes, a shattering GLASS FIST, dust devils and sinkholes. GUNMAN CHARGER gets POWER SHOT, GUN SMACK and a 10 second MINI, DAGGER gets up and down abilities that can KO, SLATE's ground SLIDE skewers and carries people, TRAPPER's SPEARFISH ends in an uppercut, and CPUs combo, recover and chase you off stage.",
+            "SAND ROCKMAN is here with sand slashes, a shattering GLASS FIST, dust devils and sinkholes. GUNMAN CHARGER gets POWER SHOT, GUN SMACK and a 10 second MINI, DAGGER gets up and down abilities that can KO, SLATE's ground SLIDE skewers and carries people, LANDSCAPER's cut grass flies at people, TRAPPER's SPEARFISH ends in an uppercut, and CPUs combo, recover and chase you off stage.",
             {
                 fontFamily: "VCROSD",
                 fontSize: "16px",

@@ -12,6 +12,7 @@ import { startTumble } from '../combat/hitPose.js';
 import { smackAftermath } from '../combat/universalMoves.js';
 import { getAttackSpriteScale } from '../combat/attackSprite.js';
 import { makeGrassMalevolent, ownGrassNear, getGrassPlatform, hasOwnGrassNear, plantGrass, grassCutsThisStock } from '../combat/grass.js';
+import { queueGrassClipping } from '../combat/grassClippings.js';
 import { getMapPlatforms } from '../attacks.js';
 import { isHitFrozen } from '../combat/freezeState.js';
 
@@ -554,7 +555,8 @@ const SOW = {
     seeds: 11,
     cooldownMs: 250,
     spreadX: { min: 120, step: 70 },
-    launchY: -380,
+    launchY: { min: -480, max: -300 },
+    speedDeviation: 60,
     lifetimeMs: 3000,
     radius: 4,
     color: 0x8a5a2b,
@@ -776,13 +778,17 @@ function throwSeed(api, scene, player, velocityX, { from = player, malevolent = 
         .setStrokeStyle(1, 0x000000)
         .setDepth(player.depth + 1);
     scene.physics.add.existing(seed);
-    seed.body.setVelocity(velocityX, SOW.launchY);
+    const deviation = Phaser.Math.Between(-SOW.speedDeviation, SOW.speedDeviation);
+    seed.body.setVelocity(velocityX + deviation, Phaser.Math.Between(SOW.launchY.min, SOW.launchY.max));
     scene.objs.add(seed);
 
     const feetOffset = player.body.bottom - player.y;
     const landsFromAbove = (_seed, platform) =>
         seed.body.velocity.y >= 0 && seed.body.prev.y + seed.body.height <= platform.body.top + 8;
-    const collider = scene.physics.add.collider(seed, api.getMapPlatforms(scene), null, landsFromAbove);
+    let landedOn = null;
+    const collider = scene.physics.add.collider(seed, api.getMapPlatforms(scene), (_seed, platform) => {
+        landedOn ??= platform;
+    }, landsFromAbove);
 
     let removeUpdate = () => {};
     const removeSeed = () => {
@@ -797,9 +803,9 @@ function throwSeed(api, scene, player, velocityX, { from = player, malevolent = 
     scene.events.once('shutdown', removeSeed);
 
     removeUpdate = api.addSceneUpdateListener(scene, () => {
-        if (!seed.active || !(seed.body.blocked.down || seed.body.touching.down)) return;
-        const platform = api.getGrassPlatform(scene, seed.x, seed.body.bottom);
-        const grassY = seed.body.bottom - feetOffset;
+        if (!seed.active || !landedOn) return;
+        const platform = api.getGrassPlatform(scene, seed.x, landedOn.body.top);
+        const grassY = landedOn.body.top - feetOffset;
         if (platform && malevolent) {
             const near = ownGrassNear(scene, player, seed.x, grassY, SOW.grassSpacing);
             if (near) {
@@ -1111,18 +1117,18 @@ const RIDE_PUSH = {
 };
 
 const CLIPPINGS = {
-    max: 45,
+    max: 80,
     perCut: 3,
     perSpray: 5,
     cooldownMs: 50,
     spreadDeg: 18,
     speed: 900,
-    lifetimeMs: 380,
+    straightMs: 380,
+    fall: { ms: 1000, gravity: 900, drag: 500 },
     size: 6,
     color: 0x2f7d1f,
-    damage: 0.004,
-    hitstun: 120,
-    slowMs: 1200
+    damage: 0.01,
+    push: { everyHits: 2, x: 200, y: 100, maxX: 500, maxY: 250, ms: 200 }
 };
 
 const DIRT = {
@@ -2244,32 +2250,58 @@ function throwClipping(api, scene, player, victim, dirX, dirY) {
     const remove = () => {
         if (!clipping.active) return;
         colliders.forEach(collider => collider.destroy());
-        expire.remove(false);
+        timer.remove(false);
         clipping.destroy();
     };
     const colliders = [
         scene.physics.add.collider(clipping, api.getMapPlatforms(scene), remove),
-        ...api.overlapEnemies(scene, clipping, player, victim => {
-            if (api.isInvincible(victim)) return;
-            victim.flash();
-            api.landHit(scene, player, victim, {
-                ability: true,
-                damage: CLIPPINGS.damage,
-                plankDamage: 0,
-                shieldCost: 0,
-                hitstun: CLIPPINGS.hitstun,
-                hitstunGrowth: false,
-                sound: 'anyhit',
-                resetCombo: false,
-                ranged: true,
-                onHit: () => {
-                    victim.clippedUntil = scene.time.now + CLIPPINGS.slowMs;
-                }
-            });
+        ...api.overlapEnemies(scene, clipping, player, foe => {
+            if (api.isInvincible(foe)) return;
+            hitWithSpray(api, scene, player, foe, Math.sign(dirX));
             remove();
         })
     ];
-    const expire = scene.time.delayedCall(CLIPPINGS.lifetimeMs, remove);
+    const curveDown = () => {
+        clipping.body.setAllowGravity(true);
+        clipping.body.setGravityY(CLIPPINGS.fall.gravity);
+        clipping.body.setDragX(CLIPPINGS.fall.drag);
+        timer = scene.time.delayedCall(CLIPPINGS.fall.ms, remove);
+    };
+    let timer = scene.time.delayedCall(CLIPPINGS.straightMs, curveDown);
+}
+
+function hitWithSpray(api, scene, player, foe, side) {
+    const stunnedUntil = foe.hitstunUntil ?? 0;
+    foe.flash();
+    api.landHit(scene, player, foe, {
+        ability: true,
+        damage: CLIPPINGS.damage,
+        plankDamage: 0,
+        shieldCost: 0,
+        hitstun: 0,
+        hitstunGrowth: false,
+        sound: 'anyhit',
+        resetCombo: false,
+        ranged: true,
+        onHit: () => {
+            foe.hitstunUntil = Math.max(foe.hitstunUntil, stunnedUntil);
+            foe.sprayHits = (foe.sprayHits ?? 0) + 1;
+            if (foe.sprayHits % CLIPPINGS.push.everyHits === 0) pushWithSpray(scene, foe, side);
+        }
+    });
+}
+
+function pushWithSpray(scene, foe, side) {
+    const { x, y, maxX, maxY, ms } = CLIPPINGS.push;
+    if (foe.hitstunUntil > scene.time.now) return;
+    const velocity = foe.body.velocity;
+    const awaySpeed = Math.max(0, velocity.x * side);
+    const upSpeed = Math.max(0, -velocity.y);
+    foe.setVelocity(
+        side * Math.max(awaySpeed, Math.min(maxX, awaySpeed + x)),
+        -Math.max(upSpeed, Math.min(maxY, upSpeed + y))
+    );
+    foe.blockPushUntil = scene.time.now + ms;
 }
 
 function updateMowerDirt(player, facing, active) {
@@ -2472,7 +2504,7 @@ export default {
     },
     grassCutResistance: GRASS_CUT_RESISTANCE,
     variantStats: {
-        LANDSCAPER: { impact: { style: 'sharp', tiltUp: 65 }, onLandedHit: spurtHitSeeds, grassTrail: false, comboLength: LANDSCAPER_SWING.comboLength, attackCooldown: LANDSCAPER_SWING.attackCooldown, chargedHit: { range: LANDSCAPER_SWING.reach } },
+        LANDSCAPER: { impact: { style: 'sharp', tiltUp: 65 }, onLandedHit: spurtHitSeeds, onCutGrass: queueGrassClipping, grassTrail: false, comboLength: LANDSCAPER_SWING.comboLength, attackCooldown: LANDSCAPER_SWING.attackCooldown, chargedHit: { range: LANDSCAPER_SWING.reach } },
         LAWNMOWER: { grassCutResistance: false, armColor: 0x303b00 }
     },
     variantAttackSpriteScales: { LANDSCAPER: 1.35 },

@@ -172,14 +172,14 @@ function steelPlank(
 
 const MALLET_SWING = {
     range: 100,
-    damage: 0.20,
+    damage: 0.17,
     plankDamage: 0.08,
     hitstun: 800,
     hitFreeze: 100,
     victimShake: 8,
-    shieldCost: 0.2,
+    shieldCost: 0.17,
     sound: 'hammerhit',
-    knockback: { x: 350, y: 200 },
+    knockback: { x: 450, y: 200 },
     decelerateAfter: 1000,
     missSound: 'miss'
 };
