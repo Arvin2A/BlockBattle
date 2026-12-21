@@ -338,6 +338,11 @@ function blockStunMs(target, now) {
     return Math.max(blockStyle(target, 'stunFloorMs'), decayed);
 }
 
+function markBlockStun(blocker, attacker, until) {
+    attacker.blockStunnedBy = blocker;
+    attacker.blockStunnedUntil = until;
+}
+
 function counterLaunch(scene, blocker, attacker, stunMs, countsAsCounter = true) {
     const now = scene.time.now;
     const dir = Math.sign(attacker.x - blocker.x) || -(blocker.lastDir?.x ?? 1);
@@ -345,6 +350,7 @@ function counterLaunch(scene, blocker, attacker, stunMs, countsAsCounter = true)
     if (countsAsCounter && blocker.stats) blocker.stats.counters += 1;
     attacker.freezeUntil = now - 1;
     attacker.hitstunUntil = Math.max(attacker.hitstunUntil ?? 0, now + stunMs);
+    markBlockStun(blocker, attacker, now + stunMs);
     attacker.flash?.();
     if (attacker.body) startSmackArc(scene, attacker, dir, BLOCK.counterHop);
 }
@@ -377,7 +383,10 @@ export function blocksHit(scene, target, attacker, damage = 0, { minCost = BLOCK
     if (attacker.isUsingSideAbility) attacker.hasHitSideAbility = true;
     if (counters && deferCounter) attacker.pendingCounter = { blocker: target, stunMs };
     else if (counters) counterLaunch(scene, target, attacker, stunMs, realCounter);
-    else if (!ranged && !armored) attacker.freezeUntil = Math.max(attacker.freezeUntil ?? 0, now + stunMs);
+    else if (!ranged && !armored) {
+        attacker.freezeUntil = Math.max(attacker.freezeUntil ?? 0, now + stunMs);
+        markBlockStun(target, attacker, now + stunMs);
+    }
     if (armored && !ranged) {
         attacker.setVelocityX(-away * BLOCK.armoredPush.speed);
         attacker.blockPushUntil = now + BLOCK.armoredPush.ms;

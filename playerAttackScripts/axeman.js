@@ -1599,7 +1599,7 @@ export default {
     },
     handleDirAbilityAttack: unlessAxeOut((api, scene, attacker, victim) => {
         if (attacker.variant === 'CHAINSAW') return;
-        if (api.distanceBetween(attacker, victim) <= 150) {
+        if (api.distanceBetween(attacker, victim) <= 150 || api.punishesBlockStun(attacker, victim)) {
             superSwing(api, scene, attacker, victim, 'axeatkthird');
         }
     }),

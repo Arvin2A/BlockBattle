@@ -387,6 +387,7 @@ export function strike(scene, attacker, target, spec = {}) {
     let extraLength = bypass.extraLength ?? 0;
     if (activeCharge(attacker, spec.ability, scene.time.now) && (aim?.y ?? 0) === 0) extraLength += CHARGE_REACH_X;
     const options = { ...bypass, direction: direction ?? bypass.direction ?? null, extraLength };
+    if (spec.ranged) options.fixedRange = true;
     let victims;
     if (spec.singleTarget || !target) {
         victims = [target];

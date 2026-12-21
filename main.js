@@ -1709,6 +1709,8 @@ function clearStatusEffects(player) {
     Object.assign(player, {
         hitstunUntil: 0,
         freezeUntil: 0,
+        blockStunnedBy: null,
+        blockStunnedUntil: 0,
         choppedUntil: 0,
         chopped: false,
         nettedUntil: 0,

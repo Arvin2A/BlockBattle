@@ -45,7 +45,7 @@ import {
     getGrassPlatform
 } from './combat/grass.js';
 import { damagePlank, damagePlanksInAttack, damagePlanksInBounds, isBlockedByWall, fadeOutWall } from './combat/planks.js';
-import { attackIsElligible, DEFAULT_BYPASS_OPTIONS, HITBOX, spriteRegion } from './combat/eligibility.js';
+import { attackIsElligible, DEFAULT_BYPASS_OPTIONS, HITBOX, punishesBlockStun, spriteRegion } from './combat/eligibility.js';
 import { blocksHit, deflects, releaseCounter, trackDeflectable, attackLockedByBlock } from './combat/block.js';
 import { startUpLightAttackArc, startUppercutArc, UP_LIGHT_ATTACK_RANGE } from './combat/universalMoves.js';
 import { startTumble } from './combat/hitPose.js';
@@ -1028,7 +1028,8 @@ export function downslamAttack(scene, attacker) {
     for (const target of getEnemies(scene, attacker)) {
         const dx = target.x - attacker.x;
         const dy = target.y - attacker.y;
-        if (Math.hypot(dx, dy) > 125 || isInvincible(target) || isBlockedByWall(attacker, target)) continue;
+        const inReach = Math.hypot(dx, dy) <= 125 || punishesBlockStun(attacker, target, { x: 0, y: 1 });
+        if (!inReach || isInvincible(target) || isBlockedByWall(attacker, target)) continue;
 
         let direction;
         if (dx === 0) {
@@ -1584,6 +1585,7 @@ const sharedAttackHelpers = {
     getAttackCooldown,
     getProjectileBlockingPlatforms,
     attackIsElligible,
+    punishesBlockStun,
     spriteRegion,
     isBlockedByWall,
     isInvincible,

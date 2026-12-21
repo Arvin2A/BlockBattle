@@ -1285,7 +1285,7 @@ function tryDustDevilToss(api, scene, player, direction, currentTime) {
         const bottom = top + config.catchBox.height;
         return [[{ x: left, y: top }, { x: right, y: top }, { x: right, y: bottom }, { x: left, y: bottom }]];
     };
-    const bypass = { ignoreCanAttack: true, ignoreAttackerStun: true, ignoreFacing: true, ignoreWalls: true, ignorePlatforms: true, shape: catchShape };
+    const bypass = { ignoreCanAttack: true, ignoreAttackerStun: true, ignoreFacing: true, ignoreWalls: true, ignorePlatforms: true, fixedRange: true, shape: catchShape };
     const escaped = new Set();
     const release = foe => {
         carried.delete(foe);

@@ -1327,7 +1327,7 @@ export default {
             attacker.hasDamagedPlanksThisDash =
                 api.damagePlanksInAttack(attacker, dashPlankDamage * api.getAttackDamageScale(attacker));
         }
-        if (api.distanceBetween(attacker, victim) > 150) return;
+        if (api.distanceBetween(attacker, victim) > 150 && !api.punishesBlockStun(attacker, victim)) return;
         if (attacker.variant !== 'DAGGER') lungePush(api, scene, attacker, victim, 'swordatkthird');
     },
     handleHorizantalLightAttack: unlessSheathed((api, scene, attacker, victim) =>

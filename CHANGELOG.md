@@ -3,10 +3,14 @@
 ## 2026-12-20
 
 ### Changed
+- Melee hits ignore range against a fighter you put in block stun (from a normal block or LONGSWORD's counter), until that stun's original end time. Only the blocker gets this. The swing has to point toward the target horizontally, or mostly up or down. Walls, platforms, invincibility and teammates still stop the hit. Projectiles and dust devils keep their normal range, and so do SMACK DOWN's grab and the few abilities that only hit on contact through their own checks (like the ridden mower's ram and DAGGER's DIVE STAB landing).
 - SLATE's ground SLIDE skewers instead of shoving. The dagger stab (no longer launching 1.3x harder sideways) now does 7% with no knockback and no damage scaling from side ability power, 300ms hitstun with no growth, and pins the target 80px in front of ROCKMAN with gravity off for the rest of the blade-out frames (15-32), refreshing 150ms of hitstun each frame. The skewer can land from frame 12 of the slide animation, 3 frames before the blade's normal hit frames. When the blade starts coming back in (frame 33), the target is released with the regular SLIDE stab (7.5% at side ability power, its normal launch) and then PLUNGED. If ROCKMAN gets hit first, the target is just dropped. ROCKMAN is crash-immune for the whole ground slide (he used to crash into anyone he ran into at slide speed, which stunned him before the stab could land), and the skewered target is crash-immune while carried. A blocked skewer still stops the slide and knocks ROCKMAN back. The air SLIDE is unchanged.
 - LONGSWORD's side LUNGE: the windup is 1000ms (was 650ms) and still hittable, he's invincible from takeoff until 150ms after the 333ms dash ends, his attacks are locked until 200ms after it ends, and the lunge hit is unblockable.
 - LONGSWORD's UP / DOWN DOUBLE LUNGE: same 1000ms windup as the side LUNGE (was 650ms), and both of its hits are unblockable (their shield cost is gone).
 - Hit freeze in matches with 3+ fighters is local: only the attacker and victim freeze (body stops moving, their sprite and weapon animations and tweens pause, hitstun and launch arcs are extended by the frozen time), and the attacker's running moves and thrown objects that already pause during a freeze (WHIRLWIND, DUST DEVIL, sinkholes, QUICKSTEP, crowbar spike, thrown fish and axe, mower) pause with their owner. Physics, animations and the camera keep going for everyone else, and the camera no longer zooms on a hit in those matches. 1v1 matches freeze the whole scene as before.
+
+### Fixed
+- LANDSCAPER's seeds sometimes vanished on landing without growing grass. Fast-falling seeds got pushed 11-13px below the thin map platforms, too deep for the grass check to find the platform. Seeds now grow on the surface of whichever platform they touched.
 
 ## 2026-12-19
 

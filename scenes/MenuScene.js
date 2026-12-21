@@ -22,7 +22,7 @@ var navBox = null;
 var layout = []
 var selectedIndex = 0;
 var previousInput = {};
-const CHANGELOG_VERSION = "2026-12-20-5";
+const CHANGELOG_VERSION = "2026-12-20-7";
 const CHANGELOG_CHAPTERS = RELEASE_STAGES;
 const CHANGELOG_TAB = { y: 100, height: 34 };
 const CHAPTER_SELECT = { x: 370, width: 360, olderX: 150, newerX: 590, arrowWidth: 44, upcomingX: 760, upcomingWidth: 180 };
@@ -182,6 +182,14 @@ export class MenuScene extends Phaser.Scene {
                 name: "SAND ROCKMAN",
                 date: "12/11/26",
                 entries: [
+                    {
+                        title: "BLOCK PUNISHES",
+                        body: "Blocking a melee hit gives you a real punish now. Until their block stun runs out, your melee hits reach them from any distance, so getting pushed apart doesn't save them.\n\n You have to swing toward them, or up or down. Swinging the other way still misses, and so do projectiles that wouldn't have hit anyway."
+                    },
+                    {
+                        title: "LANDSCAPER SEEDS",
+                        body: "LANDSCAPER's seeds grow grass every time they land now. Some of them used to sink into the platform and disappear."
+                    },
                     {
                         title: "LONGSWORD LUNGE",
                         body: "LONGSWORD's LUNGE and DOUBLE LUNGE can't be blocked anymore. He can't be hit once the side LUNGE takes off, staying untouchable for a moment after it ends.\n\n The catch: both windups are a lot longer and can still be punished, and he can't swing for a moment after the side LUNGE."

@@ -454,7 +454,11 @@ function updatePunch(api, scene, player, d) {
         return;
     }
     tape.length = reach;
-    if (reach >= tape.aim) finishPunch(scene, player, d, false);
+    if (reach < tape.aim) return;
+    const stunned = enemiesOf(api, scene, player).find(foe => api.punishesBlockStun(player, foe, tape.dir));
+    let hit = false;
+    if (stunned) hit = punchFoe(api, scene, player, stunned, tape.dir);
+    finishPunch(scene, player, d, hit);
 }
 
 function finishPunch(scene, player, d, hit) {
@@ -474,7 +478,7 @@ function parryPunch(scene, player, d) {
 
 function punchFoe(api, scene, player, foe, dir) {
     if (!api.attackIsElligible(player, foe, tapeReach(player.demolition.tape) + TAPE.hitReach,
-        { ignoreCanAttack: true, ignoreFacing: true })) return false;
+        { ignoreCanAttack: true, ignoreFacing: true, direction: dir })) return false;
     return api.landHit(scene, player, foe, { ...PUNCH.hit, direction: dir, deferCounter: true });
 }
 
@@ -599,9 +603,10 @@ function landLightAttack(api, scene, player, d, kind) {
     const facing = d.facing;
     let hitAny = false;
     for (const foe of enemiesOf(api, scene, player)) {
-        if (distanceToSegment(foe, mouth, tip) > LIGHT_ATTACK.lineReach + 20) continue;
+        const onTape = distanceToSegment(foe, mouth, tip) <= LIGHT_ATTACK.lineReach + 20;
+        if (!onTape && !api.punishesBlockStun(player, foe, dir)) continue;
         if (!api.attackIsElligible(player, foe, kind.length + TAPE.armLength + LIGHT_ATTACK.lineReach,
-            { ignoreCanAttack: true, ignoreFacing: true })) continue;
+            { ignoreCanAttack: true, ignoreFacing: true, direction: dir })) continue;
         let knockback;
         if (kind.arc) {
             knockback = null;

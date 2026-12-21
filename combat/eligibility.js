@@ -36,7 +36,8 @@ export const DEFAULT_BYPASS_OPTIONS = Object.freeze({
     shape: null,
     showHitbox: false,
     solidPlatforms: false,
-    ignorePlatforms: false
+    ignorePlatforms: false,
+    fixedRange: false
 });
 
 export const HITBOX = { back: 15, minHalfWidth: 30, maxHalfWidth: 80, widthScale: 0.45, belowStart: 25, belowHalfWidthScale: 0.6, coneSegments: 10 };
@@ -171,6 +172,14 @@ export function boxesOverlap(box, hurtCorners) {
     return axes.every(axis => overlapsOnAxis(axis, box, hurtCorners));
 }
 
+export function punishesBlockStun(attacker, target, direction = null) {
+    if (!target || target.blockStunnedBy !== attacker) return false;
+    if (attacker.scene.time.now >= (target.blockStunnedUntil ?? 0)) return false;
+    const aim = aimOf(attacker, direction);
+    if (Math.abs(aim.y) > Math.abs(aim.x)) return true;
+    return aim.x * (target.x - attacker.x) > 0;
+}
+
 function hurtboxInReach(attacker, target, range, options) {
     const hurt = getHurtbox(target);
     const { verticalReach } = options;
@@ -230,7 +239,8 @@ function checkEligibility(attacker, target, range, bypassOptions) {
     if (!ignoreCanAttack && !attacker.canAttack) return false;
     if (!ignoreInvincibility && isInvincible(target)) return false;
     const reach = range + getHeatBonus(attacker, 'rangeBonus');
-    if (!hurtboxInReach(attacker, target, reach, options)) return false;
+    const punishes = !options.fixedRange && punishesBlockStun(attacker, target, options.direction);
+    if (!punishes && !hurtboxInReach(attacker, target, reach, options)) return false;
     if (!ignoreWalls && isBlockedByWall(attacker, target)) return false;
     const platformsBlock = options.solidPlatforms || standingOnSomething(attacker);
     if (!options.ignorePlatforms && platformsBlock && isBlockedByPlatform(attacker, target)) return false;
