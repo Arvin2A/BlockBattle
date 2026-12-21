@@ -5,8 +5,8 @@
 import Phaser from 'phaser';
 import { isGrounded } from '../combat/pin.js';
 import { applySkin } from '../combat/skins.js';
-import { SIDE_SPECIAL_POWER } from '../gameSettings.js';
-import { smackHitSpec, smackAftermath, startUpTiltArc, UP_TILT_RANGE } from '../combat/universalMoves.js';
+import { SIDE_ABILITY_POWER } from '../gameSettings.js';
+import { smackHitSpec, smackAftermath, startUpLightAttackArc, UP_LIGHT_ATTACK_RANGE } from '../combat/universalMoves.js';
 import {
     findPryCorner,
     announceWedge,
@@ -95,7 +95,7 @@ function armShakeDegrees(scene, d) {
     return 0;
 }
 
-const TILT = {
+const LIGHT_ATTACK = {
     outMs: 60,
     holdMs: 50,
     inMs: 110,
@@ -104,7 +104,7 @@ const TILT = {
     hitFreeze: 80,
     lineReach: 32,
     kinds: {
-        up: { length: UP_TILT_RANGE, dir: () => ({ x: 0, y: -1 }), kbTime: 300, arc: true },
+        up: { length: UP_LIGHT_ATTACK_RANGE, dir: () => ({ x: 0, y: -1 }), kbTime: 300, arc: true },
         down: { length: 170, dir: facing => ({ x: facing, y: 0.12 }), kbTime: 300, knockback: { x: 150, y: -380 }, popUp: true },
         side: { length: 210, dir: facing => ({ x: facing, y: 0 }), kbTime: 600, knockback: { x: 600, y: 500 } }
     }
@@ -187,9 +187,9 @@ function stateOf(scene, player) {
         anchored: true,
         busyUntil: 0,
         lockMoveUntil: 0,
-        ownsSideSpecial: false,
+        ownsSideAbility: false,
         respawnSeen: false,
-        tape: { phase: 'idle', readyAt: 0, nextTiltAt: 0, dir: { x: 1, y: 0 }, length: 0 },
+        tape: { phase: 'idle', readyAt: 0, nextLightAttackAt: 0, dir: { x: 1, y: 0 }, length: 0 },
         slam: null,
         crowbar: { state: 'back', x: 0, y: 0 },
         pry: null,
@@ -549,49 +549,49 @@ function updateZip(scene, player, d) {
     setLooping(d.snap, true);
 }
 
-function tilt(api, scene, player, kindName) {
+function lightAttack(api, scene, player, kindName) {
     const d = stateOf(scene, player);
     const now = scene.time.now;
-    if (player.hitstun || player.freeze || now < d.busyUntil || now < d.tape.readyAt || now < d.tape.nextTiltAt || d.tape.phase === 'retract') return;
+    if (player.hitstun || player.freeze || now < d.busyUntil || now < d.tape.readyAt || now < d.tape.nextLightAttackAt || d.tape.phase === 'retract') return;
     if (isTapeBusy(player)) return;
-    const kind = TILT.kinds[kindName];
+    const kind = LIGHT_ATTACK.kinds[kindName];
     const dir = normalize(kind.dir(d.facing));
     d.tape = {
         ...d.tape,
-        phase: 'tilt',
+        phase: 'lightAttack',
         kind: kindName,
         startedAt: now,
         dir,
         length: 0,
         landed: false,
-        readyAt: now + TILT.outMs + TILT.holdMs,
-        nextTiltAt: now + TILT.cooldownMs
+        readyAt: now + LIGHT_ATTACK.outMs + LIGHT_ATTACK.holdMs,
+        nextLightAttackAt: now + LIGHT_ATTACK.cooldownMs
     };
     scene.sound.play('swosh');
 }
 
-function updateTilt(api, scene, player, d) {
+function updateLightAttack(api, scene, player, d) {
     const tape = d.tape;
-    const kind = TILT.kinds[tape.kind];
+    const kind = LIGHT_ATTACK.kinds[tape.kind];
     const t = scene.time.now - tape.startedAt;
-    if (t < TILT.outMs) {
-        tape.length = kind.length * t / TILT.outMs;
-    } else if (t < TILT.outMs + TILT.holdMs) {
+    if (t < LIGHT_ATTACK.outMs) {
+        tape.length = kind.length * t / LIGHT_ATTACK.outMs;
+    } else if (t < LIGHT_ATTACK.outMs + LIGHT_ATTACK.holdMs) {
         tape.length = kind.length;
     } else {
-        tape.length = kind.length * Math.max(0, 1 - (t - TILT.outMs - TILT.holdMs) / TILT.inMs);
+        tape.length = kind.length * Math.max(0, 1 - (t - LIGHT_ATTACK.outMs - LIGHT_ATTACK.holdMs) / LIGHT_ATTACK.inMs);
     }
-    if (!tape.landed && t >= TILT.outMs) {
+    if (!tape.landed && t >= LIGHT_ATTACK.outMs) {
         tape.landed = true;
-        landTilt(api, scene, player, d, kind);
+        landLightAttack(api, scene, player, d, kind);
     }
-    if (t >= TILT.outMs + TILT.holdMs + TILT.inMs) {
+    if (t >= LIGHT_ATTACK.outMs + LIGHT_ATTACK.holdMs + LIGHT_ATTACK.inMs) {
         tape.phase = 'idle';
         tape.length = 0;
     }
 }
 
-function landTilt(api, scene, player, d, kind) {
+function landLightAttack(api, scene, player, d, kind) {
     if (player.hitstun) return;
     const dir = d.tape.dir;
     const mouth = mouthOf(player, d, dir);
@@ -599,8 +599,8 @@ function landTilt(api, scene, player, d, kind) {
     const facing = d.facing;
     let hitAny = false;
     for (const foe of enemiesOf(api, scene, player)) {
-        if (distanceToSegment(foe, mouth, tip) > TILT.lineReach + 20) continue;
-        if (!api.attackIsElligible(player, foe, kind.length + TAPE.armLength + TILT.lineReach,
+        if (distanceToSegment(foe, mouth, tip) > LIGHT_ATTACK.lineReach + 20) continue;
+        if (!api.attackIsElligible(player, foe, kind.length + TAPE.armLength + LIGHT_ATTACK.lineReach,
             { ignoreCanAttack: true, ignoreFacing: true })) continue;
         let knockback;
         if (kind.arc) {
@@ -612,7 +612,7 @@ function landTilt(api, scene, player, d, kind) {
         }
         let onHitValue;
         if (kind.arc) {
-            onHitValue = (hitScene, victim) => startUpTiltArc(hitScene, player, victim);
+            onHitValue = (hitScene, victim) => startUpLightAttackArc(hitScene, player, victim);
         } else {
             onHitValue = null;
         }
@@ -623,10 +623,10 @@ function landTilt(api, scene, player, d, kind) {
             decelerateAfterValue = kind.kbTime;
         }
         const hit = api.landHit(scene, player, foe, {
-            damage: TILT.damage,
+            damage: LIGHT_ATTACK.damage,
             hitstun: kind.kbTime + 300,
             hitstunGrowth: false,
-            hitFreeze: TILT.hitFreeze,
+            hitFreeze: LIGHT_ATTACK.hitFreeze,
             sound: 'anyhit',
             impact: 'wee',
             direction: dir,
@@ -821,22 +821,22 @@ function startSlam(api, scene, player, d, currentTime, facing, kind) {
     d.facing = facing;
     player.lastDir = { x: facing, y: 0 };
     d.slam = { start: currentTime, facing, kind, soundPlayed: false, swung: false, landed: false };
-    api.startSideSpecialCooldown(player, currentTime, SLAM.totalMs + player.dirSpecialCooldown);
+    api.startSideAbilityCooldown(player, currentTime, SLAM.totalMs + player.dirAbilityCooldown);
     scene.sound.play('swosh');
     return d.slam;
 }
 
-function handleDirSpecial(api, scene, player, direction, currentTime) {
+function handleDirAbility(api, scene, player, direction, currentTime) {
     const dtapDelay = 250;
     const d = stateOf(scene, player);
     const doubleTapped = currentTime - player.lastTap[direction] < dtapDelay || player.isBot;
     player.lastTap[direction] = currentTime;
     if (!doubleTapped || player.hitstun || player.freeze) return;
-    if (currentTime < player.nextSideSpecialTime || currentTime < d.busyUntil || d.slam) return;
+    if (currentTime < player.nextSideAbilityTime || currentTime < d.busyUntil || d.slam) return;
 
     if (d.crowbar.state === 'planted') {
         recallCrowbar(scene, player, d);
-        api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
+        api.startSideAbilityCooldown(player, currentTime, player.dirAbilityCooldown);
         return;
     }
     if (!d.anchored || d.crowbar.state !== 'back') return;
@@ -899,7 +899,7 @@ function updateSlam(api, scene, player, d) {
     const elapsed = now - slam.start;
     if (!slam.landed && player.respawnFalling) {
         d.slam = null;
-        api.startSideSpecialCooldown(player, now, player.dirSpecialCooldown);
+        api.startSideAbilityCooldown(player, now, player.dirAbilityCooldown);
         return;
     }
     if (!slam.landed) {
@@ -920,7 +920,7 @@ function updateSlam(api, scene, player, d) {
     }
     if (elapsed >= SLAM.totalMs) {
         d.slam = null;
-        api.startSideSpecialCooldown(player, now, player.dirSpecialCooldown);
+        api.startSideAbilityCooldown(player, now, player.dirAbilityCooldown);
     }
 }
 
@@ -944,11 +944,11 @@ function landSlam(api, scene, player, facing, kind = 'side') {
         foe.flash();
         let powerValue;
         if (kind === 'side') {
-            powerValue = SIDE_SPECIAL_POWER;
+            powerValue = SIDE_ABILITY_POWER;
         } else {
             powerValue = 1;
         }
-        if (!api.landHit(scene, player, foe, { special: true, ...smackHitSpec(), damage: SLAM.damage, power: powerValue, unblockable: true })) continue;
+        if (!api.landHit(scene, player, foe, { ability: true, ...smackHitSpec(), damage: SLAM.damage, power: powerValue, unblockable: true })) continue;
         smackAftermath(scene, foe, facing, foe.body.bottom);
     }
 }
@@ -960,7 +960,7 @@ function landPogoSlam(api, scene, player, facing) {
         if (!inSlamReach(player, foe, facing, POGO.reach)) continue;
         if (api.isInvincible(foe) || api.isBlockedByWall(player, foe)) continue;
         foe.flash();
-        api.landHit(scene, player, foe, { special: true, ...POGO.hit, unblockable: true, direction: { x: facing * 0.25, y: 1 } });
+        api.landHit(scene, player, foe, { ability: true, ...POGO.hit, unblockable: true, direction: { x: facing * 0.25, y: 1 } });
     }
 }
 
@@ -1016,11 +1016,11 @@ function applyMovement(scene, player, d) {
 
     const locked = d.tape.phase === 'zip' || now < d.lockMoveUntil;
     if (locked) {
-        player.isUsingSideSpecial = true;
-        d.ownsSideSpecial = true;
-    } else if (d.ownsSideSpecial) {
-        player.isUsingSideSpecial = false;
-        d.ownsSideSpecial = false;
+        player.isUsingSideAbility = true;
+        d.ownsSideAbility = true;
+    } else if (d.ownsSideAbility) {
+        player.isUsingSideAbility = false;
+        d.ownsSideAbility = false;
     }
 }
 
@@ -1035,7 +1035,7 @@ function update(api, scene, player) {
     switch (d.tape.phase) {
         case 'punch': updatePunch(api, scene, player, d); break;
         case 'retract': updateRetract(api, scene, player, d); break;
-        case 'tilt': updateTilt(api, scene, player, d); break;
+        case 'lightAttack': updateLightAttack(api, scene, player, d); break;
         case 'zip': updateZip(scene, player, d); break;
         case 'pogo': updatePogo(scene, player, d); break;
     }
@@ -1090,12 +1090,12 @@ export function isTapeBusy(player) {
 
 export default {
     handleAttack,
-    handleDirSpecial,
+    handleDirAbility,
     neutral,
     onDownslam,
     update,
     onMatchEnd,
-    upTilt: (api, scene, player) => tilt(api, scene, player, 'up'),
-    downTilt: (api, scene, player) => tilt(api, scene, player, 'down'),
-    sideTilt: (api, scene, player) => tilt(api, scene, player, 'side')
+    upLightAttack: (api, scene, player) => lightAttack(api, scene, player, 'up'),
+    downLightAttack: (api, scene, player) => lightAttack(api, scene, player, 'down'),
+    sideLightAttack: (api, scene, player) => lightAttack(api, scene, player, 'side')
 };

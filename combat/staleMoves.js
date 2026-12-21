@@ -9,7 +9,7 @@ function moveKey(attacker, spec) {
     const atk = attacker.atk;
     const anim = atk?.anims?.currentAnim?.key ?? atk?.texture?.key ?? 'hit';
     let kind = 'basic';
-    if (spec.special) kind = 'special';
+    if (spec.ability) kind = 'ability';
     if (spec.ranged) kind = 'ranged';
     return `${kind}:${anim}:${spec.damage ?? 0}`;
 }

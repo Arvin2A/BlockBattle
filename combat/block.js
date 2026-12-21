@@ -6,6 +6,7 @@ import { PLAYER_COLORS } from '../matchModes.js';
 import { HEX } from '../ui/theme.js';
 import { getAttackCooldown, getCharacterStat } from './characterStats.js';
 import { startSmackArc } from './universalMoves.js';
+import { isHitFrozen } from './freezeState.js';
 
 export const BLOCK = {
     minStart: 0.3,
@@ -33,7 +34,7 @@ export const BLOCK = {
     cueEndScale: 2.3,
     cueAlpha: 0.9,
     cueMs: 220,
-    specialCostScale: 0.85,
+    abilityCostScale: 0.85,
     counterHop: { away: 80, height: 45 },
     releaseLagMs: 100
 };
@@ -65,14 +66,14 @@ export function blockStyle(player, key) {
     return getCharacterStat(player, 'block', null)?.[key] ?? DEFAULT_STYLE[key];
 }
 
-function isFrozen(scene) {
-    return scene.gamePaused || scene.hitFreezeUntil > scene.time.now;
+function isFrozen(scene, player) {
+    return scene.gamePaused || isHitFrozen(scene, player);
 }
 
 function canDefend(player, { midAttack = false } = {}) {
     return player.active && !player.hitstun && !player.freeze && !player.ledge && !player.blockDisabled &&
         !player.smack && !player.smackedBy && !player.activeGrab && !player.grabbedBy &&
-        (!player.isAttacking || midAttack) && !player.isUsingSideSpecial;
+        (!player.isAttacking || midAttack) && !player.isUsingSideAbility;
 }
 
 function canStartBlock(player) {
@@ -306,7 +307,7 @@ export function updateBlock(scene, player, wantsBlock, input = null) {
     const pressed = wantsBlock && !player.wantsBlock;
     player.wantsBlock = wantsBlock;
     if (isGrounded(player) || player.ledge) player.airDodgeUsed = false;
-    if (!isFrozen(scene)) {
+    if (!isFrozen(scene, player)) {
         const dt = Math.min(scene.game.loop.delta, 50) / 1000;
         holdShieldBreak(scene, player, dt * 1000);
         const grounded = isGrounded(player);
@@ -348,13 +349,13 @@ function counterLaunch(scene, blocker, attacker, stunMs, countsAsCounter = true)
     if (attacker.body) startSmackArc(scene, attacker, dir, BLOCK.counterHop);
 }
 
-export function blocksHit(scene, target, attacker, damage = 0, { minCost = BLOCK.minHitCost, ranged = false, shieldCost = null, deferCounter = false, rebound = false, special = false, armored = false } = {}) {
+export function blocksHit(scene, target, attacker, damage = 0, { minCost = BLOCK.minHitCost, ranged = false, shieldCost = null, deferCounter = false, rebound = false, ability = false, armored = false } = {}) {
     if (!target?.blocking) return false;
     const now = scene.time.now;
     const baseCost = shieldCost ?? Phaser.Math.Clamp(damage * BLOCK.hitCostScale, minCost, BLOCK.maxHitCost);
     let cost;
-    if (special && baseCost < 1) {
-        cost = baseCost * BLOCK.specialCostScale;
+    if (ability && baseCost < 1) {
+        cost = baseCost * BLOCK.abilityCostScale;
     } else {
         cost = baseCost;
     }
@@ -373,7 +374,7 @@ export function blocksHit(scene, target, attacker, damage = 0, { minCost = BLOCK
         scene.sound.play(blockStyle(target, 'sound'));
         showBlockCue(scene, target);
     }
-    if (attacker.isUsingSideSpecial) attacker.hasHitSideSpecial = true;
+    if (attacker.isUsingSideAbility) attacker.hasHitSideAbility = true;
     if (counters && deferCounter) attacker.pendingCounter = { blocker: target, stunMs };
     else if (counters) counterLaunch(scene, target, attacker, stunMs, realCounter);
     else if (!ranged && !armored) attacker.freezeUntil = Math.max(attacker.freezeUntil ?? 0, now + stunMs);

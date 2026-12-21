@@ -3,6 +3,7 @@
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
 import { getFlatSquash, FLAT_SQUASH } from './universalMoves.js';
+import { isHitFrozen } from './freezeState.js';
 
 export const SQUASH = {
     jump: 0.33,
@@ -64,7 +65,7 @@ function stepSpeedStretch(squash, player, dt) {
 export function cancelDownslamFx(player) {
     if (!player.downslamFx) return;
     player.downslamFx = false;
-    if (!player.heavyLaunch && !player.isUsingSideSpecial) player.afterimage = false;
+    if (!player.heavyLaunch && !player.isUsingSideAbility) player.afterimage = false;
 }
 
 export function squashOnLanding(player, fallSpeed) {
@@ -97,10 +98,10 @@ function cornerPivotOffset(width, height, rotation) {
 }
 
 export function applySquash(scene, players) {
-    const frozen = scene.gamePaused || scene.hitFreezeUntil > scene.time.now;
     const dt = Math.min(scene.game.loop.delta, 50) / 1000;
     for (const player of players) {
         if (!player?.active) continue;
+        const frozen = scene.gamePaused || isHitFrozen(scene, player);
         const squash = getSquash(player);
         const streak = player.streakPose;
         if (streak) {

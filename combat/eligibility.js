@@ -11,9 +11,9 @@ import { drawEligibility, hitDebugEnabled } from './hitDebug.js';
 // Every check attackIsElligible makes can be skipped with one of these.
 // Pass only the ones you need: attackIsElligible(a, t, 150, { ignoreCanAttack: true }).
 export const DEFAULT_BYPASS_OPTIONS = Object.freeze({
-    // Hit even while the attacker's attack is on cooldown. Used by specials that
+    // Hit even while the attacker's attack is on cooldown. Used by abilities that
     // run on their own timers. A fighter in hitstun never lands a hit, so getting
-    // hit mid-special (PLUNGE's blade, a QUICKSLAM follow-up) cancels its hit.
+    // hit mid-ability (PLUNGE's blade, a QUICKSLAM follow-up) cancels its hit.
     ignoreCanAttack: false,
     ignoreAttackerStun: false,
     // Hit a target more than 25px below, whichever way the attacker faces.

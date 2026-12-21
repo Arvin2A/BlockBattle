@@ -5,6 +5,7 @@
 import { getCharacterStat } from './characterStats.js';
 import { hazardScale } from './hazardResistance.js';
 import { isInvincible } from './knockback.js';
+import { isHitFrozen } from './freezeState.js';
 
 export const HEAT = {
     tickMs: 250,
@@ -74,7 +75,7 @@ export function updateBurn(scene, player) {
         setHeated(player, false);
         return;
     }
-    const frozen = scene.gamePaused || scene.hitFreezeUntil > now;
+    const frozen = scene.gamePaused || isHitFrozen(scene, player);
     const inRay = now < (player.inRayUntil ?? 0);
     if (inRay) player.afterburnLeft = HEAT.afterburnTicks;
     if (!frozen && (inRay || player.afterburnLeft > 0) && now >= (player.nextBurnAt ?? 0)) {

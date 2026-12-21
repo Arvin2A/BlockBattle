@@ -390,7 +390,7 @@ function hitWhileDeflected(api, scene, flight) {
         if (!touchesVisual(visual, fighter)) continue;
         motion.hit.add(fighter);
         const landed = api.landHit(scene, motion.by, fighter, {
-            special: true,
+            ability: true,
             damage,
             hitstun: 700,
             hitFreeze: 100,
@@ -432,7 +432,7 @@ function blockFall(api, scene, player, flight, foe) {
         deflectFlight(api, scene, flight, foe, player);
         return;
     }
-    api.blocksHit(scene, foe, player, FLIGHT.hit.damage, { ...options, ranged: true, special: true });
+    api.blocksHit(scene, foe, player, FLIGHT.hit.damage, { ...options, ranged: true, ability: true });
 }
 
 function hitUnderneath(api, scene, player, flight, contactY) {
@@ -456,7 +456,7 @@ function hitUnderneath(api, scene, player, flight, contactY) {
             }
         }
         const hit = api.landHit(scene, player, foe, {
-            special: true,
+            ability: true,
             damage: FLIGHT.hit.damage,
             hitstun: 700,
             hitFreeze: 140,

@@ -80,7 +80,7 @@ export function initiatePlayers(scene, matchSettings) {
             isAttacking: false,
             cantAttackUntil: 0,
             nextAttackTime: 0,
-            nextTiltTime: 0,
+            nextLightAttackTime: 0,
             combo: 0,
             comboTimer: 0,
             playerKBresistance: 1,
@@ -148,7 +148,8 @@ export function initiatePlayers(scene, matchSettings) {
                 const now = scene.time.now;
                 if (now < this.hitstunUntil) return true;
                 const frozen = scene.hitFreezeUntil > now;
-                return frozen && this.hitstunUntil > (scene.hitFreezeStartedAt ?? Infinity);
+                if (frozen && this.hitstunUntil > (scene.hitFreezeStartedAt ?? Infinity)) return true;
+                return this.localFreezeUntil > now && this.hitstunUntil > (this.localFreezeStartedAt ?? Infinity);
             },
             set() { },
             configurable: true
@@ -189,14 +190,14 @@ export function initiatePlayers(scene, matchSettings) {
             p.KBmultiplier = 4.00;
         }
         p.lastKBmultiplier = 1.00;
-        // Side-special and double-jump state.
+        // Side-ability and double-jump state.
         Object.assign(p, {
-            nextSideSpecialTime: 0,
-            sideSpecialCooldownDuration: 0,
-            hasUsedSideSpecial: false,
+            nextSideAbilityTime: 0,
+            sideAbilityCooldownDuration: 0,
+            hasUsedSideAbility: false,
             lastTap: { left: 0, right: 0 },
-            isUsingSideSpecial: false,
-            hasHitSideSpecial: false,
+            isUsingSideAbility: false,
+            hasHitSideAbility: false,
             // True while dashing through the other player (DAGGER's QUICKSTEP).
             clipThroughPlayers: false,
             hasDoubleJumped: false
@@ -290,7 +291,7 @@ export function initiatePlayers(scene, matchSettings) {
             externalDamageScale: 1,
             moveSpeedScale: 1,
             jumpScale: 1,
-            dirSpecialCooldown: 2500
+            dirAbilityCooldown: 2500
         });
         const unmodifiedSpeed = p.baseMovementSpeed;
         if (modifierOptions.SLUGGISH.enabled) {
@@ -301,14 +302,14 @@ export function initiatePlayers(scene, matchSettings) {
         }
         if (modifierOptions.FAST.enabled) {
             p.baseMovementSpeed += 300;
-            p.dirSpecialCooldown = 1250;
+            p.dirAbilityCooldown = 1250;
         }
         for (const percent of getEnabledCustomValues('speed')) {
             p.baseMovementSpeed += unmodifiedSpeed * percent / 100;
         }
         p.noAbilityCooldown = modifierOptions.NO_ABILITY_COOLDOWN.enabled;
         if (p.noAbilityCooldown) {
-            p.dirSpecialCooldown = 0;
+            p.dirAbilityCooldown = 0;
         }
         p.body.setMaxVelocity(MAX_FIGHTER_VELOCITY, MAX_FIGHTER_VELOCITY);
         p.keepsMomentum = modifierOptions.NO_GRAVITY_FRICTION.enabled;
@@ -581,7 +582,7 @@ export function initiatePlayers(scene, matchSettings) {
     for (const bot of bots) {
         bot.lastJump = 0;
         bot.lastAttack = 0;
-        bot.lastDirSpecial = 0;
+        bot.lastDirAbility = 0;
         bot.isBot = true;
     }
 

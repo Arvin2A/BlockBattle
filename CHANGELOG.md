@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-20
+
+### Changed
+- SLATE's ground SLIDE skewers instead of shoving. The dagger stab (no longer launching 1.3x harder sideways) now does 7% with no knockback and no damage scaling from side ability power, 300ms hitstun with no growth, and pins the target 80px in front of ROCKMAN with gravity off for the rest of the blade-out frames (15-32), refreshing 150ms of hitstun each frame. The skewer can land from frame 12 of the slide animation, 3 frames before the blade's normal hit frames. When the blade starts coming back in (frame 33), the target is released with the regular SLIDE stab (7.5% at side ability power, its normal launch) and then PLUNGED. If ROCKMAN gets hit first, the target is just dropped. ROCKMAN is crash-immune for the whole ground slide (he used to crash into anyone he ran into at slide speed, which stunned him before the stab could land), and the skewered target is crash-immune while carried. A blocked skewer still stops the slide and knocks ROCKMAN back. The air SLIDE is unchanged.
+- LONGSWORD's side LUNGE: the windup is 1000ms (was 650ms) and still hittable, he's invincible from takeoff until 150ms after the 333ms dash ends, his attacks are locked until 200ms after it ends, and the lunge hit is unblockable.
+- LONGSWORD's UP / DOWN DOUBLE LUNGE: same 1000ms windup as the side LUNGE (was 650ms), and both of its hits are unblockable (their shield cost is gone).
+- Hit freeze in matches with 3+ fighters is local: only the attacker and victim freeze (body stops moving, their sprite and weapon animations and tweens pause, hitstun and launch arcs are extended by the frozen time), and the attacker's running moves and thrown objects that already pause during a freeze (WHIRLWIND, DUST DEVIL, sinkholes, QUICKSTEP, crowbar spike, thrown fish and axe, mower) pause with their owner. Physics, animations and the camera keep going for everyone else, and the camera no longer zooms on a hit in those matches. 1v1 matches freeze the whole scene as before.
+
+## 2026-12-19
+
+### Changed
+- Specials are renamed to abilities everywhere: NEUTRAL, SIDE, UP and DOWN ABILITY in fighter info, the in-game prompt, the settings keybind label (SPEC is now ABIL) and all the code (`special` input button, `isUsingSideAbility`, `variantNeutralAbilities`, etc.). How they play is unchanged. The online protocol version is bumped to 30.
+- Tilts are renamed to light attacks in fighter info and the code (`handleUpLightAttack`, `lightAttack`, `UP_LIGHT_ATTACK_RANGE`, DEMOLITIONIST's `LIGHT_ATTACK` tape, etc.). "Tilt" meaning a rotation (mower lean, crowbar notch, SLATE rocking, hit pose) and the `*atktilt` sprite keys are unchanged. How they play is unchanged.
+- Phone THUMBSTICK layout: the stick handles up and down again (pushed past 55% of its radius vertically, left/right still past 35%), and the separate up and down buttons are removed, both against the CPU and online. BLOCK moves to where the down button was (right side, left of A), and ALT moves to where the up button was.
+
 ## 2026-12-17
 
 ### Added

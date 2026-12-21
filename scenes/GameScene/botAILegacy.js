@@ -5,8 +5,8 @@
 import { Commands } from "../../commands.js";
 import { executeStateCommand } from "../../commands.js";
 import { handleAttack } from "../../attacks.js";
-import { handleDirSpecial } from "../../attacks.js";
-import { handleDirSpecialAttack } from "../../attacks.js";
+import { handleDirAbility } from "../../attacks.js";
+import { handleDirAbilityAttack } from "../../attacks.js";
 import { toggleChainsawMode } from "../../attacks.js";
 
 const MAX_CHAINSAW_WOOD = 225;
@@ -50,12 +50,12 @@ export function runBotAI(scene, bot, target, fiveframecount) {
     // DISABLED STATES
     // ======================
 
-    if (!bot.hitstun && !bot.freeze && !bot.hasHitSideSpecial &&
-        bot.isUsingSideSpecial && fiveframecount === 5) {
-        handleDirSpecialAttack(scene, bot, target);
+    if (!bot.hitstun && !bot.freeze && !bot.hasHitSideAbility &&
+        bot.isUsingSideAbility && fiveframecount === 5) {
+        handleDirAbilityAttack(scene, bot, target);
     }
 
-    if (bot.hitstun || bot.freeze || bot.isUsingSideSpecial) {
+    if (bot.hitstun || bot.freeze || bot.isUsingSideAbility) {
         executeStateCommand(scene, scene.gameState.players, {
             playerID: bot.id,
             type: Commands.NONE
@@ -212,23 +212,23 @@ export function runBotAI(scene, bot, target, fiveframecount) {
         return;
     }
 
-    const targetIsAttacking = !target.canAttack || target.isUsingSideSpecial;
+    const targetIsAttacking = !target.canAttack || target.isUsingSideAbility;
     if (targetIsAttacking && !bot.targetWasAttacking &&
         Math.hypot(dx, dy) < 120 && Math.random() < 0.2) {
         bot.attackEvadeUntil = scene.time.now + 160;
     }
     bot.targetWasAttacking = targetIsAttacking;
 
-    if (target.nextSideSpecialTime > 0 &&
-        scene.time.now >= target.nextSideSpecialTime &&
-        target.nextSideSpecialTime !== bot.lastTargetSpecialReadyTime) {
-        bot.lastTargetSpecialReadyTime = target.nextSideSpecialTime;
+    if (target.nextSideAbilityTime > 0 &&
+        scene.time.now >= target.nextSideAbilityTime &&
+        target.nextSideAbilityTime !== bot.lastTargetAbilityReadyTime) {
+        bot.lastTargetAbilityReadyTime = target.nextSideAbilityTime;
         if (Math.hypot(dx, dy) < 160 && Math.random() < 0.2) {
-            bot.specialReadyEvadeUntil = scene.time.now + 220;
+            bot.abilityReadyEvadeUntil = scene.time.now + 220;
         }
     }
 
-    if (scene.time.now < (bot.specialReadyEvadeUntil || 0) ||
+    if (scene.time.now < (bot.abilityReadyEvadeUntil || 0) ||
         scene.time.now < (bot.attackEvadeUntil || 0)) {
         let evadeDirection;
         if (dx > 0) {
@@ -272,8 +272,8 @@ export function runBotAI(scene, bot, target, fiveframecount) {
             ready = behind;
         }
 
-        if (ready && !bot.gunmanSpecialActive &&
-            scene.time.now >= bot.nextSideSpecialTime) {
+        if (ready && !bot.gunmanAbilityActive &&
+            scene.time.now >= bot.nextSideAbilityTime) {
             let toward;
             if (dx < 0) {
                 toward = 'left';
@@ -286,13 +286,13 @@ export function runBotAI(scene, bot, target, fiveframecount) {
             } else {
                 away = 'left';
             }
-            let handleDirSpecialArg;
+            let handleDirAbilityArg;
             if (bot.recoilJammed) {
-                handleDirSpecialArg = toward;
+                handleDirAbilityArg = toward;
             } else {
-                handleDirSpecialArg = away;
+                handleDirAbilityArg = away;
             }
-            handleDirSpecial(scene, bot, handleDirSpecialArg, scene.time.now, target);
+            handleDirAbility(scene, bot, handleDirAbilityArg, scene.time.now, target);
         }
 
         if (canShootHorizontally || canShootVertically) {
@@ -401,8 +401,8 @@ export function runBotAI(scene, bot, target, fiveframecount) {
             return;
         }
 
-        if (targetDistance <= 145 && now >= bot.nextSideSpecialTime &&
-            now >= (bot.chainsawCooldownUntil ?? 0) && !bot.isUsingSideSpecial) {
+        if (targetDistance <= 145 && now >= bot.nextSideAbilityTime &&
+            now >= (bot.chainsawCooldownUntil ?? 0) && !bot.isUsingSideAbility) {
             let direction;
             if (dx < 0) {
                 direction = 'left';
@@ -416,8 +416,8 @@ export function runBotAI(scene, bot, target, fiveframecount) {
                 xValue2 = 1;
             }
             bot.lastDir = { x: xValue2, y: 0 };
-            handleDirSpecial(scene, bot, direction, now, target);
-            handleDirSpecial(scene, bot, direction, now, target);
+            handleDirAbility(scene, bot, direction, now, target);
+            handleDirAbility(scene, bot, direction, now, target);
         }
     }
 
@@ -542,17 +542,17 @@ export function runBotAI(scene, bot, target, fiveframecount) {
     } else {
         specDirection = "left";
     }
-    //CHARACTER-SPECIFIC SPECIAL ATTACK INTERACTIONS:
+    //CHARACTER-SPECIFIC ABILITY ATTACK INTERACTIONS:
     if (bot.name === "AXEMAN" && bot.variant !== 'CHAINSAW') {
         const attackRange = 150;
 
         if (Math.abs(dx) < attackRange && Math.abs(dy) < 50) {
 
-            if (scene.time.now - bot.lastDirSpecial > 500) {
+            if (scene.time.now - bot.lastDirAbility > 500) {
 
-                bot.lastDirSpecial = scene.time.now;
+                bot.lastDirAbility = scene.time.now;
 
-                handleDirSpecial(scene, bot, specDirection, scene.time.now, target);
+                handleDirAbility(scene, bot, specDirection, scene.time.now, target);
             }
 
             executeStateCommand(scene, scene.gameState.players, {
@@ -566,11 +566,11 @@ export function runBotAI(scene, bot, target, fiveframecount) {
         const attackRange = 350;
         if (Math.abs(dx) < attackRange && Math.abs(dx) > attackRange-100) {
 
-            if (scene.time.now - bot.lastDirSpecial > 500) {
+            if (scene.time.now - bot.lastDirAbility > 500) {
 
-                bot.lastDirSpecial = scene.time.now;
+                bot.lastDirAbility = scene.time.now;
 
-                handleDirSpecial(scene, bot, specDirection, scene.time.now, target);
+                handleDirAbility(scene, bot, specDirection, scene.time.now, target);
             }
 
             executeStateCommand(scene, scene.gameState.players, {
@@ -585,11 +585,11 @@ export function runBotAI(scene, bot, target, fiveframecount) {
 
         if (Math.abs(dx) < attackRange && Math.abs(dx) > attackRange-100) {
 
-            if (scene.time.now - bot.lastDirSpecial > 500) {
+            if (scene.time.now - bot.lastDirAbility > 500) {
 
-                bot.lastDirSpecial = scene.time.now;
+                bot.lastDirAbility = scene.time.now;
 
-                handleDirSpecial(scene, bot, specDirection, scene.time.now, target);
+                handleDirAbility(scene, bot, specDirection, scene.time.now, target);
             }
 
             executeStateCommand(scene, scene.gameState.players, {
@@ -604,11 +604,11 @@ export function runBotAI(scene, bot, target, fiveframecount) {
 
         if (Math.abs(dx) < attackRange && Math.abs(dy) < 125) {
 
-            if (scene.time.now - bot.lastDirSpecial > 500) {
+            if (scene.time.now - bot.lastDirAbility > 500) {
 
-                bot.lastDirSpecial = scene.time.now;
+                bot.lastDirAbility = scene.time.now;
 
-                handleDirSpecial(scene, bot, specDirection, scene.time.now, target);
+                handleDirAbility(scene, bot, specDirection, scene.time.now, target);
             }
 
             executeStateCommand(scene, scene.gameState.players, {
@@ -623,11 +623,11 @@ export function runBotAI(scene, bot, target, fiveframecount) {
 
         if (Math.abs(dx) < attackRange) {
 
-            if (scene.time.now - bot.lastDirSpecial > 500 && Math.abs(dy) < 100) {
+            if (scene.time.now - bot.lastDirAbility > 500 && Math.abs(dy) < 100) {
 
-                bot.lastDirSpecial = scene.time.now;
+                bot.lastDirAbility = scene.time.now;
 
-                handleDirSpecial(scene, bot, specDirection, scene.time.now, target);
+                handleDirAbility(scene, bot, specDirection, scene.time.now, target);
             }
 
             executeStateCommand(scene, scene.gameState.players, {
@@ -642,11 +642,11 @@ export function runBotAI(scene, bot, target, fiveframecount) {
 
         if (Math.abs(dx) < attackRange) {
 
-            if (scene.time.now - bot.lastDirSpecial > 500 && Math.abs(dy) < 50) {
+            if (scene.time.now - bot.lastDirAbility > 500 && Math.abs(dy) < 50) {
 
-                bot.lastDirSpecial = scene.time.now;
+                bot.lastDirAbility = scene.time.now;
 
-                handleDirSpecial(scene, bot, specDirection, scene.time.now, target);
+                handleDirAbility(scene, bot, specDirection, scene.time.now, target);
             }
 
             executeStateCommand(scene, scene.gameState.players, {
@@ -661,11 +661,11 @@ export function runBotAI(scene, bot, target, fiveframecount) {
 
         if (Math.abs(dx) < attackRange) {
 
-            if (scene.time.now - bot.lastDirSpecial > 500 && Math.abs(dy) < 50) {
+            if (scene.time.now - bot.lastDirAbility > 500 && Math.abs(dy) < 50) {
 
-                bot.lastDirSpecial = scene.time.now;
+                bot.lastDirAbility = scene.time.now;
 
-                handleDirSpecial(scene, bot, specDirection, scene.time.now, target);
+                handleDirAbility(scene, bot, specDirection, scene.time.now, target);
             }
 
             executeStateCommand(scene, scene.gameState.players, {

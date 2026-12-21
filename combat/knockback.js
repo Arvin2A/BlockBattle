@@ -10,6 +10,7 @@ import {
 } from './effects.js';
 import { getKnockbackResistance } from './characterStats.js';
 import { getFighters as getAllFighters } from './targets.js';
+import { hitFreezeRemaining, isHitFrozen, usesLocalFreeze } from './freezeState.js';
 import { KILLZONE } from './borders.js';
 import { spawnGroundImpact } from './impacts.js';
 
@@ -47,9 +48,9 @@ export function isVictimShaking(scene, fighter) {
 }
 
 export function applyVictimShakes(scene, fighters) {
-    const frozen = scene.hitFreezeUntil > scene.time.now;
     for (const fighter of fighters) {
         if (!fighter) continue;
+        const frozen = isHitFrozen(scene, fighter);
         let jitter;
         if (scene.time.now < (fighter.jitterUntil ?? 0)) {
             jitter = fighter.jitterStrength ?? 0;
@@ -89,12 +90,12 @@ function isFighter(scene, target) {
 }
 
 
-export function hitFreeze(scene, ms = 50) {
+export function hitFreeze(scene, ms = 50, fighters = []) {
     const now = scene.time.now;
-    scene.lastHitFreeze = { at: now, ms };
+    scene.lastHitFreeze = { at: now, ms, fighters };
     // A 200%+ launch earlier this frame stretches this attack's freeze.
     if (scene.ultraHitAt === now) {
-        freezeUntil(scene, now + ms + ULTRA_FREEZE_BONUS);
+        freezeUntil(scene, now + ms + ULTRA_FREEZE_BONUS, false, fighters);
         return;
     }
     let launch;
@@ -103,10 +104,21 @@ export function hitFreeze(scene, ms = 50) {
     } else {
         launch = { ms: 0, scale: 1 };
     }
-    freezeUntil(scene, now + (ms + launch.ms) * launch.scale);
+    freezeUntil(scene, now + (ms + launch.ms) * launch.scale, false, fighters);
 }
 
-function freezeUntil(scene, until, ultra = false) {
+function freezeParties(scene, target) {
+    const last = scene.lastHitFreeze;
+    if (last?.at === scene.time.now && last.fighters?.length) return last.fighters;
+    return [target];
+}
+
+function freezeUntil(scene, until, ultra = false, fighters = []) {
+    const parties = fighters.filter(Boolean);
+    if (usesLocalFreeze(scene) && parties.length) {
+        parties.forEach(fighter => freezeFighter(scene, fighter, until, ultra));
+        return;
+    }
     if (ultra) scene.hitFreezeUltra = true;
     if (until <= (scene.hitFreezeUntil ?? 0)) return;
     if (!(scene.hitFreezeUntil > scene.time.now)) scene.hitFreezeStartedAt = scene.time.now;
@@ -133,6 +145,50 @@ function freezeUntil(scene, until, ultra = false) {
     });
 }
 
+function fighterVisuals(fighter) {
+    return [fighter, fighter.atk].filter(object => object?.active);
+}
+
+function freezeFighter(scene, fighter, until, ultra) {
+    if (!fighter?.active || !fighter.body) return;
+    const now = scene.time.now;
+    if (ultra) fighter.localFreezeUltra = true;
+    if (until <= (fighter.localFreezeUntil ?? 0)) return;
+    if (!(fighter.localFreezeUntil > now)) {
+        fighter.localFreezeStartedAt = now;
+        fighter.localFreezeMoves = fighter.body.moves;
+        fighter.body.moves = false;
+        const visuals = fighterVisuals(fighter);
+        visuals.forEach(object => object.anims?.pause());
+        fighter.localFreezeTweens = scene.tweens.getTweensOf(visuals).filter(tween => tween.isPlaying());
+        fighter.localFreezeTweens.forEach(tween => tween.pause());
+    }
+    fighter.localFreezeUntil = until;
+    fighter.localFreezeEnd?.remove(false);
+    fighter.localFreezeEnd = scene.time.delayedCall(until - now, () => endFighterFreeze(scene, fighter));
+}
+
+function endFighterFreeze(scene, fighter) {
+    const frozenAt = fighter.localFreezeStartedAt;
+    const frozenFor = scene.time.now - frozenAt;
+    if (frozenFor > 0) {
+        if (fighter.hitstunUntil > frozenAt) fighter.hitstunUntil += frozenFor;
+        if (fighter.launchArcUntil > frozenAt) fighter.launchArcUntil += frozenFor;
+    }
+    fighter.localFreezeUntil = 0;
+    fighter.localFreezeEnd = null;
+    if (fighter.body) fighter.body.moves = fighter.localFreezeMoves ?? true;
+    fighter.localFreezeMoves = null;
+    fighterVisuals(fighter).forEach(object => object.anims?.resume());
+    fighter.localFreezeTweens?.forEach(tween => tween.resume());
+    fighter.localFreezeTweens = null;
+    if (fighter.localFreezeUltra) {
+        scene.sound.play('superexplosion');
+        scene.deathRayAttackLockUntil = scene.time.now + DEATH_RAY_ATTACK_LOCK_MS;
+    }
+    fighter.localFreezeUltra = false;
+}
+
 // A hit freeze pauses physics but not scene.time, and hitstun runs on scene.time.
 // Without this, a launch's hitstun ticks away while the victim hangs in the air,
 // and they can steer out of it the moment the world resumes. The death ray's
@@ -148,7 +204,7 @@ function refundFrozenHitstun(scene, frozenAt, frozenFor) {
 function launchDeathRay(scene, target, vx, vy) {
     const now = scene.time.now;
     scene.ultraHitAt = now;
-    scene.hitFocus = target;
+    if (!usesLocalFreeze(scene)) scene.hitFocus = target;
     const last = scene.lastHitFreeze;
     let attackFreeze;
     if (last?.at === now) {
@@ -156,7 +212,7 @@ function launchDeathRay(scene, target, vx, vy) {
     } else {
         attackFreeze = 0;
     }
-    freezeUntil(scene, now + (attackFreeze + ULTRA_FREEZE_BONUS) * DEATH_RAY_FREEZE_SCALE, true);
+    freezeUntil(scene, now + (attackFreeze + ULTRA_FREEZE_BONUS) * DEATH_RAY_FREEZE_SCALE, true, freezeParties(scene, target));
     scene.sound.play('critical', { volume: 0.6 });
 
     const angle = Math.atan2(vy, vx);
@@ -177,7 +233,7 @@ function launchDeathRay(scene, target, vx, vy) {
     const FADE_MS = 450;
     const removeUpdate = addSceneUpdateListener(scene, () => {
         const elapsed = scene.time.now - now;
-        const holdUntil = Math.max(now + GROW_MS + 60, scene.hitFreezeUntil || 0);
+        const holdUntil = Math.max(now + GROW_MS + 60, scene.hitFreezeUntil || 0, target.localFreezeUntil || 0);
         const fade = (scene.time.now - holdUntil) / FADE_MS;
         if (fade >= 1) {
             removeUpdate();
@@ -200,7 +256,7 @@ function launchDeathRay(scene, target, vx, vy) {
     });
 }
 
-function launchFreeze(scene, ms, scale, speed) {
+function launchFreeze(scene, target, ms, scale, speed) {
     if (speed < LAUNCH_FREEZE_MIN_SPEED) return;
     const now = scene.time.now;
     scene.launchFreeze = { at: now, ms, scale };
@@ -211,7 +267,7 @@ function launchFreeze(scene, ms, scale, speed) {
     } else {
         attackFreeze = 0;
     }
-    freezeUntil(scene, now + (attackFreeze + ms) * scale);
+    freezeUntil(scene, now + (attackFreeze + ms) * scale, false, freezeParties(scene, target));
 }
 
 export function deathRayAttackLocked(scene) {
@@ -341,7 +397,7 @@ function launchReachesBlastZone(scene, target, vx, vy) {
 function commitDeathRayFlight(scene, target, vx, vy) {
     const now = scene.time.now;
     const flightMs = blastZoneFlightMs(scene, target, vx, vy) + DEATH_RAY.flightMarginMs;
-    const frozenMs = Math.max(0, (scene.hitFreezeUntil ?? 0) - now);
+    const frozenMs = Math.max(0, hitFreezeRemaining(scene, target));
     target.deathRayUntil = now + frozenMs + flightMs;
     target.hitstunUntil = Math.max(target.hitstunUntil ?? 0, now + flightMs);
     if (target.launchArc) target.launchArcUntil = target.hitstunUntil;
@@ -396,15 +452,15 @@ export function applyKnockback(scene, target, vx, vy, { noDeathRay = false, igno
                 commitDeathRayFlight(scene, target, resistantVx, resistantVy);
             } else if (violent) {
                 shakeVictim(target, VICTIM_SHAKE.violent);
-                launchFreeze(scene, VIOLENT_FREEZE_BONUS, HEAVY_FREEZE_SCALE, speed);
+                launchFreeze(scene, target, VIOLENT_FREEZE_BONUS, HEAVY_FREEZE_SCALE, speed);
             } else {
                 shakeVictim(target, Phaser.Math.Clamp(
                     VICTIM_SHAKE.heavyMin + (kbPercent - HEAVY_KB_PERCENT) / VICTIM_SHAKE.heavyRamp,
                     VICTIM_SHAKE.heavyMin, VICTIM_SHAKE.heavyMax));
-                launchFreeze(scene, HEAVY_FREEZE_BONUS, HEAVY_FREEZE_SCALE, speed);
+                launchFreeze(scene, target, HEAVY_FREEZE_BONUS, HEAVY_FREEZE_SCALE, speed);
             }
         } else if (strong) {
-            launchFreeze(scene, 0, STRONG_FREEZE_SCALE, speed);
+            launchFreeze(scene, target, 0, STRONG_FREEZE_SCALE, speed);
         }
     }
 

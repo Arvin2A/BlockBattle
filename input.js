@@ -7,13 +7,13 @@
 // come from this keyboard, a touch screen, a controller, or (online) the network.
 // The game only ever reads these states, so it doesn't care where inputs came from.
 
-export const INPUT_BUTTONS = ['left', 'right', 'up', 'down', 'attack', 'special', 'misc', 'block'];
+export const INPUT_BUTTONS = ['left', 'right', 'up', 'down', 'attack', 'ability', 'misc', 'block'];
 
 // Movement presses stay saved until the game uses them (same as Phaser's JustDown),
 // so a tap during hitstun still counts once hitstun ends.
 const SAVED_PRESSES = ['left', 'right', 'up', 'down'];
-// Attack/special/misc presses only count on the frame they happen.
-const FRAME_PRESSES = ['attack', 'special', 'misc', 'block'];
+// Attack/ability/misc presses only count on the frame they happen.
+const FRAME_PRESSES = ['attack', 'ability', 'misc', 'block'];
 
 export function createInputState() {
     const state = { touchPressed: {} };
@@ -82,8 +82,8 @@ export function emptyControllerInput() {
         downPressed: false,
         attack: false,
         attackPressed: false,
-        special: false,
-        specialPressed: false,
+        ability: false,
+        abilityPressed: false,
         misc: false,
         miscPressed: false,
         block: false,
@@ -107,7 +107,7 @@ export function readControllerInput(pad, previous) {
     const up = dpadUp || controllerButtonPressed(pad, 3);
     const down = dpadDown || Math.round(pad.axes[1] ?? 0) > 0;
     const attack = controllerButtonPressed(pad, 0);
-    const special = controllerButtonPressed(pad, 1);
+    const ability = controllerButtonPressed(pad, 1);
     const misc = controllerButtonPressed(pad, 2);
     const block = controllerButtonPressed(pad, 4) || controllerButtonPressed(pad, 5);
 
@@ -122,8 +122,8 @@ export function readControllerInput(pad, previous) {
         downPressed: down && !previous.down,
         attack,
         attackPressed: attack && !previous.attack,
-        special,
-        specialPressed: special && !previous.special,
+        ability,
+        abilityPressed: ability && !previous.ability,
         misc,
         miscPressed: misc && !previous.misc,
         block,

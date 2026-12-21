@@ -169,7 +169,7 @@ function blast(scene, player, x, owner = null, damageScale = 1) {
     applyKnockback(scene, player, LAUNCH.x * launchKB * side, LAUNCH.y * launchKB);
     scheduleDecelerate(scene, player, player.hitstunUntil - now);
     player.flash?.();
-    hitFreeze(scene, 90);
+    hitFreeze(scene, 90, [player, owner]);
     scene.sound.play('sledgehammerhit');
     return true;
 }

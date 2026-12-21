@@ -22,7 +22,7 @@ var navBox = null;
 var layout = []
 var selectedIndex = 0;
 var previousInput = {};
-const CHANGELOG_VERSION = "2026-12-17-7";
+const CHANGELOG_VERSION = "2026-12-20-5";
 const CHANGELOG_CHAPTERS = RELEASE_STAGES;
 const CHANGELOG_TAB = { y: 100, height: 34 };
 const CHAPTER_SELECT = { x: 370, width: 360, olderX: 150, newerX: 590, arrowWidth: 44, upcomingX: 760, upcomingWidth: 180 };
@@ -183,20 +183,40 @@ export class MenuScene extends Phaser.Scene {
                 date: "12/11/26",
                 entries: [
                     {
+                        title: "LONGSWORD LUNGE",
+                        body: "LONGSWORD's LUNGE and DOUBLE LUNGE can't be blocked anymore. He can't be hit once the side LUNGE takes off, staying untouchable for a moment after it ends.\n\n The catch: both windups are a lot longer and can still be punished, and he can't swing for a moment after the side LUNGE."
+                    },
+                    {
+                        title: "3 AND 4 PLAYER HIT FREEZE",
+                        body: "In 3 and 4 player matches, landing a hit no longer freezes the whole screen. Only the fighter who got hit and the one who hit them pause, along with things they've got going like thrown weapons and spins, so everyone else keeps fighting."
+                    },
+                    {
+                        title: "SLATE SKEWER",
+                        body: "SLATE's ground SLIDE doesn't shove people away anymore. The dagger comes out a little earlier, skewers them for 7% and carries them along with you for the rest of the slide. They're stuck on it, so jumping won't get them off.\n\n When the dagger pulls back in, they get flung off with the normal SLIDE hit and PLUNGED, so you pick where to drop them."
+                    },
+                    {
+                        title: "THUMBSTICK UP AND DOWN",
+                        body: "On phones the thumbstick moves you up and down again, so you jump, drop and downslam with it instead of separate buttons. The up and down buttons are gone.\n\n Block sits on the right with your other buttons now, next to A and S, so your thumb on the stick never has to reach for it."
+                    },
+                    {
+                        title: "NEW MOVE NAMES",
+                        body: "Specials are called abilities now: NEUTRAL, SIDE, UP and DOWN ABILITY. They're your big committal moves, so the name fits better. Tilts are called light attacks now too, matching the LIGHT ATKS setting. Nothing about how any of them play has changed.\n\n The settings show your ability key as ABIL, and every fighter's info uses the new names."
+                    },
+                    {
                         title: "SPEARFISH",
                         body: "TRAPPER's SPEARFISH doesn't just fling them off the end anymore. After the flurry of stabs FISHERMAN squashes into a thin streak and zooms down and forward past them, then pops back into shape.\n\n The final slash lands right after and uppercuts them, and they tumble 1.5x longer than a normal uppercut, so there's time to chase. Hitting the ground stops them dead and stuns them a little longer, same as GUN SMACK.\n\n Slash effects are a clean white streak now instead of red, and RISING FLURRY's slashes alternate between small and big."
                     },
                     {
-                        title: "DAGGER UP AND DOWN SPECIALS",
-                        body: "DAGGER finally has ways to KO. His old diagonal DASH is gone and both directions do something new.\n\n RISING FLURRY (up special): he spins straight up stabbing, carrying anyone he catches up with him, and the last stab launches them off the top at high damage. It's also a big recovery boost, once per jump.\n\n DIVE STAB (down special): he dives blade-first at a steep angle. Catch someone in the air and they get spiked straight down, which is deadly off stage. Land next to someone and the impact pops them up so you can keep the combo going."
+                        title: "DAGGER UP AND DOWN ABILITIES",
+                        body: "DAGGER finally has ways to KO. His old diagonal DASH is gone and both directions do something new.\n\n RISING FLURRY (up ability): he spins straight up stabbing, carrying anyone he catches up with him, and the last stab launches them off the top at high damage. It's also a big recovery boost, once per jump.\n\n DIVE STAB (down ability): he dives blade-first at a steep angle. Catch someone in the air and they get spiked straight down, which is deadly off stage. Land next to someone and the impact pops them up so you can keep the combo going."
                     },
                     {
                         title: "SLATE SLIDE",
-                        body: "SLATE's SLIDE only has one hit now, the dagger stab that PLUNGES them. The shove at the start of the slide is gone, so it doesn't knock people out of range before the stab can land.\n\n Starting a SLIDE on the ground has a windup now. ROCKMAN gets squashed flat and rocks back and forth on his corners like a glass set down on a table, faster and smaller each time, then settles and rockets off twice as fast as a SLIDE in the air, popping back into shape as he goes. Nothing can hit him during the windup.\n\n SLEDGEHAMMER can't get stuck anymore. Getting hit while recovering from a missed side or down special could leave him unable to attack for the rest of the match."
+                        body: "SLATE's SLIDE only has one hit now, the dagger stab that PLUNGES them. The shove at the start of the slide is gone, so it doesn't knock people out of range before the stab can land.\n\n Starting a SLIDE on the ground has a windup now. ROCKMAN gets squashed flat and rocks back and forth on his corners like a glass set down on a table, faster and smaller each time, then settles and rockets off twice as fast as a SLIDE in the air, popping back into shape as he goes. Nothing can hit him during the windup.\n\n SLEDGEHAMMER can't get stuck anymore. Getting hit while recovering from a missed side or down ability could leave him unable to attack for the rest of the match."
                     },
                     {
                         title: "GUNMAN REWORK",
-                        body: "GUNMAN's only variant is called CHARGER now, and his TRICKSHOT is now POWER SHOT. The gun charges pointing the way you pressed and fires that same way, instead of whipping around and shooting behind him. No more guessing which way the beam is about to go, for him or for whoever he's aiming at. Up shoots up and down shoots down now.\n\n The SHOTGUN is gone. His new neutral special is GUN SMACK: he flips his pistol upside down and smacks it down in front of him, and it comes down faster the further it swings. It only reaches up close, but it squashes people flat and knocks them away, so he finally has an answer when someone gets in his face. Aim up first and he smacks over his head instead, launching them even higher than an uppercut.\n\n MINI isn't for the rest of the match anymore. Right after his 10th POWER SHOT he pulls it out for 10 seconds, and you can aim it any direction while it sprays. Every 5th hit pushes and stuns, getting hit only pauses it for a moment, and when the time's up it glows red, blows up and hands his pistol back with all 10 shots."
+                        body: "GUNMAN's only variant is called CHARGER now, and his TRICKSHOT is now POWER SHOT. The gun charges pointing the way you pressed and fires that same way, instead of whipping around and shooting behind him. No more guessing which way the beam is about to go, for him or for whoever he's aiming at. Up shoots up and down shoots down now.\n\n The SHOTGUN is gone. His new neutral ability is GUN SMACK: he flips his pistol upside down and smacks it down in front of him, and it comes down faster the further it swings. It only reaches up close, but it squashes people flat and knocks them away, so he finally has an answer when someone gets in his face. Aim up first and he smacks over his head instead, launching them even higher than an uppercut.\n\n MINI isn't for the rest of the match anymore. Right after his 10th POWER SHOT he pulls it out for 10 seconds, and you can aim it any direction while it sprays. Every 5th hit pushes and stuns, getting hit only pauses it for a moment, and when the time's up it glows red, blows up and hands his pistol back with all 10 shots."
                     },
                     {
                         title: "WATCH ANY MATCH",
@@ -208,7 +228,7 @@ export class MenuScene extends Phaser.Scene {
                     },
                     {
                         title: "SMACK DOWN REACH",
-                        body: "SMACK DOWN reaches further down now, so you can grab people standing a bit below you. Its reach is a box instead of a curve, a little behind you and further in front.\n\n VERY HARD CPUs got smarter. They block more often, back off when a SLEDGEHAMMER swing is coming even if they're just outside its reach, and up close they build combos with normal hits and finish with an uppercut to keep you close. No CPU drops a combo halfway to throw out a special anymore. Get knocked off the stage and they'll jump out after you to spike you or hit you with a down special.\n\n The online menu says how many matches are going, not players.\n\n The desktop app shouldn't crash anymore when it's been in the background during an online match."
+                        body: "SMACK DOWN reaches further down now, so you can grab people standing a bit below you. Its reach is a box instead of a curve, a little behind you and further in front.\n\n VERY HARD CPUs got smarter. They block more often, back off when a SLEDGEHAMMER swing is coming even if they're just outside its reach, and up close they build combos with normal hits and finish with an uppercut to keep you close. No CPU drops a combo halfway to throw out an ability anymore. Get knocked off the stage and they'll jump out after you to spike you or hit you with a down ability.\n\n The online menu says how many matches are going, not players.\n\n The desktop app shouldn't crash anymore when it's been in the background during an online match."
                     },
                     {
                         title: "SLATE ROCKFALL",
@@ -228,7 +248,7 @@ export class MenuScene extends Phaser.Scene {
                     },
                     {
                         title: "SLEDGEHAMMER WHIFFS",
-                        body: "Missing with SLEDGEHAMMER costs you now. Whiff QUICKSLAM and he's stuck for a second and a half, holding the slam before slowly hauling the hammer back up. A missed spike leaves him stuck for 0.7 seconds.\n\n DOWN SLAM is a real slam now. In the air he dives straight down, and he can't be hit until just after he lands. Anyone on the ground gets squashed flat like a pancake and stuck there, but win or miss he's stuck for a second and a half afterwards.\n\n Anyone squashed flat hides their weapon until they pop back up.\n\n He's planted while he recovers, so he won't slide and can't be shoved around, but hitting him still knocks him out of it.\n\n He also can't start a new attack or special until the one he's doing is finished.\n\n WHIRLWIND lifts him less the longer he's been in the air, down to half height after a second and a half, so it's a worse recovery late in a jump.\n\n MALLET's TRIPLE DASH only hits along a narrow path now, without the extra reach underneath him.\n\n SIPHONING REPAIR is now just REPAIR. Each strike heals a bit more, but landing it doesn't heal extra anymore.\n\n QUICKSLAM's slam back down always lands now and can't be blocked. It stuns a little longer, and for the same time no matter how hurt they are.\n\n HOOKER's smack down victims tumble as they float up, and the bounce actually floats slowly now, so the bat lands near the top."
+                        body: "Missing with SLEDGEHAMMER costs you now. Whiff QUICKSLAM and he's stuck for a second and a half, holding the slam before slowly hauling the hammer back up. A missed spike leaves him stuck for 0.7 seconds.\n\n DOWN SLAM is a real slam now. In the air he dives straight down, and he can't be hit until just after he lands. Anyone on the ground gets squashed flat like a pancake and stuck there, but win or miss he's stuck for a second and a half afterwards.\n\n Anyone squashed flat hides their weapon until they pop back up.\n\n He's planted while he recovers, so he won't slide and can't be shoved around, but hitting him still knocks him out of it.\n\n He also can't start a new attack or ability until the one he's doing is finished.\n\n WHIRLWIND lifts him less the longer he's been in the air, down to half height after a second and a half, so it's a worse recovery late in a jump.\n\n MALLET's TRIPLE DASH only hits along a narrow path now, without the extra reach underneath him.\n\n SIPHONING REPAIR is now just REPAIR. Each strike heals a bit more, but landing it doesn't heal extra anymore.\n\n QUICKSLAM's slam back down always lands now and can't be blocked. It stuns a little longer, and for the same time no matter how hurt they are.\n\n HOOKER's smack down victims tumble as they float up, and the bounce actually floats slowly now, so the bat lands near the top."
                     },
                     {
                         title: "FORGOT YOUR PASSWORD",
@@ -240,15 +260,15 @@ export class MenuScene extends Phaser.Scene {
                     },
                     {
                         title: "HOOKER HOOKS",
-                        body: "HOOKER's smack down slams them into the ground so hard they bounce straight back up, and then he bats them away as hard as his combo finisher.\n\n He grabs ledges with his crowbar now, from twice as far away, and reels himself in.\n\n DAGGER's up and down special reaches a bit ahead of him again but has a narrower hitbox, and he keeps sliding instead of stopping for the slashes. Once the first slash lands, the whole combo always finishes.\n\n Dashing up with SLATE, DAGGER or TRAPPER doesn't launch you sky high anymore, and those dashes plus DOUBLE LUNGE go in a straight line no matter what you hold."
+                        body: "HOOKER's smack down slams them into the ground so hard they bounce straight back up, and then he bats them away as hard as his combo finisher.\n\n He grabs ledges with his crowbar now, from twice as far away, and reels himself in.\n\n DAGGER's up and down ability reaches a bit ahead of him again but has a narrower hitbox, and he keeps sliding instead of stopping for the slashes. Once the first slash lands, the whole combo always finishes.\n\n Dashing up with SLATE, DAGGER or TRAPPER doesn't launch you sky high anymore, and those dashes plus DOUBLE LUNGE go in a straight line no matter what you hold."
                     },
                     {
                         title: "DAGGER AND DOUBLE LUNGE",
-                        body: "DAGGER's up and down special winds up for a moment, then darts a little further than before and pierces straight through fighters. He can't be hit from the windup until just after it ends. Whoever he pierces takes 3 quick stunning slashes at the end of the dart instead of a shove, and the last one pops them up in an arc the way he's facing, stunned for up to a second.\n\n LONGSWORD's DOUBLE LUNGE has a longer, faster first lunge, but the second lunge only comes out if the first one hits. Blocking it barely scratches your shield now, and it no longer shreds shields by hitting them every frame.\n\n The dash at the end of a ledge climb doesn't shred shields anymore either. HOOKER's grab winds up twice as slow, but if you grab right after blocking a hit it comes out faster than ever."
+                        body: "DAGGER's up and down ability winds up for a moment, then darts a little further than before and pierces straight through fighters. He can't be hit from the windup until just after it ends. Whoever he pierces takes 3 quick stunning slashes at the end of the dart instead of a shove, and the last one pops them up in an arc the way he's facing, stunned for up to a second.\n\n LONGSWORD's DOUBLE LUNGE has a longer, faster first lunge, but the second lunge only comes out if the first one hits. Blocking it barely scratches your shield now, and it no longer shreds shields by hitting them every frame.\n\n The dash at the end of a ledge climb doesn't shred shields anymore either. HOOKER's grab winds up twice as slow, but if you grab right after blocking a hit it comes out faster than ever."
                     },
                     {
                         title: "DEMOLITIONIST SLAMS",
-                        body: "DEMOLITIONIST can't be hit while he winds up his crowbar slams on side, up and down special, right up until the slam lands. The slams can't be blocked anymore either, and he keeps facing the way he swung for the whole move.\n\n Parry a falling SUPER PRY platform and it flies straight back at the DEMOLITIONIST who threw it.\n\n DOUBLE LUNGE has 10% less knockback. SLEDGEHAMMER can't be hit during QUICKSLAM, and his charged swing gets cancelled properly when something interrupts it instead of landing anyway. Beating a CPU in an online lobby counts toward mastery and BOT MASTER now."
+                        body: "DEMOLITIONIST can't be hit while he winds up his crowbar slams on side, up and down ability, right up until the slam lands. The slams can't be blocked anymore either, and he keeps facing the way he swung for the whole move.\n\n Parry a falling SUPER PRY platform and it flies straight back at the DEMOLITIONIST who threw it.\n\n DOUBLE LUNGE has 10% less knockback. SLEDGEHAMMER can't be hit during QUICKSLAM, and his charged swing gets cancelled properly when something interrupts it instead of landing anyway. Beating a CPU in an online lobby counts toward mastery and BOT MASTER now."
                     },
                     {
                         title: "LIVE ACHIEVEMENTS",
@@ -256,7 +276,7 @@ export class MenuScene extends Phaser.Scene {
                     },
                     {
                         title: "CPU MISTAKES",
-                        body: "CPUs below VERY HARD don't know their exact reach anymore, so they swing a little early or a little late, and every now and then they throw a special the wrong way. EASY fumbles the most, VERY HARD is as sharp as ever.\n\n DEMOLITIONIST CPUs only go for SUPER PRY on tall platforms, where it actually works, and skip corners hidden under another platform. Lower difficulties sometimes pass on it, hesitate, or slam right next to the crowbar."
+                        body: "CPUs below VERY HARD don't know their exact reach anymore, so they swing a little early or a little late, and every now and then they throw an ability the wrong way. EASY fumbles the most, VERY HARD is as sharp as ever.\n\n DEMOLITIONIST CPUs only go for SUPER PRY on tall platforms, where it actually works, and skip corners hidden under another platform. Lower difficulties sometimes pass on it, hesitate, or slam right next to the crowbar."
                     },
                     {
                         title: "SECRET ACHIEVEMENTS",
@@ -268,11 +288,11 @@ export class MenuScene extends Phaser.Scene {
                     },
                     {
                         title: "SMARTER CPUS",
-                        body: "HARD and VERY HARD CPUs finally use their up and down specials. Expect diagonal dashes at you when you jump over them and dives and drops when you're under them. VERY HARD goes further with neutral specials too, like fish and axes thrown from range and SLATE bracing to heal when you give him space. CHAINSAW sits this one out.\n\n SLATE's SLIDE lost its last hit, so whiffing the blade doesn't hit on the way back anymore. PLUNGED lasts a second longer, but only adds 60% more knockback instead of 100%.\n\n Fighters carried by SAND's dust devils don't flicker near platforms anymore, SAND CPU wins stop disappearing from mastery when your save syncs with your account, and LANDSCAPER's alt key doesn't pull out a lawnmower anymore."
+                        body: "HARD and VERY HARD CPUs finally use their up and down abilities. Expect diagonal dashes at you when you jump over them and dives and drops when you're under them. VERY HARD goes further with neutral abilities too, like fish and axes thrown from range and SLATE bracing to heal when you give him space. CHAINSAW sits this one out.\n\n SLATE's SLIDE lost its last hit, so whiffing the blade doesn't hit on the way back anymore. PLUNGED lasts a second longer, but only adds 60% more knockback instead of 100%.\n\n Fighters carried by SAND's dust devils don't flicker near platforms anymore, SAND CPU wins stop disappearing from mastery when your save syncs with your account, and LANDSCAPER's alt key doesn't pull out a lawnmower anymore."
                     },
                     {
                         title: "SAND ROCKMAN",
-                        body: "ROCKMAN's second variant is here: SAND, loose sand that slashes high and low. His 3rd hit hardens into a GLASS FIST that cracks and launches them hard, but the backlash knocks him around too. To unlock him, win a match as SLATE while you're at 100% KB or more.\n\n Double tap sideways to spin up a dust devil that rolls forward and carries anyone it catches. Up special turns him into a spinning top that slows everyone it hits, and down special crashes him into the ground, squashing him flat, and leaves a wide sinkhole that sinks and slows anyone standing in it. His neutral special throws sandbags that turn into flimsy little walls.\n\n His slashes turn to glass in the DESERT heat ray and get soggy in the JUNGLE rain. Mastering ROCKMAN gets you gold SAND too."
+                        body: "ROCKMAN's second variant is here: SAND, loose sand that slashes high and low. His 3rd hit hardens into a GLASS FIST that cracks and launches them hard, but the backlash knocks him around too. To unlock him, win a match as SLATE while you're at 100% KB or more.\n\n Double tap sideways to spin up a dust devil that rolls forward and carries anyone it catches. Up ability turns him into a spinning top that slows everyone it hits, and down ability crashes him into the ground, squashing him flat, and leaves a wide sinkhole that sinks and slows anyone standing in it. His neutral ability throws sandbags that turn into flimsy little walls.\n\n His slashes turn to glass in the DESERT heat ray and get soggy in the JUNGLE rain. Mastering ROCKMAN gets you gold SAND too."
                     },
                     {
                         title: "CRACKED WALLS",
@@ -1416,7 +1436,7 @@ export class MenuScene extends Phaser.Scene {
 
         const changelogBlurb = addLinkText(this,
             40, 180,
-            "SAND ROCKMAN is here with sand slashes, a shattering GLASS FIST, dust devils and sinkholes. GUNMAN CHARGER gets POWER SHOT, GUN SMACK and a 10 second MINI, DAGGER gets up and down specials that can KO, TRAPPER's SPEARFISH ends in a streaking uppercut, and CPUs combo, recover and chase you off stage.",
+            "SAND ROCKMAN is here with sand slashes, a shattering GLASS FIST, dust devils and sinkholes. GUNMAN CHARGER gets POWER SHOT, GUN SMACK and a 10 second MINI, DAGGER gets up and down abilities that can KO, SLATE's ground SLIDE skewers and carries people, TRAPPER's SPEARFISH ends in an uppercut, and CPUs combo, recover and chase you off stage.",
             {
                 fontFamily: "VCROSD",
                 fontSize: "16px",

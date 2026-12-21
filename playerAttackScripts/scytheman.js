@@ -3,7 +3,7 @@
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
 import { grindExplosion, grindTick, setGrindFloat, ALWAYS_ON_GRINDERS, interruptGrinder, grinderCanResume, holdGrinderInPlace } from '../combat/grinder.js';
-import { MIN_ABILITY_COOLDOWN_MS, SIDE_SPECIAL_POWER } from '../gameSettings.js';
+import { MIN_ABILITY_COOLDOWN_MS, SIDE_ABILITY_POWER } from '../gameSettings.js';
 import { isGrounded, pinTarget, slamImpact } from '../combat/pin.js';
 import { addSceneUpdateListener } from '../combat/effects.js';
 import { applySkin } from '../combat/skins.js';
@@ -13,9 +13,10 @@ import { smackAftermath } from '../combat/universalMoves.js';
 import { getAttackSpriteScale } from '../combat/attackSprite.js';
 import { makeGrassMalevolent, ownGrassNear, getGrassPlatform, hasOwnGrassNear, plantGrass, grassCutsThisStock } from '../combat/grass.js';
 import { getMapPlatforms } from '../attacks.js';
+import { isHitFrozen } from '../combat/freezeState.js';
 
-function tilt(api, scene, attacker, victim, xMul, yMul, kbTime) {
-    api.tiltAttack(scene, attacker, victim, {
+function lightAttack(api, scene, attacker, victim, xMul, yMul, kbTime) {
+    api.lightAttack(scene, attacker, victim, {
         animKey: 'scytheatktilt', kb: 0.035, xMul, yMul,
         range: 150, freeze: 80, sfx: 'swosh', kbTime
     });
@@ -202,7 +203,7 @@ function scytheVault(scene, player, scythe, facing) {
 function tryGruelingSlam(api, scene, player, target, direction, currentTime) {
     const dtapDelay = 250;
     if (player.hitstun || player.freeze) return;
-    if (currentTime < player.nextSideSpecialTime) return;
+    if (currentTime < player.nextSideAbilityTime) return;
 
     if (currentTime - player.lastTap[direction] < dtapDelay || player.isBot) {
         let facing;
@@ -212,9 +213,9 @@ function tryGruelingSlam(api, scene, player, target, direction, currentTime) {
             facing = 1;
         }
         player.lastDir = { x: facing, y: 0 };
-        player.isUsingSideSpecial = true;
+        player.isUsingSideAbility = true;
         player.canAttack = false;
-        api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
+        api.startSideAbilityCooldown(player, currentTime, player.dirAbilityCooldown);
 
         const scythe = scene.add.image(player.x, player.y, 'whitescythe')
             .setScale(SLAM.scale)
@@ -238,7 +239,7 @@ function tryGruelingSlam(api, scene, player, target, direction, currentTime) {
                 removeFollow();
                 fadeScythe(scene, scythe, () => placeScythe(scythe, player, swing.angle, facing));
                 player.canAttack = true;
-                player.isUsingSideSpecial = false;
+                player.isUsingSideAbility = false;
                 return;
             }
             placeScythe(scythe, player, swing.angle, facing);
@@ -263,7 +264,7 @@ function tryGruelingSlam(api, scene, player, target, direction, currentTime) {
                 }
                 scene.time.delayedCall(SLAM.recoveryMs, () => {
                     player.canAttack = true;
-                    player.isUsingSideSpecial = false;
+                    player.isUsingSideAbility = false;
                 });
             }
         }));
@@ -286,12 +287,12 @@ function landGruelingSlam(api, scene, player, target, scythe, facing, options = 
         hitstunValue = SLAM.airPinMs + SLAM.crashTimeoutMs;
     }
     const hit = api.strike(scene, player, target, {
-        special: true,
+        ability: true,
         unblockable: Boolean(options.unblockable),
         range: options.range ?? SLAM.range,
         bypass: { ignoreCanAttack: true, ignoreAttackerStun: true, allowTargetBelow: true, ...options.bypass },
         ...strikeArg,
-        damage: options.damage ?? SLAM.damage * SIDE_SPECIAL_POWER,
+        damage: options.damage ?? SLAM.damage * SIDE_ABILITY_POWER,
         plankDamage: 0.15,
         hitstun: hitstunValue,
         hitstunGrowth: false,
@@ -342,12 +343,12 @@ const UP_REAP = {
 };
 
 function tryUpReap(api, scene, player, target, currentTime) {
-    if (player.hitstun || player.freeze || currentTime < player.nextSideSpecialTime) return;
+    if (player.hitstun || player.freeze || currentTime < player.nextSideAbilityTime) return;
     const facing = player.lastDir.x || player.facingX || 1;
     player.lastDir = { x: facing, y: 0 };
-    player.isUsingSideSpecial = true;
+    player.isUsingSideAbility = true;
     player.canAttack = false;
-    api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
+    api.startSideAbilityCooldown(player, currentTime, player.dirAbilityCooldown);
 
     const scythe = scene.add.image(player.x, player.y, 'whitescythe')
         .setScale(SLAM.scale)
@@ -364,7 +365,7 @@ function tryUpReap(api, scene, player, target, currentTime) {
     const tweens = [];
     const release = () => {
         player.canAttack = true;
-        player.isUsingSideSpecial = false;
+        player.isUsingSideAbility = false;
     };
     const vault = scytheVault(scene, player, scythe, facing);
     const removeFollow = api.addSceneUpdateListener(scene, () => {
@@ -428,12 +429,12 @@ function canPlaySound(scene, key) {
 
 function tryWhirlDrop(api, scene, player, currentTime) {
     if (player.hitstun || player.freeze || player.whirlDropping || isGrounded(player)) return;
-    if (currentTime < player.nextSideSpecialTime) return;
-    api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
+    if (currentTime < player.nextSideAbilityTime) return;
+    api.startSideAbilityCooldown(player, currentTime, player.dirAbilityCooldown);
     const facing = player.lastDir.x || player.facingX || 1;
     player.lastDir = { x: facing, y: 0 };
     player.whirlDropping = true;
-    player.isUsingSideSpecial = true;
+    player.isUsingSideAbility = true;
     player.canAttack = false;
     player.afterimage = true;
 
@@ -464,7 +465,7 @@ function tryWhirlDrop(api, scene, player, currentTime) {
         whirl?.destroy();
         player.whirlDropping = false;
         player.afterimage = false;
-        player.isUsingSideSpecial = false;
+        player.isUsingSideAbility = false;
         scene.time.delayedCall(WHIRL_DROP.endLockMs, () => { player.canAttack = true; });
     };
     const landOn = foe => {
@@ -476,7 +477,7 @@ function tryWhirlDrop(api, scene, player, currentTime) {
             hitstunValue2 = SLAM.airPinMs + SLAM.crashTimeoutMs;
         }
         const hit = api.landHit(scene, player, foe, {
-            special: true,
+            ability: true,
             damage: WHIRL_DROP.damage,
             plankDamage: 0,
             hitstun: hitstunValue2,
@@ -675,7 +676,7 @@ function updatePlantationCharge(api, scene, player) {
     player.weaponPivot = { degrees: pivotDegrees };
     player.attackSlowUntil = now + 50;
     player.attackSlowScale = PLANTATION.chargeMoveScale;
-    let held = Boolean(scene.playerInputs?.[player.slot]?.special);
+    let held = Boolean(scene.playerInputs?.[player.slot]?.ability);
     if (player.isBot) held = elapsed < PLANTATION.botChargeMs;
     if (held && elapsed < PLANTATION.maxHoldMs) return;
     releasePlantation(api, scene, player, charge, fraction);
@@ -698,7 +699,7 @@ function releasePlantation(api, scene, player, charge, fraction) {
     let hit = false;
     if (target) {
         hit = api.strike(scene, player, target, {
-            special: true,
+            ability: true,
             range: PLANTATION.range * scale / charge.baseScale,
             damage: Phaser.Math.Linear(PLANTATION.damage.min, PLANTATION.damage.max, fraction),
             plankDamage: 0.1,
@@ -816,14 +817,14 @@ function throwSeed(api, scene, player, velocityX, { from = player, malevolent = 
 // DONT REMOVE COMMENT: will be used for a joke boss fight
 function tryMowLegacy(api, scene, player, target, direction, currentTime) {
     const dtapDelay = 250;
-    const mowCD = player.dirSpecialCooldown;
+    const mowCD = player.dirAbilityCooldown;
     if (player.hitstun || player.freeze) return;
-    if (currentTime < player.nextSideSpecialTime) return;
+    if (currentTime < player.nextSideAbilityTime) return;
 
     if (currentTime - player.lastTap[direction] < dtapDelay || player.isBot) {
-        player.isUsingSideSpecial = true;
+        player.isUsingSideAbility = true;
         player.isAttacking = true;
-        player.hasHitSideSpecial = false;
+        player.hasHitSideAbility = false;
 
         if (direction === 'left') {
             player.lastDir = { x: -1, y: 0 };
@@ -867,7 +868,7 @@ function tryMowLegacy(api, scene, player, target, direction, currentTime) {
             loop: true
         });
         mowsound.play();
-        player.isUsingSideSpecial = false;
+        player.isUsingSideAbility = false;
         let dir;
         if (direction === 'left') {
             dir = -1;
@@ -875,10 +876,10 @@ function tryMowLegacy(api, scene, player, target, direction, currentTime) {
             dir = 1;
         }
         api.overlapEnemies(scene, fakescythe, player, target => {
-            if (player.hasHitSideSpecial) return;
+            if (player.hasHitSideAbility) return;
             if (!canhit || api.isInvincible(target)) return;
-            if (api.blocksHit(scene, target, player, 0.08, { ranged: true, special: true })) {
-                player.hasHitSideSpecial = true;
+            if (api.blocksHit(scene, target, player, 0.08, { ranged: true, ability: true })) {
+                player.hasHitSideAbility = true;
                 return;
             }
             target.hitstunUntil = 100 + scene.time.now;
@@ -903,7 +904,7 @@ function tryMowLegacy(api, scene, player, target, direction, currentTime) {
 
             target.revokeMowStun = scene.time.delayedCall(mowStunDuration, () => {
                 if (target.mowStunToken !== mowStunToken) return;
-                player.hasHitSideSpecial = true;
+                player.hasHitSideAbility = true;
                 target.willDecelerate = true;
                 target.revokeMowStun = null;
             });
@@ -940,7 +941,7 @@ function tryMowLegacy(api, scene, player, target, direction, currentTime) {
 
                     fakescythe.destroy();
 
-                    player.isUsingSideSpecial = false;
+                    player.isUsingSideAbility = false;
                     player.isAttacking = false;
 
                     mowsound.stop();
@@ -959,12 +960,12 @@ function tryMowLegacy(api, scene, player, target, direction, currentTime) {
 
                 fakescythe.destroy();
 
-                player.isUsingSideSpecial = false;
+                player.isUsingSideAbility = false;
                 player.isAttacking = false;
             }
         });
 
-        api.startSideSpecialCooldown(player, currentTime, mowCD);
+        api.startSideAbilityCooldown(player, currentTime, mowCD);
 
     }
 
@@ -1423,11 +1424,11 @@ function eject(api, scene, player, victim, direction) {
         if (caught.length) {
             for (const enemy of caught) {
                 grindExplosion(api, scene, owner, enemy, {
-                    special: true,
+                    ability: true,
                     ...PLOW_EXPLOSION,
-                    damage: MOWER.ejectDamage * damageScale * SIDE_SPECIAL_POWER,
+                    damage: MOWER.ejectDamage * damageScale * SIDE_ABILITY_POWER,
                     shieldCost: MOWER.ejectShieldCost,
-                    force: PLOW_EXPLOSION.force * MOWER.ejectKbScale * SIDE_SPECIAL_POWER,
+                    force: PLOW_EXPLOSION.force * MOWER.ejectKbScale * SIDE_ABILITY_POWER,
                     ranged: true,
                     explosionScale: 0.9,
                     direction: { x: Math.sign(enemy.x - mower.x) || direction, y: 0 }
@@ -1479,7 +1480,7 @@ function eject(api, scene, player, victim, direction) {
     scene.physics.world.on('worldbounds', explodeAtBounds);
     const removeUpdate = api.addSceneUpdateListener(scene, () => {
         if (!mower.active) return;
-        const frozen = scene.gamePaused || scene.hitFreezeUntil > scene.time.now;
+        const frozen = scene.gamePaused || isHitFrozen(scene, player);
         let dt;
         if (frozen) {
             dt = 0;
@@ -1556,7 +1557,7 @@ function lawnmowerMisc(api, scene, player) {
     if (player.mowerState === 'ready') startRide(scene, player);
 }
 
-function lawnmowerDirSpecial(api, scene, player, direction, currentTime, victim) {
+function lawnmowerDirAbility(api, scene, player, direction, currentTime, victim) {
     setupMower(scene, player);
     const doubleTap = currentTime - player.lastTap[direction] < MOWER.doubleTapMs || player.isBot;
     player.lastTap[direction] = currentTime;
@@ -1631,8 +1632,8 @@ function mowerLaunchEmitters(scene, facing) {
 
 function tryMowerLaunch(api, scene, player, victim, currentTime) {
     if (player.hitstun || player.freeze || player.mowerLaunching) return;
-    if (currentTime < player.nextSideSpecialTime) return;
-    api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
+    if (currentTime < player.nextSideAbilityTime) return;
+    api.startSideAbilityCooldown(player, currentTime, player.dirAbilityCooldown);
     const riding = player.mowerState === 'ride';
     if (riding) stopEngine(player, { quiet: true });
     if (player.mowerState === 'plow') stopPlow(scene, player);
@@ -1640,7 +1641,7 @@ function tryMowerLaunch(api, scene, player, victim, currentTime) {
     player.lastDir = { x: facing, y: 0 };
     player.mowerState = 'launch';
     player.mowerLaunching = true;
-    player.isUsingSideSpecial = true;
+    player.isUsingSideAbility = true;
     player.canAttack = false;
     if (riding) {
         updateMowerDirt(player, facing, false);
@@ -1692,7 +1693,7 @@ function tryMowerLaunch(api, scene, player, victim, currentTime) {
         blowUpRide();
         player.mower.setRotation(0);
         player.mowerLaunching = false;
-        player.isUsingSideSpecial = false;
+        player.isUsingSideAbility = false;
         player.afterimage = false;
         player.canAttack = true;
         player.body.setAllowGravity(true);
@@ -1768,7 +1769,7 @@ function tryMowerLaunch(api, scene, player, victim, currentTime) {
             const bypass = { ignoreCanAttack: true, direction: aim, minDot: MOWER_LAUNCH.minDot };
             const foe = api.getEnemies(scene, player).find(enemy =>
                 api.attackIsElligible(player, enemy, MOWER_LAUNCH.hitRange, { ...bypass, silent: true, showHitbox: true }));
-            if (foe && api.strike(scene, player, foe, { special: true, ...MOWER_LAUNCH.hit, range: MOWER_LAUNCH.hitRange, bypass, direction: aim, singleTarget: true })) {
+            if (foe && api.strike(scene, player, foe, { ability: true, ...MOWER_LAUNCH.hit, range: MOWER_LAUNCH.hitRange, bypass, direction: aim, singleTarget: true })) {
                 landed = true;
                 dashStartedAt = now - MOWER_LAUNCH.fastMs;
                 api.clearQueuedStunTimers(scene, player, foe);
@@ -1807,15 +1808,15 @@ const CRASH_RIDE = {
 
 function tryCrashRide(api, scene, player, victim, currentTime) {
     if (player.hitstun || player.freeze || player.crashRiding || isGrounded(player)) return;
-    if (currentTime < player.nextSideSpecialTime) return;
-    api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
+    if (currentTime < player.nextSideAbilityTime) return;
+    api.startSideAbilityCooldown(player, currentTime, player.dirAbilityCooldown);
     if (player.mowerState === 'plow') stopPlow(scene, player);
     if (player.mowerState !== 'ride') startRide(scene, player);
     player.crashRiding = true;
     player.noSpeedStretch = true;
     if (player.squash) player.squash.motion = 0;
     player.renderLiftY = 0;
-    player.isUsingSideSpecial = true;
+    player.isUsingSideAbility = true;
     player.afterimage = true;
     scene.sound.play('whoosh');
     const startedAt = scene.time.now;
@@ -1829,12 +1830,12 @@ function tryCrashRide(api, scene, player, victim, currentTime) {
         player.noSpeedStretch = false;
         player.mower.setRotation(0);
         if (player.mowerState === 'ride') player.renderLiftY = MOWER.rideLift;
-        player.isUsingSideSpecial = false;
+        player.isUsingSideAbility = false;
         player.afterimage = false;
     };
     const explodeOn = foe => {
         grindExplosion(api, scene, player, foe, {
-            special: true,
+            ability: true,
             ...CRASH_RIDE.explosion,
             direction: { x: Math.sign(foe.x - player.x) || facingOf(player), y: 0 }
         });
@@ -1859,7 +1860,7 @@ function tryCrashRide(api, scene, player, victim, currentTime) {
             if (now < grind.nextTickAt) return;
             grind.nextTickAt = now + CRASH_RIDE.tickMs;
             const contact = grindTick(api, scene, player, grind.foe, grind.lastContactAt, {
-                special: true,
+                ability: true,
                 range: CRASH_RIDE.grindRange,
                 chipDamage: CRASH_RIDE.chipDamage,
                 hitstun: CRASH_RIDE.tickMs * 3,
@@ -1987,12 +1988,12 @@ function ramHitWall(player, facing) {
 
 function tryMowerRam(api, scene, player, facing, currentTime) {
     if (player.mowerRamming || player.mowerState !== 'ride') return;
-    if (currentTime < player.nextSideSpecialTime) return;
-    api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
+    if (currentTime < player.nextSideAbilityTime) return;
+    api.startSideAbilityCooldown(player, currentTime, player.dirAbilityCooldown);
     player.lastDir = { x: facing, y: 0 };
     player.mowerRamming = true;
     player.mowerRamArmored = true;
-    player.isUsingSideSpecial = true;
+    player.isUsingSideAbility = true;
     player.canAttack = false;
     player.noSpeedStretch = true;
     if (player.squash) player.squash.motion = 0;
@@ -2031,7 +2032,7 @@ function tryMowerRam(api, scene, player, facing, currentTime) {
         player.noSpeedStretch = false;
         player.ignoreJumpRelease = false;
         player.body.gravity.y = 0;
-        player.isUsingSideSpecial = false;
+        player.isUsingSideAbility = false;
         player.canAttack = true;
         player.afterimage = false;
         if (!player.hitstun) player.setRotation(0);
@@ -2043,7 +2044,7 @@ function tryMowerRam(api, scene, player, facing, currentTime) {
     const explode = (foe, mowerAt) => {
         foe.flash();
         api.landHit(scene, player, foe, {
-            special: true,
+            ability: true,
             unblockable: true,
             joyride: true,
             ...MOWER_RAM.hit,
@@ -2074,7 +2075,7 @@ function tryMowerRam(api, scene, player, facing, currentTime) {
                 return;
             }
             landed = api.landHit(scene, player, foe, {
-                special: true,
+                ability: true,
                 unblockable: true,
                 joyride: true,
                 ...MOWER_RAM.hit,
@@ -2252,7 +2253,7 @@ function throwClipping(api, scene, player, victim, dirX, dirY) {
             if (api.isInvincible(victim)) return;
             victim.flash();
             api.landHit(scene, player, victim, {
-                special: true,
+                ability: true,
                 damage: CLIPPINGS.damage,
                 plankDamage: 0,
                 shieldCost: 0,
@@ -2288,7 +2289,7 @@ function holdClippings(api, scene, player, victim) {
     if (player.isBot || player.blocking || player.ledge) return;
     const input = scene.playerInputs?.[player.slot];
     let heldDirection;
-    if (input?.special) {
+    if (input?.ability) {
         if (input.up) {
             heldDirection = 'up';
         } else if (input.down) {
@@ -2299,12 +2300,12 @@ function holdClippings(api, scene, player, victim) {
     } else {
         heldDirection = null;
     }
-    if (heldDirection && heldDirection !== player.mowerHeldSpecialDirection) {
+    if (heldDirection && heldDirection !== player.mowerHeldAbilityDirection) {
         player.lastTap[heldDirection] = scene.time.now - 1;
-        lawnmowerDirSpecial(api, scene, player, heldDirection, scene.time.now, victim);
+        lawnmowerDirAbility(api, scene, player, heldDirection, scene.time.now, victim);
     }
-    player.mowerHeldSpecialDirection = heldDirection;
-    if (!input?.special || input.left || input.right || heldDirection) return;
+    player.mowerHeldAbilityDirection = heldDirection;
+    if (!input?.ability || input.left || input.right || heldDirection) return;
     lawnmowerClippings(api, scene, player, victim);
 }
 
@@ -2481,27 +2482,27 @@ export default {
     toggleAttackVariants: ['LAWNMOWER'],
     miscVariants: ['LAWNMOWER'],
     handleMisc: lawnmowerMisc,
-    specialMeter: lawnmowerMeter,
+    abilityMeter: lawnmowerMeter,
     onMatchEnd: silenceLawnmower,
     handleAttack: forVariant(lawnmowerAttack, (api, scene, attacker, victim) =>
         tryAttack2(api, scene, attacker, victim, 'scytheatk', 'scytheatk')),
-    upSpecialVariants: ['LANDSCAPER', 'LAWNMOWER'],
-    downSpecialVariants: ['LANDSCAPER', 'LAWNMOWER'],
-    handleDirSpecial: forVariant(lawnmowerDirSpecial, (api, scene, attacker, direction, currentTime, victim) => {
+    upAbilityVariants: ['LANDSCAPER', 'LAWNMOWER'],
+    downAbilityVariants: ['LANDSCAPER', 'LAWNMOWER'],
+    handleDirAbility: forVariant(lawnmowerDirAbility, (api, scene, attacker, direction, currentTime, victim) => {
         if (direction === 'up') return tryUpReap(api, scene, attacker, victim, currentTime);
         if (direction === 'down') return tryWhirlDrop(api, scene, attacker, currentTime);
         return tryGruelingSlam(api, scene, attacker, victim, direction, currentTime);
     }),
-    handleNeutralSpecial: malevolentPlantation,
-    variantNeutralSpecials: { LANDSCAPER: malevolentPlantation, LAWNMOWER: lawnmowerClippings },
+    handleNeutralAbility: malevolentPlantation,
+    variantNeutralAbilities: { LANDSCAPER: malevolentPlantation, LAWNMOWER: lawnmowerClippings },
     update: forVariant(updateLawnmower, (api, scene, player) => {
         updateResistanceShield(scene, player);
         updatePlantationCharge(api, scene, player);
     }),
-    handleHorizantalTilt: forVariant(lawnmowerAttack, (api, scene, attacker, victim) =>
-        tilt(api, scene, attacker, victim, 0.6, 1, 600)),
-    handleDownTilt: forVariant(lawnmowerAttack, (api, scene, attacker, victim) =>
-        tilt(api, scene, attacker, victim, 0, 2, 300)),
-    handleUpTilt: forVariant(lawnmowerAttack, (api, scene, attacker, victim) =>
-        tilt(api, scene, attacker, victim, 0, 0.88, 300))
+    handleHorizantalLightAttack: forVariant(lawnmowerAttack, (api, scene, attacker, victim) =>
+        lightAttack(api, scene, attacker, victim, 0.6, 1, 600)),
+    handleDownLightAttack: forVariant(lawnmowerAttack, (api, scene, attacker, victim) =>
+        lightAttack(api, scene, attacker, victim, 0, 2, 300)),
+    handleUpLightAttack: forVariant(lawnmowerAttack, (api, scene, attacker, victim) =>
+        lightAttack(api, scene, attacker, victim, 0, 0.88, 300))
 };

@@ -15,6 +15,7 @@ import { resetHitPose } from './hitPose.js';
 import { drawEligibility, hitDebugEnabled } from './hitDebug.js';
 import { boxesOverlap, getHurtbox } from './eligibility.js';
 import { setAttackSprite, hideAttackSprite } from './attackSprite.js';
+import { isHitFrozen } from './freezeState.js';
 
 export const SMACK = {
     range: 100,
@@ -28,7 +29,7 @@ export const SMACK = {
     reach: 45,
     damage: 0.03,
     totalStunMs: 1200,
-    specialFreeBeforeMs: 150,
+    abilityFreeBeforeMs: 150,
     arcHeight: 70,
     arcMs: 900,
     reboundAway: 240,
@@ -39,10 +40,10 @@ export const SMACK = {
     hand: { x: 30, y: -32 },
     grip: 10,
     backDegrees: -15,
-    tiltCancelMs: 150
+    lightAttackCancelMs: 150
 };
 
-const CLIMB_BUTTONS = ['up', 'left', 'right', 'attack', 'special', 'misc', 'block'];
+const CLIMB_BUTTONS = ['up', 'left', 'right', 'attack', 'ability', 'misc', 'block'];
 
 export const FLAT_SQUASH = {
     holdMs: 1000,
@@ -79,8 +80,8 @@ function isGrounded(player) {
     return Boolean(player.body?.touching.down || player.body?.blocked.down);
 }
 
-function frameDelta(scene) {
-    if (scene.gamePaused || scene.hitFreezeUntil > scene.time.now) return 0;
+function frameDelta(scene, player) {
+    if (scene.gamePaused || isHitFrozen(scene, player)) return 0;
     return Math.min(scene.game.loop.delta, 50);
 }
 
@@ -150,7 +151,7 @@ export function canSmackDown(scene, attacker, target) {
     if (!attacker.active) return false;
     if (scene.time.now < (attacker.nextSmackAt ?? 0)) return false;
     if (!isGrounded(attacker) || attacker.hitstun || attacker.freeze || attacker.isAttacking) return false;
-    if (isUniversalBusy(attacker) || attacker.activeGrab || attacker.grabbedBy || attacker.isUsingSideSpecial) return false;
+    if (isUniversalBusy(attacker) || attacker.activeGrab || attacker.grabbedBy || attacker.isUsingSideAbility) return false;
     if (attackBusy(attacker)) return false;
     return true;
 }
@@ -320,7 +321,7 @@ function stepSmack(scene, attacker, dt, input) {
     smack.elapsed += dt;
 
     if (smack.phase === 'windup') {
-        if (input?.attackPressed && smack.elapsed < SMACK.tiltCancelMs) {
+        if (input?.attackPressed && smack.elapsed < SMACK.lightAttackCancelMs) {
             releaseSmack(scene, attacker);
             return;
         }
@@ -384,7 +385,7 @@ function stepSmack(scene, attacker, dt, input) {
     attacker.nextSmackAt = scene.time.now + SMACK.cooldownMs;
     attacker.smackEndlagUntil = scene.time.now + 500;
     scene.time.delayedCall(500, () => {
-        if (!attacker.smack && !attacker.isUsingSideSpecial) attacker.canAttack = true;
+        if (!attacker.smack && !attacker.isUsingSideAbility) attacker.canAttack = true;
     });
     landHit(scene, attacker, target, { ...smackHitSpec(), unblockable: true });
     if (!handleSmackSlam(scene, attacker, target, smack)) smackAftermath(scene, target, smack.dir, smack.groundTop);
@@ -463,13 +464,13 @@ export function restoreHiddenWeapons(players) {
     }
 }
 
-export const UP_TILT_RANGE = 110;
-export const UP_TILT_ARC = { away: SMACK.reboundAway * 0.75, height: SMACK.arcHeight * 1.5, ms: SMACK.arcMs };
+export const UP_LIGHT_ATTACK_RANGE = 110;
+export const UP_LIGHT_ATTACK_ARC = { away: SMACK.reboundAway * 0.75, height: SMACK.arcHeight * 1.5, ms: SMACK.arcMs };
 
-export function startUpTiltArc(scene, attacker, victim) {
+export function startUpLightAttackArc(scene, attacker, victim) {
     if (!victim.body) return;
     const dir = Math.sign(victim.x - attacker.x) || attacker.lastDir?.x || 1;
-    startSmackArc(scene, victim, dir, UP_TILT_ARC);
+    startSmackArc(scene, victim, dir, UP_LIGHT_ATTACK_ARC);
 }
 
 export const UPPERCUT_ARC = { away: SMACK.reboundAway * 0.5, height: SMACK.arcHeight * 1.5, ms: SMACK.arcMs };
@@ -569,7 +570,7 @@ function findLedge(scene, player, reachX, belowY) {
 export function tryLedgeGrab(scene, player, opponent) {
     const now = scene.time.now;
     if (!player.active || isGrounded(player) || player.hitstun || player.freeze) return false;
-    if (isUniversalBusy(player) || player.activeGrab || player.grabbedBy || player.isUsingSideSpecial) return false;
+    if (isUniversalBusy(player) || player.activeGrab || player.grabbedBy || player.isUsingSideAbility) return false;
     if (player.ledgeUsed || now < (player.nextLedgeAt ?? 0)) return false;
     if (overAnyPlatform(scene, player)) return false;
     let hook = getCharacterStat(player, 'ledgeHook', null);
@@ -806,7 +807,7 @@ function stepLedgeSlide(scene, player, opponent, dt) {
 export function updateUniversalMoves(scene, player, opponent, input) {
     if (!player?.active || !player.body) return;
     ensureArm(scene, player);
-    const dt = frameDelta(scene);
+    const dt = frameDelta(scene, player);
     if (isGrounded(player)) player.ledgeUsed = false;
 
     stepSmackArc(scene, player, dt);

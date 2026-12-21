@@ -8,6 +8,7 @@ import { getKnockbackResistance } from './characterStats.js';
 import { spawnHitParticles } from './effects.js';
 import { scheduleDecelerate } from './blueprints.js';
 import { spawnGroundImpact } from './impacts.js';
+import { isHitFrozen } from './freezeState.js';
 
 export const CRASH = {
     minSpeed: 600,
@@ -18,7 +19,7 @@ export const CRASH = {
 };
 
 function isExempt(player) {
-    return Boolean(!player.body.enable || player.freeze || player.downslamming || player.isUsingSideSpecial ||
+    return Boolean(!player.body.enable || player.freeze || player.downslamming || player.isUsingSideAbility ||
         player.scene.time.now < (player.crashImmuneUntil ?? 0) ||
         player.ledge || player.ledgeSlide || player.grabbedBy || player.activeGrab ||
         player.smackedBy || player.smackArc);
@@ -118,9 +119,9 @@ export function bounceOffPlank(scene, player) {
 }
 
 export function updateCrashes(scene, players) {
-    const frozen = scene.gamePaused || scene.hitFreezeUntil > scene.time.now;
     for (const player of players) {
         if (!player?.active || !player.body) continue;
+        const frozen = scene.gamePaused || isHitFrozen(scene, player);
         const body = player.body;
         const last = player.crashTrack;
         if (!frozen && last && !last.exempt && !isExempt(player)) {

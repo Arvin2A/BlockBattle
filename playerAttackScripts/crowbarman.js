@@ -4,13 +4,14 @@
 
 import demolitionist from './demolitionist.js';
 import { applySkin } from '../combat/skins.js';
-import { SIDE_SPECIAL_POWER } from '../gameSettings.js';
+import { SIDE_ABILITY_POWER } from '../gameSettings.js';
 import { kickSquash, SQUASH } from '../combat/squash.js';
 import { overAnyPlatform, smackAftermath } from '../combat/universalMoves.js';
 import { startTumble } from '../combat/hitPose.js';
+import { isHitFrozen } from '../combat/freezeState.js';
 
-function tilt(api, scene, attacker, victim, xMul, yMul, kbTime) {
-    api.tiltAttack(scene, attacker, victim, {
+function lightAttack(api, scene, attacker, victim, xMul, yMul, kbTime) {
+    api.lightAttack(scene, attacker, victim, {
         animKey: 'crowbaratk', kb: 0.035, xMul, yMul,
         range: 150, freeze: 80, sfx: 'swosh', kbTime
     });
@@ -105,7 +106,7 @@ function impale(api, scene, player, spike, foe, entry) {
     const tip = { x: entry.x + spike.vx / speed * SPIKE.impale.depth, y: entry.y + spike.vy / speed * SPIKE.impale.depth };
     pullOntoCrowbar(foe, tip);
     const landed = api.landHit(scene, player, foe, {
-        special: true,
+        ability: true,
         ...SPIKE.hit,
         direction: { x: spike.facing, y: 1 },
         knockback: impaleLaunch(spike.facing),
@@ -139,7 +140,7 @@ function updateImpaledCrowbar(scene, spike) {
 }
 function spikeCrowbar(api, scene, player) {
     if (crowbarOut(player)) return;
-    if (player.hitstun || player.freeze || player.activeGrab || player.grabbedBy || player.isUsingSideSpecial) return;
+    if (player.hitstun || player.freeze || player.activeGrab || player.grabbedBy || player.isUsingSideAbility) return;
     let facingPart;
     if (player.flipX) {
         facingPart = -1;
@@ -239,7 +240,7 @@ function updateSpike(api, scene, player) {
         return;
     }
     let change;
-    if (scene.hitFreezeUntil > scene.time.now) {
+    if (isHitFrozen(scene, player)) {
         change = 0;
     } else {
         change = scene.game.loop.delta;
@@ -260,9 +261,9 @@ function updateSpike(api, scene, player) {
         updateReturningCrowbar(player, spike, seconds);
     }
 }    
-function neutralSpecial(api, scene, player) {
+function neutralAbility(api, scene, player) {
     
-    if (player.hitstun || player.freeze || player.activeGrab || player.grabbedBy || player.isUsingSideSpecial) return;
+    if (player.hitstun || player.freeze || player.activeGrab || player.grabbedBy || player.isUsingSideAbility) return;
     if (!isGrounded(player)) {
         spikeCrowbar(api, scene, player);
         return;
@@ -387,9 +388,9 @@ function tryGrab(api, scene, attacker, target, direction, currentTime, animKey =
     //However, if the attacker presses the attack button again, they will swing the target away with a strong knockback
     //Longest range but weakest attack in the game, however it can easily turn the tides of a match.
     const dtapDelay = 250;
-    const grabCD = attacker.dirSpecialCooldown;
+    const grabCD = attacker.dirAbilityCooldown;
     if (attacker.hitstun || attacker.freeze) return;
-    if (currentTime < attacker.nextSideSpecialTime) return;
+    if (currentTime < attacker.nextSideAbilityTime) return;
 
     if (currentTime - attacker.lastTap[direction] < dtapDelay || attacker.isBot) {
         let mode;
@@ -417,9 +418,9 @@ function tryGrab(api, scene, attacker, target, direction, currentTime, animKey =
             attacker.atkAngleOverride = reach.spriteAngle * facing;
             attacker.atk.setAngle(attacker.atkAngleOverride);
         }
-        attacker.isUsingSideSpecial = true
-        attacker.isUsingSideSpecial = false;
-        api.startSideSpecialCooldown(attacker, currentTime, grabCD);
+        attacker.isUsingSideAbility = true
+        attacker.isUsingSideAbility = false;
+        api.startSideAbilityCooldown(attacker, currentTime, grabCD);
         attacker.canAttack = false;
         attacker.grabWindingUp = true;
         if (isGrounded(attacker)) attacker.setVelocityX(attacker.body.velocity.x * GRAB_WINDUP_SPEED_SCALE);
@@ -462,7 +463,7 @@ function tryGrab(api, scene, attacker, target, direction, currentTime, animKey =
                 attacker.freezeUntil = scene.time.now - 1;
                 attacker.willDecelerate = true;
                 attacker.comboTimer = 600;
-                target.KBmultiplier += 0.03 * api.getAttackDamageScale(attacker) * SIDE_SPECIAL_POWER;
+                target.KBmultiplier += 0.03 * api.getAttackDamageScale(attacker) * SIDE_ABILITY_POWER;
                 //weak damage, but the target is grabbed and unable to move or attack for 3 seconds
                 scene.sound.play('grab');
                 target.body.allowGravity = false;
@@ -577,7 +578,7 @@ function dropGrab(api, scene, attacker, currentTime, hide = true) {
         attacker.atk.setAngle(0);
         api.hideAttackSprite(attacker);
     }
-    api.startSideSpecialCooldown(attacker, currentTime, attacker.dirSpecialCooldown);
+    api.startSideAbilityCooldown(attacker, currentTime, attacker.dirAbilityCooldown);
     return target;
 }
 
@@ -721,12 +722,12 @@ function launchFromSpin(api, scene, attacker) {
     }
     let powerValue;
     if (mode === 'side') {
-        powerValue = SIDE_SPECIAL_POWER;
+        powerValue = SIDE_ABILITY_POWER;
     } else {
         powerValue = 1;
     }
     api.landHit(scene, attacker, target, {
-        special: true,
+        ability: true,
         ...hit,
         knockback,
         power: powerValue,
@@ -820,14 +821,14 @@ export default {
         }
     }, demolitionist.handleAttack),
     aerialVariants: ['HOOKER'],
-    upSpecialVariants: ['HOOKER', 'DEMOLITIONIST'],
-    downSpecialVariants: ['HOOKER', 'DEMOLITIONIST'],
-    handleDirSpecial: byVariant((api, scene, attacker, direction, currentTime, victim) => {
+    upAbilityVariants: ['HOOKER', 'DEMOLITIONIST'],
+    downAbilityVariants: ['HOOKER', 'DEMOLITIONIST'],
+    handleDirAbility: byVariant((api, scene, attacker, direction, currentTime, victim) => {
         if (weaponless(attacker)) return;
         tryGrab(api, scene, attacker, victim, direction, currentTime);
-    }, demolitionist.handleDirSpecial),
-    handleNeutralSpecial: neutralSpecial,
-    variantNeutralSpecials: { HOOKER: neutralSpecial, DEMOLITIONIST: demolitionist.neutral },
+    }, demolitionist.handleDirAbility),
+    handleNeutralAbility: neutralAbility,
+    variantNeutralAbilities: { HOOKER: neutralAbility, DEMOLITIONIST: demolitionist.neutral },
     update: (api, scene, player) => {
         if (isDemolitionist(player)) demolitionist.update(api, scene, player);
         else {
@@ -859,10 +860,10 @@ export default {
             player.ignoreJumpRelease = false;
         }
     },
-    handleHorizantalTilt: byVariant((api, scene, attacker, victim) =>
-        weaponless(attacker) || tilt(api, scene, attacker, victim, 0.6, 1, 600), demolitionist.sideTilt),
-    handleDownTilt: byVariant((api, scene, attacker, victim) =>
-        weaponless(attacker) || tilt(api, scene, attacker, victim, 0, 2, 300), demolitionist.downTilt),
-    handleUpTilt: byVariant((api, scene, attacker, victim) =>
-        weaponless(attacker) || tilt(api, scene, attacker, victim, 0, 0.88, 300), demolitionist.upTilt)
+    handleHorizantalLightAttack: byVariant((api, scene, attacker, victim) =>
+        weaponless(attacker) || lightAttack(api, scene, attacker, victim, 0.6, 1, 600), demolitionist.sideLightAttack),
+    handleDownLightAttack: byVariant((api, scene, attacker, victim) =>
+        weaponless(attacker) || lightAttack(api, scene, attacker, victim, 0, 2, 300), demolitionist.downLightAttack),
+    handleUpLightAttack: byVariant((api, scene, attacker, victim) =>
+        weaponless(attacker) || lightAttack(api, scene, attacker, victim, 0, 0.88, 300), demolitionist.upLightAttack)
 };

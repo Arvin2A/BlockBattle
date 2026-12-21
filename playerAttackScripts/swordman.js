@@ -3,17 +3,17 @@
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
 import Phaser from 'phaser';
-import { SIDE_SPECIAL_POWER } from '../gameSettings.js';
-import { BLOCK } from '../combat/block.js';
+import { SIDE_ABILITY_POWER } from '../gameSettings.js';
+import { isHitFrozen } from '../combat/freezeState.js';
 
-function tilt(api, scene, attacker, victim, xMul, yMul, kbTime) {
-    api.tiltAttack(scene, attacker, victim, {
+function lightAttack(api, scene, attacker, victim, xMul, yMul, kbTime) {
+    api.lightAttack(scene, attacker, victim, {
         animKey: 'swordatktilt', kb: 0.035, xMul, yMul,
         range: 150, freeze: 80, sfx: 'swosh', kbTime
     });
 }
 
-const neutralSpecial = () => {};
+const neutralAbility = () => {};
 
 const SHEATHE = {
     speedScale: 1.25,
@@ -98,7 +98,7 @@ function parryDraw(api, scene, player, attacker) {
     api.afterWindup(scene, player, QUICK_DRAW.hitDelayMs, () => {
         if (!player.active || !api.getEnemies(scene, player).includes(attacker)) return;
         api.strike(scene, player, attacker, {
-            special: true,
+            ability: true,
             ...QUICK_DRAW.slash,
             range: QUICK_DRAW.parryRange,
             singleTarget: true,
@@ -144,7 +144,7 @@ function quickDraw(api, scene, player, victim) {
     scene.sound.play(QUICK_DRAW.sound);
     api.afterWindup(scene, player, QUICK_DRAW.hitDelayMs, () => {
         if (!player.active || player.hitstun) return;
-        api.strike(scene, player, victim, { ...QUICK_DRAW.slash, special: true });
+        api.strike(scene, player, victim, { ...QUICK_DRAW.slash, ability: true });
     });
     player.nextAttackTime = scene.time.now + api.getAttackCooldown(player) * QUICK_DRAW.recoveryScale;
     stopWatching = api.addSceneUpdateListener(scene, () => {
@@ -249,8 +249,9 @@ function tryDaggerAttack(api, scene, attacker, target, animKey, thirdAnimKey) {
 function lungePush(api, scene, attacker, target, animKey) {
     api.setAttackSprite(attacker, animKey);
     api.strike(scene, attacker, target, {
-        special: true,
-        power: SIDE_SPECIAL_POWER,
+        ability: true,
+        unblockable: true,
+        power: SIDE_ABILITY_POWER,
         range: 155,
         bypass: { ignoreCanAttack: true },
         damage: 0.30,
@@ -261,13 +262,13 @@ function lungePush(api, scene, attacker, target, animKey) {
         knockback: { x: 250, y: 500 },
         decelerateAfter: 1000,
         //fix for lunge
-        onHit: () => { attacker.hasHitSideSpecial = true; }
+        onHit: () => { attacker.hasHitSideAbility = true; }
     });
     api.clearQueuedStunTimers(scene, attacker, target);
     api.recoverAfterAttack(scene, attacker);
 }
-const LUNGE = { speed: 900, dashMs: 333, hideMs: 270, endSlowdown: 3 };
-const LUNGE_WINDUP = { ms: 650, pullPx: 28, ease: 'Quad.easeOut' };
+const LUNGE = { speed: 900, dashMs: 333, hideMs: 270, endSlowdown: 3, invincibleAfterMs: 150, attackLockAfterMs: 200 };
+const LUNGE_WINDUP = { ms: 1000, pullPx: 28, ease: 'Quad.easeOut' };
 
 function lungeWindup(api, scene, player, aim, release) {
     const facing = Math.sign(aim.x) || player.facingX || 1;
@@ -441,13 +442,13 @@ function foePassedThrough(api, scene, player, from, to) {
 
 function quickstep(api, scene, player) {
     const now = scene.time.now;
-    if (player.hitstun || player.freeze || player.isUsingSideSpecial) return;
+    if (player.hitstun || player.freeze || player.isUsingSideAbility) return;
     if (now < (player.nextQuickstepTime ?? 0)) return;
     const dir = quickstepDirection(scene, player);
     player.nextQuickstepTime = now + QUICKSTEP.cooldownMs;
-    player.isUsingSideSpecial = true;
+    player.isUsingSideAbility = true;
     player.quickstepping = true;
-    player.hasHitSideSpecial = true;
+    player.hasHitSideAbility = true;
     player.clipThroughPlayers = true;
     player.inputLocked = true;
     player.inputLockReleasableAt = Infinity;
@@ -467,7 +468,7 @@ function quickstep(api, scene, player) {
     const finish = () => {
         stopWatching();
         player.setAlpha(1);
-        player.isUsingSideSpecial = false;
+        player.isUsingSideAbility = false;
         player.quickstepping = false;
         player.clipThroughPlayers = false;
         player.afterimage = false;
@@ -497,7 +498,7 @@ function quickstep(api, scene, player) {
         player.canAttack = true;
         player.invincibleUntil = Math.max(player.invincibleUntil ?? 0, scene.time.now + QUICKSTEP.dashDistance / QUICKSTEP.dashSpeed * 1000);
         player.afterimage = true;
-        player.hasHitSideSpecial = false;
+        player.hasHitSideAbility = false;
         api.setAttackSprite(player, 'daggeratk');
         player.atk.setAngle(0);
         scene.sound.play('swosh');
@@ -505,12 +506,12 @@ function quickstep(api, scene, player) {
         elapsed = 0;
     };
     const tryHit = () => {
-        if (player.hasHitSideSpecial || !target?.active) return;
+        if (player.hasHitSideAbility || !target?.active) return;
         if (Phaser.Math.Distance.Between(player.x, player.y, target.x, target.y) > QUICKSTEP.hitRange) return;
-        player.hasHitSideSpecial = true;
+        player.hasHitSideAbility = true;
         const direction = { x: Math.sign(dashVelocity.x) || player.lastDir.x || 1, y: 0 };
         api.strike(scene, player, target, {
-            special: true,
+            ability: true,
             range: QUICKSTEP.hitRange,
             bypass: { ignoreCanAttack: true, ignoreFacing: true },
             direction,
@@ -530,7 +531,7 @@ function quickstep(api, scene, player) {
             return;
         }
         let delta;
-        if (scene.hitFreezeUntil > scene.time.now) {
+        if (isHitFrozen(scene, player)) {
             delta = 0;
         } else {
             delta = scene.game.loop.delta;
@@ -559,9 +560,9 @@ function plungeStop(api, scene, player, victim, dir, stop) {
         spec = PLUNGE.hit;
     }
     api.strike(scene, player, victim, {
-        special: true,
+        ability: true,
         ...spec,
-        power: SIDE_SPECIAL_POWER,
+        power: SIDE_ABILITY_POWER,
         range: PLUNGE.range,
         bypass: { ignoreCanAttack: true },
         direction: { x: dir, y: 0 }
@@ -651,16 +652,16 @@ function holdInPlace(foe) {
 }
 
 function tryDaggerFlurry(api, scene, player, currentTime) {
-    if (player.hitstun || player.freeze || player.daggerSpecialActive) return;
-    if (currentTime < player.nextSideSpecialTime) return;
+    if (player.hitstun || player.freeze || player.daggerAbilityActive) return;
+    if (currentTime < player.nextSideAbilityTime) return;
     if (player.daggerFlurrySpent && !daggerGrounded(player)) return;
-    api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
+    api.startSideAbilityCooldown(player, currentTime, player.dirAbilityCooldown);
     const dirX = Math.sign(player.lastDir.x) || player.facingX || 1;
     const startedAt = scene.time.now;
     const { riseSpeed, riseKeep, driftX, ms, stabs, firstStabMs, stabEveryMs, range, width, wobbleDegrees } = DAGGER_FLURRY;
-    player.daggerSpecialActive = true;
+    player.daggerAbilityActive = true;
     player.daggerFlurrySpent = true;
-    player.isUsingSideSpecial = true;
+    player.isUsingSideAbility = true;
     player.straightDash = true;
     player.lastDir = { x: dirX, y: 0 };
     player.body.setAllowGravity(false);
@@ -688,7 +689,7 @@ function tryDaggerFlurry(api, scene, player, currentTime) {
         for (const foe of stabTargets()) {
             if (last) {
                 const landed = api.landHit(scene, player, foe, {
-                    special: true,
+                    ability: true,
                     ...DAGGER_FLURRY.finisher,
                     direction: { x: dirX * 0.3, y: -1 },
                     knockback: ({ kb, damageScale }) => ({
@@ -703,7 +704,7 @@ function tryDaggerFlurry(api, scene, player, currentTime) {
                 }
                 continue;
             }
-            const landed = api.landHit(scene, player, foe, { special: true, ...DAGGER_FLURRY.stab, direction: { x: 0, y: -1 } });
+            const landed = api.landHit(scene, player, foe, { ability: true, ...DAGGER_FLURRY.stab, direction: { x: 0, y: -1 } });
             if (!landed) continue;
             api.clearQueuedStunTimers(scene, player, foe);
             holdInPlace(foe);
@@ -750,9 +751,9 @@ function tryDaggerFlurry(api, scene, player, currentTime) {
         for (const foe of carried) releaseCarried(foe);
         carried.clear();
         player.body.setAllowGravity(true);
-        player.daggerSpecialActive = false;
+        player.daggerAbilityActive = false;
         player.straightDash = false;
-        player.isUsingSideSpecial = false;
+        player.isUsingSideAbility = false;
         player.atkAngleOverride = null;
         player.afterimage = false;
         if (!player.hitstun && player.active) {
@@ -775,17 +776,17 @@ function daggerDiveHitbox(player) {
 }
 
 function tryDaggerDive(api, scene, player, currentTime) {
-    if (player.hitstun || player.freeze || player.daggerSpecialActive) return;
-    if (currentTime < player.nextSideSpecialTime) return;
-    api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
+    if (player.hitstun || player.freeze || player.daggerAbilityActive) return;
+    if (currentTime < player.nextSideAbilityTime) return;
+    api.startSideAbilityCooldown(player, currentTime, player.dirAbilityCooldown);
     const dirX = Math.sign(player.lastDir.x) || player.facingX || 1;
     const radians = Phaser.Math.DegToRad(DAGGER_DIVE.angleDegrees);
     const aim = { x: dirX * Math.cos(radians), y: Math.sin(radians) };
     const fromGround = daggerGrounded(player);
     let windupMs = DAGGER_DIVE.windupMs;
     if (fromGround) windupMs = DAGGER_DIVE.groundWindupMs;
-    player.daggerSpecialActive = true;
-    player.isUsingSideSpecial = true;
+    player.daggerAbilityActive = true;
+    player.isUsingSideAbility = true;
     player.straightDash = true;
     player.lastDir = { x: dirX, y: 0 };
     api.setAttackSprite(player, 'daggeratk');
@@ -803,7 +804,7 @@ function tryDaggerDive(api, scene, player, currentTime) {
     let finished = false;
 
     const spikeFoe = foe => api.landHit(scene, player, foe, {
-        special: true,
+        ability: true,
         ...DAGGER_DIVE.spike,
         direction: aim,
         knockback: ({ kb, damageScale }) => ({
@@ -820,7 +821,7 @@ function tryDaggerDive(api, scene, player, currentTime) {
             if (Math.abs(foe.x - player.x) > radius || Math.abs(foe.body.bottom - player.body.bottom) > height) continue;
             const away = Math.sign(foe.x - player.x) || dirX;
             const landed = api.landHit(scene, player, foe, {
-                special: true,
+                ability: true,
                 ...hit,
                 direction: { x: away, y: -1 },
                 knockback: () => ({ x: away * popUp.x, y: -popUp.y })
@@ -884,9 +885,9 @@ function tryDaggerDive(api, scene, player, currentTime) {
         finished = true;
         removeUpdate();
         player.body.setAllowGravity(true);
-        player.daggerSpecialActive = false;
+        player.daggerAbilityActive = false;
         player.straightDash = false;
-        player.isUsingSideSpecial = false;
+        player.isUsingSideAbility = false;
         player.atkAngleOverride = null;
         player.afterimage = false;
         api.hideAttackSprite(player);
@@ -896,7 +897,7 @@ function tryDaggerDive(api, scene, player, currentTime) {
             player.canAttack = false;
             player.nextAttackTime = Math.max(player.nextAttackTime ?? 0, scene.time.now + DAGGER_DIVE.landingLagMs);
             scene.time.delayedCall(DAGGER_DIVE.landingLagMs, () => {
-                if (player.active && !player.isUsingSideSpecial) player.canAttack = true;
+                if (player.active && !player.isUsingSideAbility) player.canAttack = true;
             });
         }
     };
@@ -904,7 +905,7 @@ function tryDaggerDive(api, scene, player, currentTime) {
 
 function wantsDiagonalQuickstep(scene, player) {
     const input = scene.playerInputs?.[player.slot];
-    return Boolean(input && (input.special || input.specialPressed) && (input.up || input.down));
+    return Boolean(input && (input.ability || input.abilityPressed) && (input.up || input.down));
 }
 
 function tryPlunge(api, scene, player, direction, victim, currentTime) {
@@ -917,7 +918,7 @@ function tryPlunge(api, scene, player, direction, victim, currentTime) {
     if (direction !== 'left' && direction !== 'right') return;
     const doubleTap = currentTime - player.lastTap[direction] < dtapDelay || player.isBot;
     player.lastTap[direction] = currentTime;
-    if (!doubleTap || currentTime < player.nextSideSpecialTime) return;
+    if (!doubleTap || currentTime < player.nextSideAbilityTime) return;
 
     let dir;
     if (direction === 'left') {
@@ -928,16 +929,16 @@ function tryPlunge(api, scene, player, direction, victim, currentTime) {
     const sequence = (player.plungeSequence ?? 0) + 1;
     player.plungeSequence = sequence;
     player.lastDir = { x: dir, y: 0 };
-    player.isUsingSideSpecial = true;
+    player.isUsingSideAbility = true;
     player.plunging = true;
-    player.hasHitSideSpecial = true;
+    player.hasHitSideAbility = true;
     player.hasDamagedPlanksThisDash = false;
     player.afterimage = true;
-    api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
+    api.startSideAbilityCooldown(player, currentTime, player.dirAbilityCooldown);
     const stillPlunging = () => player.plungeSequence === sequence && player.active && !player.hitstun;
     const finish = () => {
         if (player.plungeSequence !== sequence) return;
-        player.isUsingSideSpecial = false;
+        player.isUsingSideAbility = false;
         player.plunging = false;
         player.afterimage = false;
         api.hideAttackSprite(player);
@@ -964,7 +965,6 @@ function tryPlunge(api, scene, player, direction, victim, currentTime) {
     };
     dash(0);
 }
-const LUNGE_SHIELD_COST = 0.15 / BLOCK.specialCostScale;
 
 const LUNGE_COMBO = {
     speed: 650,
@@ -981,7 +981,7 @@ const LUNGE_COMBO = {
     first: {
         damage: 0.12 * 0.9,
         plankDamage: 0,
-        shieldCost: LUNGE_SHIELD_COST,
+        unblockable: true,
         hitstun: 350,
         hitstunGrowth: false,
         stun: { target: 300, attacker: 0 },
@@ -994,7 +994,7 @@ const LUNGE_COMBO = {
     second: {
         damage: 0.18 * 0.9,
         plankDamage: 0,
-        shieldCost: LUNGE_SHIELD_COST,
+        unblockable: true,
         hitstun: 300,
         hitFreeze: 50,
         sound: 'swordslash1',
@@ -1036,8 +1036,8 @@ function releaseCarried(foe) {
 
 function tryLungeCombo(api, scene, player, direction, currentTime) {
     if (player.hitstun || player.freeze || player.lungeCombo || player.lungeWindup) return;
-    if (currentTime < player.nextSideSpecialTime) return;
-    api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
+    if (currentTime < player.nextSideAbilityTime) return;
+    api.startSideAbilityCooldown(player, currentTime, player.dirAbilityCooldown);
     const dirX = Math.sign(player.lastDir.x) || player.facingX || 1;
     let dirY;
     if (direction === 'up') {
@@ -1058,9 +1058,9 @@ function startLungeCombo(api, scene, player, direction, dirX) {
     }
     const combo = { aim: { x: dirX * Math.cos(LUNGE_COMBO.angle), y: dirY * Math.sin(LUNGE_COMBO.angle) }, dash: 0, landed: false, moving: true };
     player.lungeCombo = combo;
-    player.isUsingSideSpecial = true;
+    player.isUsingSideAbility = true;
     player.straightDash = true;
-    player.hasHitSideSpecial = true;
+    player.hasHitSideAbility = true;
     player.afterimage = true;
     api.startDashTrail(player, LUNGE_COMBO.firstDash.ms + LUNGE_COMBO.pauseMs + LUNGE_COMBO.dashMs);
     player.body.setAllowGravity(false);
@@ -1112,7 +1112,7 @@ function startLungeCombo(api, scene, player, direction, dirX) {
             spec = LUNGE_COMBO.second;
         }
         const foeBlocking = Boolean(foe.blocking);
-        combo.landed = api.strike(scene, player, foe, { special: true, ...spec, range: LUNGE_COMBO.range, bypass, direction: combo.aim, singleTarget: true });
+        combo.landed = api.strike(scene, player, foe, { ability: true, ...spec, range: LUNGE_COMBO.range, bypass, direction: combo.aim, singleTarget: true });
         if (!combo.landed && foeBlocking) combo.blockedThisDash = true;
         if (combo.landed) api.clearQueuedStunTimers(scene, player, foe);
         if (combo.landed) combo.hitSomeone = true;
@@ -1136,7 +1136,7 @@ function startLungeCombo(api, scene, player, direction, dirX) {
         player.atkAngleOverride = null;
         player.aimLock = null;
         player.lastDir = { x: Math.sign(combo.aim.x) || player.facingX || 1, y: 0 };
-        player.isUsingSideSpecial = false;
+        player.isUsingSideAbility = false;
         player.afterimage = false;
         if (!player.hitstun) {
             player.setVelocity(player.body.velocity.x / LUNGE_COMBO.endSlowdown, player.body.velocity.y / LUNGE_COMBO.endSlowdown);
@@ -1168,7 +1168,7 @@ function startLungeCombo(api, scene, player, direction, dirX) {
                 releaseCarried(carried);
                 combo.carried = null;
                 combo.landed = true;
-                api.landHit(scene, player, carried, { special: true, ...LUNGE_COMBO.second, direction: combo.aim });
+                api.landHit(scene, player, carried, { ability: true, ...LUNGE_COMBO.second, direction: combo.aim });
                 api.clearQueuedStunTimers(scene, player, carried);
             }
             scene.sound.play('lunge');
@@ -1177,7 +1177,7 @@ function startLungeCombo(api, scene, player, direction, dirX) {
     });
 }
 function updateLungeTurn(scene, player) {
-    if (!player.lungeSide || player.lungeTurned || !player.isUsingSideSpecial || player.hitstun) return;
+    if (!player.lungeSide || player.lungeTurned || !player.isUsingSideAbility || player.hitstun) return;
     const input = scene.playerInputs?.[player.slot] ?? {};
     let backwards;
     if (player.lungeSide < 0) {
@@ -1198,10 +1198,10 @@ function tryLunge(api, scene, player, direction, currentTime, animKey = 'swordat
     //Why do this? Using arrow keys and right shift is harder than using WASD and E, back when swordman and axeman's player was hardcoded.
     //Basically it balances out the controls.
     const dtapDelay = 250;
-    const lungecd = player.dirSpecialCooldown;
+    const lungecd = player.dirAbilityCooldown;
 
     if (player.hitstun || player.freeze || player.lungeWindup) return;
-    if (currentTime < player.nextSideSpecialTime) return;
+    if (currentTime < player.nextSideAbilityTime) return;
 
     if (currentTime - player.lastTap[direction] < dtapDelay || player.isBot) {
         let side;
@@ -1210,7 +1210,7 @@ function tryLunge(api, scene, player, direction, currentTime, animKey = 'swordat
         } else {
             side = 1;
         }
-        api.startSideSpecialCooldown(player, currentTime, lungecd);
+        api.startSideAbilityCooldown(player, currentTime, lungecd);
         lungeWindup(api, scene, player, { x: side, y: 0 }, () => startSideLunge(api, scene, player, side, animKey));
     }
     player.lastTap[direction] = currentTime;
@@ -1219,9 +1219,9 @@ function tryLunge(api, scene, player, direction, currentTime, animKey = 'swordat
 function startSideLunge(api, scene, player, side, animKey) {
     api.setAttackSprite(player, animKey);
     player.atk.y = player.y + player.lastDir.y * 50 + api.getAttackSpriteOffset(player).y;
-    player.isUsingSideSpecial = true;
+    player.isUsingSideAbility = true;
     player.afterimage = true;
-    player.hasHitSideSpecial = false;
+    player.hasHitSideAbility = false;
     player.hasDamagedPlanksThisDash = false;
 
     if (player.lastDir.y < 0) {
@@ -1235,11 +1235,14 @@ function startSideLunge(api, scene, player, side, animKey) {
     player.lungeSide = side;
     player.lungeTurned = false;
     player.clipThroughPlayers = true;
+    const lungeEndsAt = scene.time.now + LUNGE.dashMs;
+    player.invincibleUntil = Math.max(player.invincibleUntil ?? 0, lungeEndsAt + LUNGE.invincibleAfterMs);
+    player.attackLockedUntil = Math.max(player.attackLockedUntil ?? 0, lungeEndsAt + LUNGE.attackLockAfterMs);
 
     scene.sound.play('lunge');
 
     scene.time.delayedCall(LUNGE.dashMs, () => {
-        player.isUsingSideSpecial = false;
+        player.isUsingSideAbility = false;
         player.afterimage = false;
         player.clipThroughPlayers = false;
         if (!player.hitstun) player.setVelocityX(player.body.velocity.x / LUNGE.endSlowdown);
@@ -1288,16 +1291,16 @@ export default {
     },
     textureAttackSpriteScales: { sheathe: 2 / 3, sheatheatk: 2 / 3 },
     update: (api, scene, player) => {
-        if (player.daggerFlurrySpent && !player.daggerSpecialActive && daggerGrounded(player)) player.daggerFlurrySpent = false;
+        if (player.daggerFlurrySpent && !player.daggerAbilityActive && daggerGrounded(player)) player.daggerFlurrySpent = false;
         updateSheathe(api, scene, player);
         updateLungeTurn(scene, player);
     },
     handleAttack: unlessSheathed((api, scene, attacker, victim) =>
         attack(api, scene, attacker, victim)),
     aerialVariants: ['LONGSWORD', 'DAGGER'],
-    upSpecialVariants: ['DAGGER', 'LONGSWORD'],
-    downSpecialVariants: ['DAGGER', 'LONGSWORD'],
-    handleDirSpecial: (api, scene, attacker, direction, currentTime, victim) => {
+    upAbilityVariants: ['DAGGER', 'LONGSWORD'],
+    downAbilityVariants: ['DAGGER', 'LONGSWORD'],
+    handleDirAbility: (api, scene, attacker, direction, currentTime, victim) => {
         if (attacker.variant === 'DAGGER') {
             if (direction === 'up') tryDaggerFlurry(api, scene, attacker, currentTime);
             else if (direction === 'down') tryDaggerDive(api, scene, attacker, currentTime);
@@ -1310,9 +1313,9 @@ export default {
         else tryLunge(api, scene, attacker, direction, currentTime);
         if (attacker.sheathed && attacker.attackSequence !== sequence) setSheathed(attacker, false);
     },
-    handleNeutralSpecial: neutralSpecial,
-    variantNeutralSpecials: { LONGSWORD: sheathe, DAGGER: quickstep },
-    handleDirSpecialAttack: (api, scene, attacker, victim) => {
+    handleNeutralAbility: neutralAbility,
+    variantNeutralAbilities: { LONGSWORD: sheathe, DAGGER: quickstep },
+    handleDirAbilityAttack: (api, scene, attacker, victim) => {
         // Dashing through a plank damages it once per dash, near the victim or not.
         let dashPlankDamage;
         if (attacker.variant === 'DAGGER') {
@@ -1327,10 +1330,10 @@ export default {
         if (api.distanceBetween(attacker, victim) > 150) return;
         if (attacker.variant !== 'DAGGER') lungePush(api, scene, attacker, victim, 'swordatkthird');
     },
-    handleHorizantalTilt: unlessSheathed((api, scene, attacker, victim) =>
-        tilt(api, scene, attacker, victim, 0.6, 1, 600)),
-    handleDownTilt: unlessSheathed((api, scene, attacker, victim) =>
-        tilt(api, scene, attacker, victim, 0, 2, 300)),
-    handleUpTilt: unlessSheathed((api, scene, attacker, victim) =>
-        tilt(api, scene, attacker, victim, 0, 0.88, 300))
+    handleHorizantalLightAttack: unlessSheathed((api, scene, attacker, victim) =>
+        lightAttack(api, scene, attacker, victim, 0.6, 1, 600)),
+    handleDownLightAttack: unlessSheathed((api, scene, attacker, victim) =>
+        lightAttack(api, scene, attacker, victim, 0, 2, 300)),
+    handleUpLightAttack: unlessSheathed((api, scene, attacker, victim) =>
+        lightAttack(api, scene, attacker, victim, 0, 0.88, 300))
 };

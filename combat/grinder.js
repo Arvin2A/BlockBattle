@@ -77,7 +77,7 @@ export function grindTick(api, scene, attacker, victim, lastContactAt, {
     blockCost = 0.02,
     blockedBuildsContact = true,
     reboundOnBlock = false,
-    special = false,
+    ability = false,
     extraReach = 0,
     upwardScale = UPWARD_RANGE_SCALE,
     sound = 'anyhit',
@@ -103,7 +103,7 @@ export function grindTick(api, scene, attacker, victim, lastContactAt, {
     setGrindFloat(scene, attacker, true, float);
 
     const now = scene.time.now;
-    if (blocksHit(scene, victim, attacker, chipDamage, { minCost: blockCost, rebound: reboundOnBlock, special })) {
+    if (blocksHit(scene, victim, attacker, chipDamage, { minCost: blockCost, rebound: reboundOnBlock, ability })) {
         if (!blockedBuildsContact) return 0;
         if (lastContactAt > 0) {
             return now - lastContactAt;
@@ -137,13 +137,13 @@ export function grindExplosion(api, scene, attacker, victim, {
     direction = null,
     ranged = false,
     shieldCost = null,
-    special = false
+    ability = false
 } = {}) {
     api.landHit(scene, attacker, victim, {
         direction,
         ranged,
         shieldCost,
-        special,
+        ability,
         damage,
         plankDamage: 0,
         hitstun,

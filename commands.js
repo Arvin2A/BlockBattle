@@ -35,7 +35,7 @@ function groundTraction(player) {
 }
 
 function decelerate(player) {
-    if (player.isUsingSideSpecial) return;
+    if (player.isUsingSideAbility) return;
     if (player.scene && player.scene.time.now < (player.deathRayUntil ?? 0)) return;
     let vx = player.body.velocity.x;
 
@@ -63,7 +63,7 @@ function move(player, direction) {
     }
     player.horizontalMovementActive = true;
     player.lastMoveX = direction;
-    if (!player.isUsingSideSpecial && !isAirDodging(player) && !inBlockPush(player)) steer(player, direction);
+    if (!player.isUsingSideAbility && !isAirDodging(player) && !inBlockPush(player)) steer(player, direction);
 }
 
 function steer(player, direction) {

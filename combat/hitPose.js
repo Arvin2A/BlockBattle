@@ -3,6 +3,7 @@
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
 import { kickSquash } from './squash.js';
+import { isHitFrozen } from './freezeState.js';
 
 export const HIT_POSE = {
     maxTilt: 18,
@@ -98,6 +99,7 @@ export function updateHitPose(scene, players) {
     const blend = 1 - Math.exp(-dt * HIT_POSE.response);
     for (const player of players) {
         if (!player?.active || !player.body) continue;
+        if (isHitFrozen(scene, player)) continue;
         if (leaningIntoAttack(player)) {
             player.spinSpeed = 0;
             continue;

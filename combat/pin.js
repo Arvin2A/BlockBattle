@@ -41,11 +41,11 @@ export function pinTarget(scene, player, target, {
         target.setVelocity(0, 0);
         if (flatten) target.flatSquash = { startedAt: scene.time.now, holdMs: pinMs };
         if (!extendCooldown) return;
-        player.nextSideSpecialTime = Math.max(
-            player.nextSideSpecialTime,
-            pinnedUntil + player.dirSpecialCooldown
+        player.nextSideAbilityTime = Math.max(
+            player.nextSideAbilityTime,
+            pinnedUntil + player.dirAbilityCooldown
         );
-        player.sideSpecialCooldownDuration = player.nextSideSpecialTime - scene.time.now;
+        player.sideAbilityCooldownDuration = player.nextSideAbilityTime - scene.time.now;
     };
     if (grounded) startPin();
 

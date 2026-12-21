@@ -2,12 +2,13 @@
 // Original source: https://github.com/Arvin2A/BlockBattle
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
-import { SIDE_SPECIAL_POWER } from '../gameSettings.js';
+import { SIDE_ABILITY_POWER } from '../gameSettings.js';
 import { planksLastForever } from '../modifiers.js';
 import { trackGrindHitbox } from '../combat/hitDebug.js';
 import { isGrounded, pinTarget } from '../combat/pin.js';
 import { smackAftermath, smackHitSpec } from '../combat/universalMoves.js';
 import { blockStyle, stopBlock } from '../combat/block.js';
+import { hitFreezeRemaining, isHitFrozen } from '../combat/freezeState.js';
 
 function attackAnim(attacker) {
     if (attacker.variant === 'SLEDGEHAMMER') {
@@ -21,17 +22,17 @@ function attack(api, scene, attacker, victim) {
     tryAttack3(api, scene, attacker, victim, animKey, animKey);
 }
 
-// No tilt sheet yet, so tilts reuse the swing sprite; the swosh is what gives them away.
-// SLEDGEHAMMER has no tilts: tilting just does his normal swing.
-function tilt(api, scene, attacker, victim, xMul, yMul, kbTime) {
+// No light attack sheet yet, so light attacks reuse the swing sprite; the swosh is what gives them away.
+// SLEDGEHAMMER has no light attacks: the light attack input just does his normal swing.
+function lightAttack(api, scene, attacker, victim, xMul, yMul, kbTime) {
     if (attacker.variant === 'SLEDGEHAMMER') return attack(api, scene, attacker, victim);
-    api.tiltAttack(scene, attacker, victim, {
+    api.lightAttack(scene, attacker, victim, {
         animKey: 'hammeratk', kb: 0.035, xMul, yMul,
         range: 120, freeze: 80, sfx: 'swosh', kbTime
     });
 }
 
-const neutralSpecial = () => {};
+const neutralAbility = () => {};
 function destroyPlank(api, scene, plank) {
     if (!plank.active) return;
     plank.expireEvent?.remove(false);
@@ -368,24 +369,24 @@ function tryAttack3(api, scene, attacker, target, animKey, thirdAnimKey) {
 const REPAIR_HEAL = 0.0475;
 function tryRepair(api, scene, player, target, direction, currentTime) {
     const dtapDelay = 250;
-    const repairCD = player.dirSpecialCooldown;
+    const repairCD = player.dirAbilityCooldown;
     if (player.hitstun || player.freeze) return;
-    if (currentTime < player.nextSideSpecialTime) return;
+    if (currentTime < player.nextSideAbilityTime) return;
 
     if (currentTime - player.lastTap[direction] < dtapDelay || player.isBot) {
 
-        player.isUsingSideSpecial = true;
-        player.hasHitSideSpecial = false;
+        player.isUsingSideAbility = true;
+        player.hasHitSideAbility = false;
 
         // One heal swing covers all 3 hits; the hits themselves are invisible.
         api.setAttackSprite(player, "hammeratkheal");
-        player.isUsingSideSpecial = false;
+        player.isUsingSideAbility = false;
 
         const spawnRepairBox = () => api.spawnHealFlash(scene, player);
 
         const repairStrike = () => {
             scene.sound.play("repair");
-            api.pushAttack(scene, player, target, null, { special: true });
+            api.pushAttack(scene, player, target, null, { ability: true });
             player.KBmultiplier -= REPAIR_HEAL;
             spawnRepairBox();
         };
@@ -400,13 +401,13 @@ function tryRepair(api, scene, player, target, direction, currentTime) {
                 });
             });
         });
-        api.startSideSpecialCooldown(player, currentTime, repairCD);
+        api.startSideAbilityCooldown(player, currentTime, repairCD);
     }
 
     player.lastTap[direction] = currentTime;
 }
 // Quickslam's first hit pops the target straight up for the follow-up jump.
-const QUICKSLAM_POWER = SIDE_SPECIAL_POWER;
+const QUICKSLAM_POWER = SIDE_ABILITY_POWER;
 const QUICKSLAM2_HITSTUN_MS = 400 * 1.3 * 1.2;
 function quickslamLaunchUp({ attacker, kb, damageScale, grounded, side }) {
     let dirY;
@@ -449,14 +450,14 @@ function quickslamDash(api, scene, attacker, target, animKey = 'sledgehammerquic
     attacker.quickslamJumpTarget = null;
     api.setAttackSprite(attacker, animKey);
     attacker.atk.anims.pause(attacker.atk.anims.currentAnim.frames[QUICKSLAM_DASH.riseFrame]);
-    attacker.isUsingSideSpecial = true;
+    attacker.isUsingSideAbility = true;
     attacker.afterimage = true;
     attacker.invincibleUntil = Math.max(attacker.invincibleUntil ?? 0, scene.time.now + QUICKSLAM_INVINCIBLE_MS.dash);
     attacker.lastDir = { x: dirX, y: 0 };
     attacker.setVelocityX(dirX * QUICKSLAM_DASH.speed);
     scene.time.delayedCall(QUICKSLAM_DASH.ms, () => {
         if (!attacker.active) return;
-        attacker.isUsingSideSpecial = false;
+        attacker.isUsingSideAbility = false;
         attacker.afterimage = false;
         if (attacker.attackSequence !== sequence) return;
         if (attacker.hitstun) {
@@ -502,7 +503,7 @@ function quickslamBlockedSmack(api, scene, attacker, target, penaltyBefore) {
     if (blockStyle(target, 'fullyNegates')) return false;
     attacker.blockPenaltyUntil = penaltyBefore;
     stopBlock(scene, target);
-    if (!api.landHit(scene, attacker, target, { special: true, ...smackHitSpec(), unblockable: true })) return false;
+    if (!api.landHit(scene, attacker, target, { ability: true, ...smackHitSpec(), unblockable: true })) return false;
     smackAftermath(scene, target, attacker.quickslamDirX || attacker.lastDir.x || 1, target.body.bottom);
     return true;
 }
@@ -514,7 +515,7 @@ function quickslamStrike(api, scene, attacker, target, firstCheck) {
     let laterChecks = {};
     if (!firstCheck) laterChecks = { plankDamage: 0, noGrassCut: true };
     const hit = api.strike(scene, attacker, target, {
-        special: true,
+        ability: true,
         range: 150,
         bypass: { ignoreCanAttack: true, hitbox: { length: 150, width: 100, back: 30 } },
         damage: 0.25 * QUICKSLAM_POWER,
@@ -619,12 +620,12 @@ function quickslamFollowUp(api, scene, attacker) {
     const endY = () => target.y - QUICKSLAM_LEAP.above;
     const movement = { progress: 0 };
     const originalGravity = attacker.body.allowGravity;
-    const wasUsingSideSpecial = attacker.isUsingSideSpecial;
+    const wasUsingSideAbility = attacker.isUsingSideAbility;
     const wasDecelerating = attacker.willDecelerate;
 
     attacker.setVelocity(0, 0);
     attacker.body.allowGravity = false;
-    attacker.isUsingSideSpecial = true;
+    attacker.isUsingSideAbility = true;
     attacker.willDecelerate = false;
     attacker.invincibleUntil = Math.max(attacker.invincibleUntil ?? 0, scene.time.now + QUICKSLAM_INVINCIBLE_MS.followUp);
 
@@ -648,7 +649,7 @@ function quickslamFollowUp(api, scene, attacker) {
             attacker.setPosition(endX(), endY());
             attacker.setVelocity(0, 0);
             attacker.body.allowGravity = originalGravity;
-            attacker.isUsingSideSpecial = wasUsingSideSpecial;
+            attacker.isUsingSideAbility = wasUsingSideAbility;
             attacker.willDecelerate = wasDecelerating;
             quickslam2(api, scene, attacker, target);
 
@@ -680,7 +681,7 @@ function quickslam2(api, scene, attacker, target, animKey = 'sledgehammerquicksl
             return;
         }
         const hit = api.landHit(scene, attacker, target, {
-            special: true,
+            ability: true,
             unblockable: true,
             direction: aimAt(attacker, target),
             damage: 0.25 * QUICKSLAM_POWER,
@@ -752,7 +753,7 @@ function sledgeDownSlamImpact(api, scene, attacker, facing) {
         let hitstun = SLEDGE_DOWN_SLAM.hitstun;
         if (grounded) hitstun = SLEDGE_DOWN_SLAM.pancakeMs;
         const landed = api.strike(scene, attacker, foe, {
-            special: true,
+            ability: true,
             singleTarget: true,
             plankDamage,
             range: WHIRLWIND.range + WHIRLWIND.extraDownReach,
@@ -783,13 +784,13 @@ function sledgeDownSlamImpact(api, scene, attacker, facing) {
 }
 
 function trySledgeDownSlam(api, scene, attacker, target, currentTime) {
-    if (attacker.hitstun || attacker.freeze || attacker.sledgeDiving || currentTime < attacker.nextSideSpecialTime) return;
-    api.startSideSpecialCooldown(attacker, currentTime, attacker.dirSpecialCooldown);
+    if (attacker.hitstun || attacker.freeze || attacker.sledgeDiving || currentTime < attacker.nextSideAbilityTime) return;
+    api.startSideAbilityCooldown(attacker, currentTime, attacker.dirAbilityCooldown);
     const facing = Math.sign(attacker.lastDir.x) || attacker.facingX || 1;
     const startedAt = scene.time.now;
     attacker.lastDir = { x: facing, y: 0 };
     attacker.sledgeDiving = true;
-    attacker.isUsingSideSpecial = true;
+    attacker.isUsingSideAbility = true;
     attacker.invincibleUntil = Math.max(attacker.invincibleUntil ?? 0, startedAt + SLEDGE_DOWN_SLAM.maxDiveMs);
     api.setAttackSprite(attacker, 'sledgehammerquickslam2');
     attacker.atk.anims.pause(attacker.atk.anims.currentAnim.frames[0]);
@@ -799,7 +800,7 @@ function trySledgeDownSlam(api, scene, attacker, target, currentTime) {
         done = true;
         removeDive();
         attacker.sledgeDiving = false;
-        attacker.isUsingSideSpecial = false;
+        attacker.isUsingSideAbility = false;
         if (!attacker.active) return;
         attacker.invincibleUntil = scene.time.now + SLEDGE_DOWN_SLAM.invincibleAfterMs;
         attacker.setVelocity(0, -SLEDGE_DOWN_SLAM.selfRebound);
@@ -880,8 +881,8 @@ function whirlwindShape(player) {
 
 function trySledgeWhirlwind(api, scene, player, victim, currentTime) {
     if (player.hitstun || player.freeze || player.sledgeWhirling) return;
-    if (currentTime < player.nextSideSpecialTime) return;
-    api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
+    if (currentTime < player.nextSideAbilityTime) return;
+    api.startSideAbilityCooldown(player, currentTime, player.dirAbilityCooldown);
     const facing = player.lastDir.x || player.facingX || 1;
     const lastHitMs = WHIRLWIND.firstHitMs + WHIRLWIND.hitEveryMs * (WHIRLWIND.hits - 1);
     const riseMs = lastHitMs + WHIRLWIND.endAfterLastHitMs;
@@ -895,8 +896,8 @@ function trySledgeWhirlwind(api, scene, player, victim, currentTime) {
 
     player.whirlwindSequence = sequence;
     player.sledgeWhirling = true;
-    player.isUsingSideSpecial = true;
-    player.hasHitSideSpecial = true;
+    player.isUsingSideAbility = true;
+    player.hasHitSideAbility = true;
     player.canAttack = false;
     player.lastDir = { x: facing, y: 0 };
     player.aimLock = { x: facing, y: 0 };
@@ -919,7 +920,7 @@ function trySledgeWhirlwind(api, scene, player, victim, currentTime) {
         twirl.destroy();
         [...carried.keys()].forEach(release);
         player.sledgeWhirling = false;
-        player.isUsingSideSpecial = false;
+        player.isUsingSideAbility = false;
         player.canAttack = true;
         player.aimLock = null;
         player.atkAngleOverride = null;
@@ -932,7 +933,7 @@ function trySledgeWhirlwind(api, scene, player, victim, currentTime) {
         if (!player.hitstun) player.setVelocity(0, 0);
     };
     const finishAfterFreeze = () => {
-        const frozenFor = (scene.hitFreezeUntil ?? 0) - scene.time.now;
+        const frozenFor = hitFreezeRemaining(scene, player);
         if (frozenFor > 0) {
             scene.time.delayedCall(frozenFor + WHIRLWIND.endAfterLastHitMs, finishAfterFreeze);
             return;
@@ -977,7 +978,7 @@ function trySledgeWhirlwind(api, scene, player, victim, currentTime) {
         let plankDamage = spec.plankDamage;
         for (const foe of api.getEnemies(scene, player).filter(inWhirlReach)) {
             api.strike(scene, player, foe, {
-                special: true,
+                ability: true,
                 ...spec,
                 plankDamage,
                 range: whirlRange,
@@ -998,7 +999,7 @@ function trySledgeWhirlwind(api, scene, player, victim, currentTime) {
             if (!api.attackIsElligible(player, foe, whirlRange, { ...whirlBypass, silent: true })) continue;
             catchTries.set(foe, scene.time.now + WHIRLWIND.hitEveryMs);
             api.strike(scene, player, foe, {
-                special: true,
+                ability: true,
                 ...carrySpec,
                 range: whirlRange,
                 bypass: whirlBypass,
@@ -1008,7 +1009,7 @@ function trySledgeWhirlwind(api, scene, player, victim, currentTime) {
         }
     };
     const removeUpdate = api.addSceneUpdateListener(scene, (time, delta) => {
-        if (!stillWhirling() || scene.hitFreezeUntil > scene.time.now) return;
+        if (!stillWhirling() || isHitFrozen(scene, player)) return;
         if (!player.active || player.hitstun || scene.time.now - startedAt > lastHitMs + 1000) {
             finish();
             return;
@@ -1140,7 +1141,7 @@ function malletDashStop(api, scene, player, victim, aim, stop, dashState) {
     } else {
         specPart = MALLET_DASH.hit;
     }
-    const spec = { special: true, ...specPart, direction: aim };
+    const spec = { ability: true, ...specPart, direction: aim };
     const carried = dashState.carried;
     if (carried) {
         carryMalletVictim(scene, player, carried, aim);
@@ -1164,8 +1165,8 @@ function malletDashStop(api, scene, player, victim, aim, stop, dashState) {
 
 function tryMalletDash(api, scene, player, victim, direction, currentTime) {
     if (player.hitstun || player.freeze || player.malletDashing) return;
-    if (currentTime < player.nextSideSpecialTime) return;
-    api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
+    if (currentTime < player.nextSideAbilityTime) return;
+    api.startSideAbilityCooldown(player, currentTime, player.dirAbilityCooldown);
     const dirX = player.lastDir.x || player.facingX || 1;
     let dirY;
     if (direction === 'up') {
@@ -1178,8 +1179,8 @@ function tryMalletDash(api, scene, player, victim, direction, currentTime) {
     const dashState = { carried: null, swingSequence: null, flipY: dirY > 0, endHolding: false };
     player.malletDashSequence = sequence;
     player.malletDashing = true;
-    player.isUsingSideSpecial = true;
-    player.hasHitSideSpecial = true;
+    player.isUsingSideAbility = true;
+    player.hasHitSideAbility = true;
     player.afterimage = true;
     player.lastDir = { x: dirX, y: 0 };
     player.aimLock = { x: dirX, y: 0 };
@@ -1207,7 +1208,7 @@ function tryMalletDash(api, scene, player, victim, direction, currentTime) {
         releaseMalletVictim(dashState.carried);
         dashState.carried = null;
         player.malletDashing = false;
-        player.isUsingSideSpecial = false;
+        player.isUsingSideAbility = false;
         player.afterimage = false;
         player.atkAngleOverride = null;
         player.aimLock = null;
@@ -1242,10 +1243,10 @@ function tryMalletDash(api, scene, player, victim, direction, currentTime) {
 
 function tryQuickslam(api, scene, attacker, target, direction, currentTime) {
     const dtapDelay = 250;
-    const slamCD = attacker.dirSpecialCooldown;
+    const slamCD = attacker.dirAbilityCooldown;
 
     if (attacker.hitstun || attacker.freeze) return;
-    if (currentTime < attacker.nextSideSpecialTime) return;
+    if (currentTime < attacker.nextSideAbilityTime) return;
 
     if (currentTime - attacker.lastTap[direction] < dtapDelay || attacker.isBot) {
         if (direction === 'left') {
@@ -1254,7 +1255,7 @@ function tryQuickslam(api, scene, attacker, target, direction, currentTime) {
             attacker.quickslamDirX = 1;
         }
         quickslamDash(api, scene, attacker, target);
-        api.startSideSpecialCooldown(attacker, currentTime, slamCD);
+        api.startSideAbilityCooldown(attacker, currentTime, slamCD);
     }
     attacker.lastTap[direction] = currentTime;
 }
@@ -1262,7 +1263,7 @@ function tryQuickslam(api, scene, attacker, target, direction, currentTime) {
 function sledgeAttackBusy(player) {
     if (player.variant !== 'SLEDGEHAMMER') return false;
     return Boolean(player.isAttacking || player.sledgeSwingBusy || player.sledgeWhirling || player.sledgeDiving ||
-        player.whiffRecovery || player.isUsingSideSpecial);
+        player.whiffRecovery || player.isUsingSideAbility);
 }
 
 export default {
@@ -1289,9 +1290,9 @@ export default {
         hammeratkheal: { x: -6, y: -5 }
     },
     handleAttack: attack,
-    upSpecialVariants: ['MALLET', 'SLEDGEHAMMER'],
-    downSpecialVariants: ['MALLET', 'SLEDGEHAMMER'],
-    handleDirSpecial: (api, scene, attacker, direction, currentTime, victim) => {
+    upAbilityVariants: ['MALLET', 'SLEDGEHAMMER'],
+    downAbilityVariants: ['MALLET', 'SLEDGEHAMMER'],
+    handleDirAbility: (api, scene, attacker, direction, currentTime, victim) => {
         if (attacker.variant !== 'SLEDGEHAMMER') {
             if (direction === 'up' || direction === 'down') return tryMalletDash(api, scene, attacker, victim, direction, currentTime);
             return tryRepair(api, scene, attacker, victim, direction, currentTime);
@@ -1300,15 +1301,15 @@ export default {
         if (direction === 'down') return trySledgeDownSlam(api, scene, attacker, victim, currentTime);
         return tryQuickslam(api, scene, attacker, victim, direction, currentTime);
     },
-    handleNeutralSpecial: neutralSpecial,
-    variantNeutralSpecials: {
+    handleNeutralAbility: neutralAbility,
+    variantNeutralAbilities: {
         MALLET: steelPlank,
         SLEDGEHAMMER: steelPlank
     },
-    handleHorizantalTilt: (api, scene, attacker, victim) =>
-        tilt(api, scene, attacker, victim, 0.6, 1, 600),
-    handleDownTilt: (api, scene, attacker, victim) =>
-        tilt(api, scene, attacker, victim, 0, 2, 300),
-    handleUpTilt: (api, scene, attacker, victim) =>
-        tilt(api, scene, attacker, victim, 0, 0.88, 300)
+    handleHorizantalLightAttack: (api, scene, attacker, victim) =>
+        lightAttack(api, scene, attacker, victim, 0.6, 1, 600),
+    handleDownLightAttack: (api, scene, attacker, victim) =>
+        lightAttack(api, scene, attacker, victim, 0, 2, 300),
+    handleUpLightAttack: (api, scene, attacker, victim) =>
+        lightAttack(api, scene, attacker, victim, 0, 0.88, 300)
 };

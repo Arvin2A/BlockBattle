@@ -20,8 +20,8 @@ const SCREEN_SHAKE = { DEFAULT: 1, REDUCED: 0.4, NONE: 0 };
 const SCREEN_SHAKE_OPTIONS = Object.keys(SCREEN_SHAKE);
 const ATTACK_TRIGGERS = ['BOTH', 'CHARGE ATKS', 'LIGHT ATKS'];
 const ACTION_KEYBINDS = {
-    EQR: { attack: 'E', special: 'Q', block: 'R' },
-    JKL: { attack: 'J', special: 'K', block: 'L' }
+    EQR: { attack: 'E', ability: 'Q', block: 'R' },
+    JKL: { attack: 'J', ability: 'K', block: 'L' }
 };
 export const ACTION_KEYBIND_OPTIONS = Object.keys(ACTION_KEYBINDS);
 const SCROLL = { visibleRows: 4, rowGap: 72 };
@@ -107,7 +107,7 @@ export function actionKeyInMatch(game, code) {
 
 function actionKeybindHint(option) {
     const keys = getActionKeys(option);
-    return `ATK ${keys.attack}  SPEC ${keys.special}  BLOCK ${keys.block}`;
+    return `ATK ${keys.attack}  ABIL ${keys.ability}  BLOCK ${keys.block}`;
 }
 
 function hitParticlesLabel() {

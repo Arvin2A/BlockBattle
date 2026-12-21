@@ -2,13 +2,14 @@
 // Original source: https://github.com/Arvin2A/BlockBattle
 // Licensed under the GNU GPL v3 only. See LICENSE.
 
-import { SIDE_SPECIAL_POWER } from '../gameSettings.js';
+import { SIDE_ABILITY_POWER } from '../gameSettings.js';
 import { applySkin } from '../combat/skins.js';
 import { kickSquash } from '../combat/squash.js';
 import { FLAT_SQUASH } from '../combat/universalMoves.js';
+import { hitFreezeRemaining, isHitFrozen } from '../combat/freezeState.js';
 
-function tilt(api, scene, attacker, victim, xMul, yMul, kbTime) {
-    api.tiltAttack(scene, attacker, victim, {
+function lightAttack(api, scene, attacker, victim, xMul, yMul, kbTime) {
+    api.lightAttack(scene, attacker, victim, {
         animKey: 'slateatktilt', kb: 0.035, xMul, yMul,
         range: 150, freeze: 80, sfx: 'swosh', kbTime
     });
@@ -162,7 +163,7 @@ function updateRockfall(api, scene, player) {
         const fallPower = Math.min(1, Math.max(0, (player.y - player.rockfallStartY) / ROCKFALL.fullFallPx));
         const fallScale = 1 + (ROCKFALL.maxFallKnockbackScale - 1) * fallPower;
         const landed = api.landHit(scene, player, enemy, {
-            special: true,
+            ability: true,
             ...ROCKFALL.hit,
             direction: { x: 0, y: 1 },
             landPush: { side, ratio: ROCKFALL.launch.groundPush },
@@ -255,8 +256,8 @@ function facingOf(player) {
 
 function tryPlungeDash(api, scene, player, target, direction, currentTime) {
     if (player.isPlunging || player.isPlungeDashing || player.hitstun || player.freeze) return;
-    if (currentTime < player.nextSideSpecialTime) return;
-    api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
+    if (currentTime < player.nextSideAbilityTime) return;
+    api.startSideAbilityCooldown(player, currentTime, player.dirAbilityCooldown);
 
     const dirX = facingOf(player);
     let dirY;
@@ -269,7 +270,7 @@ function tryPlungeDash(api, scene, player, target, direction, currentTime) {
     const sequence = (player.attackSequence ?? 0) + 1;
     player.attackSequence = sequence;
     player.isPlungeDashing = true;
-    player.isUsingSideSpecial = true;
+    player.isUsingSideAbility = true;
     player.straightDash = true;
     player.isAttacking = true;
     player.afterimage = true;
@@ -304,7 +305,7 @@ function tryPlungeDash(api, scene, player, target, direction, currentTime) {
             api.attackIsElligible(player, enemy, PLUNGE_BLADE_HIT.range, { ...bypass, silent: true, showHitbox: true }));
         if (!foe) return;
         tried = true;
-        landed = api.strike(scene, player, foe, { special: true, ...PLUNGE_BLADE_HIT, bypass, direction: aim, singleTarget: true });
+        landed = api.strike(scene, player, foe, { ability: true, ...PLUNGE_BLADE_HIT, bypass, direction: aim, singleTarget: true });
         if (landed) {
             markPlunged(scene, foe);
             api.clearQueuedStunTimers(scene, player, foe);
@@ -320,7 +321,7 @@ function tryPlungeDash(api, scene, player, target, direction, currentTime) {
         player.body.setAllowGravity(true);
         player.isPlungeDashing = false;
         player.straightDash = false;
-        player.isUsingSideSpecial = false;
+        player.isUsingSideAbility = false;
         player.afterimage = false;
         if (player.attackSequence === sequence) player.isAttacking = false;
         if (!player.hitstun) {
@@ -351,7 +352,7 @@ function bounceOffBlock(scene, player, dirX) {
 function plungeHit(api, scene, attacker, target, dirX, spec) {
     const bypass = { ignoreCanAttack: true, direction: { x: dirX, y: 0 }, verticalReach: { up: SLIDE_UP_REACH, down: Infinity } };
     if (!api.attackIsElligible(attacker, target, spec.range, { ...bypass, silent: true, showHitbox: true })) return null;
-    return api.strike(scene, attacker, target, { special: true, ...spec, power: SIDE_SPECIAL_POWER, bypass, direction: bypass.direction });
+    return api.strike(scene, attacker, target, { ability: true, power: SIDE_ABILITY_POWER, ...spec, bypass, direction: bypass.direction });
 }
 
 const PLUNGED_MS = 2500 / 1.5 + 1000;
@@ -371,8 +372,36 @@ const GROUND_SLIDE = {
     speedScale: 2,
     accelMs: 90,
     durationScale: 0.5,
-    bladeKnockbackX: 1.3
+    skewer: {
+        startFrame: 12,
+        carryDistance: 80,
+        holdMs: 150,
+        hit: {
+            damage: 0.07,
+            plankDamage: 0.08,
+            hitstun: 300,
+            hitstunGrowth: false,
+            hitFreeze: 50,
+            sound: 'plunge',
+            noDeathRay: true,
+            resetCombo: false
+        }
+    }
 };
+
+function carrySkewered(scene, player, foe, dirX) {
+    foe.body.setAllowGravity(false);
+    foe.setVelocity(0, 0);
+    foe.setPosition(player.x + dirX * GROUND_SLIDE.skewer.carryDistance, player.y);
+    foe.hitstunUntil = Math.max(foe.hitstunUntil ?? 0, scene.time.now + GROUND_SLIDE.skewer.holdMs);
+    foe.willDecelerate = false;
+    foe.crashImmuneUntil = scene.time.now + GROUND_SLIDE.skewer.holdMs;
+    player.crashImmuneUntil = scene.time.now + GROUND_SLIDE.skewer.holdMs;
+}
+
+function dropSkewered(foe) {
+    if (foe?.body) foe.body.setAllowGravity(true);
+}
 
 function groundSlideRocks(dirX) {
     const { firstDegrees, keep, firstMs, faster, snapBelowDegrees } = GROUND_SLIDE.rock;
@@ -469,10 +498,10 @@ function updatePlungeMovement(api, scene, player) {
 
 function tryPlunge(api, scene, player, target, direction, currentTime) {
     const dtapDelay = 250;
-    const pullCD = player.dirSpecialCooldown;
+    const pullCD = player.dirAbilityCooldown;
 
     if (player.isPlunging || player.isPlungeDashing || player.hitstun || player.freeze) return;
-    if (currentTime < player.nextSideSpecialTime) return;
+    if (currentTime < player.nextSideAbilityTime) return;
 
     if (
         currentTime - player.lastTap[direction] >= dtapDelay &&
@@ -482,7 +511,7 @@ function tryPlunge(api, scene, player, target, direction, currentTime) {
         return;
     }
 
-    api.startSideSpecialCooldown(player, currentTime, pullCD);
+    api.startSideAbilityCooldown(player, currentTime, pullCD);
     player.attackBypassesHitstun = false;
     player.isAttacking = true;
     player.attackSequence = (player.attackSequence ?? 0) + 1;
@@ -517,10 +546,21 @@ function startSlide(api, scene, player, target, dirX, fromGround) {
     player.atk.setVisible(false);
 
     let bladeHit = PLUNGE_BLADE_HIT;
+    let hitStartFrame = PLUNGE_FRAMES.bladeOut;
     if (fromGround) {
-        const knockback = { ...PLUNGE_BLADE_HIT.knockback, x: PLUNGE_BLADE_HIT.knockback.x * GROUND_SLIDE.bladeKnockbackX };
-        bladeHit = { ...PLUNGE_BLADE_HIT, knockback };
+        bladeHit = { range: PLUNGE_BLADE_HIT.range, ...GROUND_SLIDE.skewer.hit, power: 1 };
+        hitStartFrame = GROUND_SLIDE.skewer.startFrame;
     }
+    let skewered = null;
+    const releaseSkewered = () => {
+        const foe = skewered;
+        skewered = null;
+        dropSkewered(foe);
+        if (!foe?.active || player.hitstun) return;
+        api.landHit(scene, player, foe, { ability: true, ...PLUNGE_BLADE_HIT, power: SIDE_ABILITY_POWER, direction: { x: dirX, y: 0 } });
+        markPlunged(scene, foe);
+        api.clearQueuedStunTimers(scene, player, foe);
+    };
     const hits = { blade: false };
     const tried = { blade: false };
     const tryHit = (key, spec) => {
@@ -549,11 +589,25 @@ function startSlide(api, scene, player, target, dirX, fromGround) {
         if (!(frame >= 0)) return;
 
         player.plungeBladeOut = frame >= PLUNGE_FRAMES.bladeOut && frame < PLUNGE_FRAMES.bladeIn;
+        const bladeHits = frame >= hitStartFrame && frame < PLUNGE_FRAMES.bladeIn;
 
-        if (frame < PLUNGE_FRAMES.bladeOut) return;
-        if (player.plungeBladeOut) {
+        if (skewered) {
+            if (bladeHits && !player.hitstun && skewered.active) {
+                carrySkewered(scene, player, skewered, dirX);
+            } else {
+                releaseSkewered();
+            }
+        }
+
+        if (frame < hitStartFrame) return;
+        if (bladeHits) {
             if (tryHit('blade', bladeHit)) {
-                markPlunged(scene, target);
+                if (fromGround) {
+                    skewered = target;
+                    carrySkewered(scene, player, target, dirX);
+                } else {
+                    markPlunged(scene, target);
+                }
                 api.clearQueuedStunTimers(scene, player, target);
             }
         } else {
@@ -570,6 +624,7 @@ function startSlide(api, scene, player, target, dirX, fromGround) {
     const zoom = () => {
         const ramp = Phaser.Math.Easing.Quadratic.In(Math.min(1, (scene.time.now - slideStartedAt) / GROUND_SLIDE.accelMs));
         player.setVelocityX(dirX * plungeSpeed(api, player) * GROUND_SLIDE.speedScale * ramp);
+        player.crashImmuneUntil = scene.time.now + GROUND_SLIDE.skewer.holdMs;
     };
     if (fromGround) scene.events.on('postupdate', zoom);
 
@@ -584,6 +639,8 @@ function startSlide(api, scene, player, target, dirX, fromGround) {
         if (finished) return;
         finished = true;
         removePlungeUpdate();
+        dropSkewered(skewered);
+        skewered = null;
         scene.events.off('postupdate', zoom);
         scene.events.off('shutdown', finishPlunge);
         player.afterimage = false;
@@ -949,8 +1006,8 @@ const DUST_TOP_DEVIL = {
 
 function tryDustTopDevil(api, scene, player, victim, currentTime) {
     if (player.hitstun || player.freeze || player.dustTopSpinning) return;
-    if (currentTime < player.nextSideSpecialTime) return;
-    api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
+    if (currentTime < player.nextSideAbilityTime) return;
+    api.startSideAbilityCooldown(player, currentTime, player.dirAbilityCooldown);
     const spin = DUST_TOP_DEVIL;
     const facing = player.lastDir.x || player.facingX || 1;
     const lastHitMs = spin.firstHitMs + spin.hitEveryMs * (spin.hits - 1);
@@ -964,8 +1021,8 @@ function tryDustTopDevil(api, scene, player, victim, currentTime) {
 
     player.dustTopSequence = sequence;
     player.dustTopSpinning = true;
-    player.isUsingSideSpecial = true;
-    player.hasHitSideSpecial = true;
+    player.isUsingSideAbility = true;
+    player.hasHitSideAbility = true;
     player.canAttack = false;
     player.lastDir = { x: facing, y: 0 };
     player.aimLock = { x: facing, y: 0 };
@@ -992,7 +1049,7 @@ function tryDustTopDevil(api, scene, player, victim, currentTime) {
         whirr.destroy();
         [...carried.keys()].forEach(release);
         player.dustTopSpinning = false;
-        player.isUsingSideSpecial = false;
+        player.isUsingSideAbility = false;
         player.canAttack = true;
         player.aimLock = null;
         player.body.setAllowGravity(true);
@@ -1001,7 +1058,7 @@ function tryDustTopDevil(api, scene, player, victim, currentTime) {
         if (!player.hitstun) player.setVelocity(0, 0);
     };
     const finishAfterFreeze = () => {
-        const frozenFor = (scene.hitFreezeUntil ?? 0) - scene.time.now;
+        const frozenFor = hitFreezeRemaining(scene, player);
         if (frozenFor > 0) {
             scene.time.delayedCall(frozenFor + spin.endAfterLastHitMs, finishAfterFreeze);
             return;
@@ -1057,7 +1114,7 @@ function tryDustTopDevil(api, scene, player, victim, currentTime) {
         let plankDamage = spec.plankDamage;
         for (const foe of api.getEnemies(scene, player)) {
             api.strike(scene, player, foe, {
-                special: true,
+                ability: true,
                 ...spec,
                 plankDamage,
                 range: spinRange,
@@ -1078,7 +1135,7 @@ function tryDustTopDevil(api, scene, player, victim, currentTime) {
             if (!api.attackIsElligible(player, foe, spinRange, { ...spinBypass, silent: true })) continue;
             catchTries.set(foe, scene.time.now + spin.hitEveryMs);
             api.strike(scene, player, foe, {
-                special: true,
+                ability: true,
                 ...carrySpec,
                 range: spinRange,
                 bypass: spinBypass,
@@ -1088,7 +1145,7 @@ function tryDustTopDevil(api, scene, player, victim, currentTime) {
         }
     };
     const removeUpdate = api.addSceneUpdateListener(scene, (time, delta) => {
-        if (!stillSpinning() || scene.hitFreezeUntil > scene.time.now) return;
+        if (!stillSpinning() || isHitFrozen(scene, player)) return;
         if (!player.active || player.hitstun || scene.time.now - startedAt > lastHitMs + 1000) {
             finish();
             return;
@@ -1166,13 +1223,13 @@ function dustDevilOverlapsWall(scene, devil) {
 function tryDustDevilToss(api, scene, player, direction, currentTime) {
     if (player.hitstun || player.freeze || player.dustTopSpinning || player.dustDevilSummoning) return;
     if (player.dustDevil?.active) return;
-    if (currentTime < player.nextSideSpecialTime) return;
+    if (currentTime < player.nextSideAbilityTime) return;
     if (currentTime - player.lastTap[direction] >= DUST_DEVIL.doubleTapMs && !player.isBot) {
         player.lastTap[direction] = currentTime;
         return;
     }
     player.lastTap[direction] = 0;
-    api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
+    api.startSideAbilityCooldown(player, currentTime, player.dirAbilityCooldown);
     const config = DUST_DEVIL;
     let facing = 1;
     if (direction === 'left') facing = -1;
@@ -1197,8 +1254,8 @@ function tryDustDevilToss(api, scene, player, direction, currentTime) {
     whirr.play({ seek: config.sound.seek, rate: config.sound.rate, volume: config.sound.volume });
 
     player.dustDevilSummoning = true;
-    player.isUsingSideSpecial = true;
-    player.hasHitSideSpecial = true;
+    player.isUsingSideAbility = true;
+    player.hasHitSideAbility = true;
     player.canAttack = false;
     player.lastDir = { x: facing, y: 0 };
     player.aimLock = { x: facing, y: 0 };
@@ -1212,7 +1269,7 @@ function tryDustDevilToss(api, scene, player, direction, currentTime) {
         if (!summoning) return;
         summoning = false;
         player.dustDevilSummoning = false;
-        player.isUsingSideSpecial = false;
+        player.isUsingSideAbility = false;
         player.canAttack = true;
         player.aimLock = null;
         player.body.setAllowGravity(true);
@@ -1256,7 +1313,7 @@ function tryDustDevilToss(api, scene, player, direction, currentTime) {
         }
     };
     const grab = foe => api.strike(scene, player, foe, {
-        special: true,
+        ability: true,
         ...config.tick,
         range: config.catchBox.height,
         bypass,
@@ -1297,7 +1354,7 @@ function tryDustDevilToss(api, scene, player, direction, currentTime) {
     const removeUpdate = api.addSceneUpdateListener(scene, (time, delta) => {
         if (!devil.active) return;
         const now = scene.time.now;
-        if (scene.hitFreezeUntil > now) {
+        if (isHitFrozen(scene, player)) {
             pausedFor += delta;
             return;
         }
@@ -1441,8 +1498,8 @@ function spawnSinkhole(api, scene, player, x, feet) {
 
 function trySinkhole(api, scene, player, currentTime) {
     if (player.hitstun || player.freeze || player.sinkholeCrashing || player.dustTopSpinning || player.dustDevilSummoning) return;
-    if (currentTime < player.nextSideSpecialTime) return;
-    api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
+    if (currentTime < player.nextSideAbilityTime) return;
+    api.startSideAbilityCooldown(player, currentTime, player.dirAbilityCooldown);
     const config = SINKHOLE;
     const facing = player.lastDir.x || player.facingX || 1;
     const startedAt = scene.time.now;
@@ -1452,8 +1509,8 @@ function trySinkhole(api, scene, player, currentTime) {
     let done = false;
 
     player.sinkholeCrashing = true;
-    player.isUsingSideSpecial = true;
-    player.hasHitSideSpecial = true;
+    player.isUsingSideAbility = true;
+    player.hasHitSideAbility = true;
     player.canAttack = false;
     player.aimLock = { x: facing, y: 1 };
     player.atk.stop();
@@ -1470,7 +1527,7 @@ function trySinkhole(api, scene, player, currentTime) {
         done = true;
         removeUpdate();
         player.sinkholeCrashing = false;
-        player.isUsingSideSpecial = false;
+        player.isUsingSideAbility = false;
         player.canAttack = true;
         player.aimLock = null;
         player.body.setAllowGravity(true);
@@ -1501,7 +1558,7 @@ function trySinkhole(api, scene, player, currentTime) {
         let plankDamage = config.crash.plankDamage;
         for (const foe of api.getEnemies(scene, player)) {
             api.strike(scene, player, foe, {
-                special: true,
+                ability: true,
                 ...config.crash,
                 plankDamage,
                 range: config.crashBox.halfWidth,
@@ -1517,7 +1574,7 @@ function trySinkhole(api, scene, player, currentTime) {
     };
     const removeUpdate = api.addSceneUpdateListener(scene, () => {
         if (done || landed) return;
-        if (scene.hitFreezeUntil > scene.time.now) return;
+        if (isHitFrozen(scene, player)) return;
         const now = scene.time.now;
         if (!player.active || player.hitstun) {
             finish();
@@ -1666,7 +1723,7 @@ function throwSandbag(api, scene, player, facing) {
             hitSomeone = true;
             foe.flash?.();
             scene.sound.play(SANDBAG.hitSound.key, { rate: SANDBAG.hitSound.rate, volume: SANDBAG.hitSound.volume });
-            api.landHit(scene, player, foe, { special: true, ...SANDBAG.hit, direction: { x: facing, y: 0 } });
+            api.landHit(scene, player, foe, { ability: true, ...SANDBAG.hit, direction: { x: facing, y: 0 } });
             bag.setVelocity(0, 0);
             bag.setAngularVelocity(bag.body.angularVelocity * 0.3);
             return;
@@ -1811,9 +1868,9 @@ export default {
                 tryAttackArg, 'slateatkthird');
     })),
     aerialVariants: ['SLATE', 'SAND'],
-    upSpecialVariants: ['SLATE', 'SAND'],
-    downSpecialVariants: ['SLATE', 'SAND'],
-    handleDirSpecial: forSand((api, scene, attacker, direction, currentTime, victim) => {
+    upAbilityVariants: ['SLATE', 'SAND'],
+    downAbilityVariants: ['SLATE', 'SAND'],
+    handleDirAbility: forSand((api, scene, attacker, direction, currentTime, victim) => {
         if (direction === 'up') return tryDustTopDevil(api, scene, attacker, victim, currentTime);
         if (direction === 'left' || direction === 'right') return tryDustDevilToss(api, scene, attacker, direction, currentTime);
         if (direction === 'down') return trySinkhole(api, scene, attacker, currentTime);
@@ -1829,13 +1886,13 @@ export default {
         updateBrace(api, scene, player);
     },
     onMatchEnd: (scene, player) => stopBrace(player),
-    handleNeutralSpecial: unlessPlunging(brace),
-    variantNeutralSpecials: { SLATE: unlessPlunging(brace), SAND: sandbag },
-    // TODO: SAND's tilts (wide sand sweeps).
-    handleHorizantalTilt: forSand(sandNotBuiltYet, unlessPlunging((api, scene, attacker, victim) =>
-        tilt(api, scene, attacker, victim, 0.6, 1, 600))),
-    handleDownTilt: forSand(sandNotBuiltYet, unlessPlunging((api, scene, attacker, victim) =>
-        tilt(api, scene, attacker, victim, 0, 2, 300))),
-    handleUpTilt: forSand(sandNotBuiltYet, unlessPlunging((api, scene, attacker, victim) =>
-        tilt(api, scene, attacker, victim, 0, 0.88, 300)))
+    handleNeutralAbility: unlessPlunging(brace),
+    variantNeutralAbilities: { SLATE: unlessPlunging(brace), SAND: sandbag },
+    // TODO: SAND's light attacks (wide sand sweeps).
+    handleHorizantalLightAttack: forSand(sandNotBuiltYet, unlessPlunging((api, scene, attacker, victim) =>
+        lightAttack(api, scene, attacker, victim, 0.6, 1, 600))),
+    handleDownLightAttack: forSand(sandNotBuiltYet, unlessPlunging((api, scene, attacker, victim) =>
+        lightAttack(api, scene, attacker, victim, 0, 2, 300))),
+    handleUpLightAttack: forSand(sandNotBuiltYet, unlessPlunging((api, scene, attacker, victim) =>
+        lightAttack(api, scene, attacker, victim, 0, 0.88, 300)))
 };

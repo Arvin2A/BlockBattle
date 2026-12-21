@@ -342,7 +342,7 @@ function burstShot(api, scene, attacker, victim) {
     for (let shot = 1; shot < shots; shot++) {
         const silentReload = shot < shots - 1;
         scene.time.delayedCall(shot * BURST.intervalMs, () => {
-            if (!attacker.active || attacker.hitstun || attacker.gunmanSpecialActive) return;
+            if (!attacker.active || attacker.hitstun || attacker.gunmanAbilityActive) return;
             handleShot(api, scene, attacker, victim, { ignoreCooldown: true, explosive, silentReload });
         });
     }
@@ -351,9 +351,9 @@ function burstShot(api, scene, attacker, victim) {
 function handleShot(api, scene, attacker, victim, options = {}) {
     if ((!options.ignoreCooldown &&
         (scene.time.now < attacker.nextAttackTime || !attacker.canAttack)) || attacker.hitstun) return;
-    if (!options.isSpecial && (attacker.gunmanSpecialActive || attacker.gunSmacking)) return;
+    if (!options.isAbility && (attacker.gunmanAbilityActive || attacker.gunSmacking)) return;
     let shotDirPart;
-    if (options.isSpecial) {
+    if (options.isAbility) {
         let xValue2;
         if (victim?.active) {
             if (victim.x >= attacker.x) {
@@ -370,7 +370,7 @@ function handleShot(api, scene, attacker, victim, options = {}) {
     }
     const shotDir = options.shotDir ?? shotDirPart;
     const isExplosion = options.damageIncrement === undefined && (options.explosive || attacker.combo >= 4);
-    if (options.isSpecial) {
+    if (options.isAbility) {
         playShotAnimation(
             scene,
             attacker,
@@ -383,7 +383,7 @@ function handleShot(api, scene, attacker, victim, options = {}) {
         playShotAnimation(scene, attacker);
         holdGunPose(api, attacker, 'gunmanatk');
     }
-    if (!options.isSpecial && options.delayedSprite) {
+    if (!options.isAbility && options.delayedSprite) {
         playShotAnimation(scene, attacker, options.delayedSprite, options.animationDelay);
     }
     let beamLook = {};
@@ -399,10 +399,10 @@ function handleShot(api, scene, attacker, victim, options = {}) {
     )];
     victim = beams.find(beam => beam.target)?.target ?? null;
     beams.forEach(beam => {
-        if (beam.blockedPlank && options.isSpecial) {
+        if (beam.blockedPlank && options.isAbility) {
             api.damagePlank(scene, beam.blockedPlank, 0.005);
             
-        } else if (beam.blockedPlank && !options.isSpecial) {
+        } else if (beam.blockedPlank && !options.isAbility) {
             api.damagePlank(scene, beam.blockedPlank);
         }
     });
@@ -423,7 +423,7 @@ function handleShot(api, scene, attacker, victim, options = {}) {
     }
     const shotDamage = options.damageIncrement ?? shotDamagePart;
     let shieldCost;
-    if (options.isSpecial) {
+    if (options.isAbility) {
         shieldCost = null;
     } else {
         let shieldCostPart;
@@ -436,7 +436,7 @@ function handleShot(api, scene, attacker, victim, options = {}) {
     }
     const deflected = hitCount > 0 && api.deflects(scene, victim, attacker, shotDamage * hitCount, { shieldCost });
     if (deflected) reflectShot(api, scene, attacker, victim, shotDamage * hitCount * deflected, isExplosion);
-    if (hitCount > 0 && !deflected && !api.blocksHit(scene, victim, attacker, shotDamage * hitCount, { ranged: true, shieldCost, special: Boolean(options.isSpecial) })) {
+    if (hitCount > 0 && !deflected && !api.blocksHit(scene, victim, attacker, shotDamage * hitCount, { ranged: true, shieldCost, ability: Boolean(options.isAbility) })) {
         victim.flash();
         const damageScale = api.getAttackDamageScale(attacker);
         victim.KBmultiplier += shotDamage * damageScale * hitCount;
@@ -529,10 +529,10 @@ function pushFromMini(api, scene, attacker, victim, shotDir, push) {
     api.applyKnockback(scene, victim, launchX, launchY, { noDeathRay: true, fixedLaunch: true });
 }
 
-function startSideSpecialCooldown(player, currentTime, duration) {
-    player.hasUsedSideSpecial = true;
-    player.sideSpecialCooldownDuration = duration;
-    player.nextSideSpecialTime = currentTime + duration;
+function startSideAbilityCooldown(player, currentTime, duration) {
+    player.hasUsedSideAbility = true;
+    player.sideAbilityCooldownDuration = duration;
+    player.nextSideAbilityTime = currentTime + duration;
 }
 const RECOIL = {
     chargeMs: 800 / 1.5,
@@ -550,7 +550,7 @@ const RECOIL = {
     knockbackScale: { side: 0.65, up: 0.65, down: 1 },
     hit: {
         ranged: true,
-        special: true,
+        ability: true,
         plankDamage: 0,
         hitstun: 500,
         hitFreeze: 120,
@@ -590,13 +590,13 @@ function placeRecoilGun(gun, attacker, aim, facing, jitter) {
         );
 }
 
-function handleGunmanSpecial(api, scene, attacker, direction, currentTime, victim) {
+function handleGunmanAbility(api, scene, attacker, direction, currentTime, victim) {
     const dtapDelay = 250;
     if (attacker.hitstun || attacker.freeze) return;
-    if (currentTime < attacker.nextSideSpecialTime) return;
+    if (currentTime < attacker.nextSideAbilityTime) return;
     const doubleTap = currentTime - attacker.lastTap[direction] < dtapDelay || attacker.isBot;
     attacker.lastTap[direction] = currentTime;
-    if (!doubleTap || !attacker.active || attacker.gunmanSpecialActive || attacker.gunSmacking) return;
+    if (!doubleTap || !attacker.active || attacker.gunmanAbilityActive || attacker.gunSmacking) return;
     startRecoilBlast(api, scene, attacker, direction, currentTime, victim);
 }
 
@@ -638,7 +638,7 @@ function miniInterrupted(attacker) {
 }
 
 function swapToMini(api, scene, attacker, pistol, victim) {
-    attacker.gunmanSpecialActive = true;
+    attacker.gunmanAbilityActive = true;
     attacker.gunmanMiniActive = true;
     attacker.miniEndsAt = scene.time.now + MINI.swapMs + MINI.durationMs;
     sayLine(scene, attacker, MINI.line);
@@ -676,7 +676,7 @@ function startMini(api, scene, attacker, victim) {
             sprite: attacker.atk,
             animation: 'gunmanspecial',
             animationDelay: 0,
-            isSpecial: true,
+            isAbility: true,
             shotDir: miniAim(attacker)
         });
     };
@@ -686,7 +686,7 @@ function startMini(api, scene, attacker, victim) {
         attacker.stopMini = null;
         stopHeating();
         firing.remove(false);
-        attacker.gunmanSpecialActive = false;
+        attacker.gunmanAbilityActive = false;
         attacker.gunmanMiniActive = false;
         attacker.recoilShotsLeft = MINI.shots;
         attacker.idleWeaponTexture = null;
@@ -713,19 +713,19 @@ function stopMiniAtMatchEnd(scene, player) {
         return;
     }
     player.gunmanMiniActive = false;
-    player.gunmanSpecialActive = false;
+    player.gunmanAbilityActive = false;
 }
 
 function recoilMeter(scene, player) {
     let duration;
-    if (Number.isFinite(player.sideSpecialCooldownDuration)) {
-        duration = player.sideSpecialCooldownDuration;
+    if (Number.isFinite(player.sideAbilityCooldownDuration)) {
+        duration = player.sideAbilityCooldownDuration;
     } else {
         duration = 0;
     }
-    const remaining = Math.max(0, player.nextSideSpecialTime - scene.time.now);
+    const remaining = Math.max(0, player.nextSideAbilityTime - scene.time.now);
     let progress;
-    if (!player.hasUsedSideSpecial || duration <= 0) {
+    if (!player.hasUsedSideAbility || duration <= 0) {
         progress = 1;
     } else {
         progress = Phaser.Math.Clamp(1 - remaining / duration, 0, 1);
@@ -781,8 +781,8 @@ function startRecoilBlast(api, scene, attacker, direction, currentTime, victim) 
         facing = attacker.lastDir.x || attacker.facingX || 1;
     }
     const aim = recoilAim(kind, direction);
-    startSideSpecialCooldown(attacker, currentTime, attacker.dirSpecialCooldown);
-    attacker.gunmanSpecialActive = true;
+    startSideAbilityCooldown(attacker, currentTime, attacker.dirAbilityCooldown);
+    attacker.gunmanAbilityActive = true;
     attacker.isAttacking = true;
     attacker.lastDir = { x: facing, y: 0 };
     attacker.atk.setVisible(false);
@@ -817,7 +817,7 @@ function startRecoilBlast(api, scene, attacker, direction, currentTime, victim) 
         stopAlarm();
         if (!keepGun && gun.active) gun.destroy();
         if (ring.active) ring.destroy();
-        attacker.gunmanSpecialActive = false;
+        attacker.gunmanAbilityActive = false;
         attacker.isAttacking = false;
         attacker.canDodgeMidAttack = false;
         attacker.airDodgeScale = 1;
@@ -978,7 +978,7 @@ const GUN_SMACK = {
     hitSound: 'crowbarhit',
     impact: { style: 'blunt', tint: 0xd8d8d8 },
     knockback: { x: 500, lift: 300 },
-    hit: { special: true, staleKey: 'gunsmack' },
+    hit: { ability: true, staleKey: 'gunsmack' },
     squash: { height: 0.5, width: 0.4, maxHoldMs: 3000, easeMs: 250 },
     up: {
         rotationDegrees: -90,
@@ -1106,7 +1106,7 @@ function smackReturnFrame(progress) {
 }
 
 function gunSmack(api, scene, attacker) {
-    if (attacker.hitstun || attacker.freeze || attacker.gunmanSpecialActive || attacker.gunSmacking) return;
+    if (attacker.hitstun || attacker.freeze || attacker.gunmanAbilityActive || attacker.gunSmacking) return;
     const now = scene.time.now;
     if (now < (attacker.nextGunSmackTime ?? 0)) return;
     const { windupMs, swingMs, settleMs, returnMs, cooldownMs, fromDegrees, toDegrees, activeFromDegrees } = GUN_SMACK;
@@ -1209,14 +1209,14 @@ export default {
     handleAttack: burstShot,
     chargeStyle: 'burst',
     tapChargestAttack: true,
-    specialMeter: recoilMeter,
+    abilityMeter: recoilMeter,
     onMatchEnd: stopMiniAtMatchEnd,
-    upSpecialVariants: ['CHARGER'],
-    downSpecialVariants: ['CHARGER'],
-    handleDirSpecial: handleGunmanSpecial,
-    handleNeutralSpecial: gunSmack,
-    variantNeutralSpecials: { CHARGER: gunSmack },
-    handleHorizantalTilt: handleShot,
-    handleDownTilt: handleShot,
-    handleUpTilt: handleShot
+    upAbilityVariants: ['CHARGER'],
+    downAbilityVariants: ['CHARGER'],
+    handleDirAbility: handleGunmanAbility,
+    handleNeutralAbility: gunSmack,
+    variantNeutralAbilities: { CHARGER: gunSmack },
+    handleHorizantalLightAttack: handleShot,
+    handleDownLightAttack: handleShot,
+    handleUpLightAttack: handleShot
 };

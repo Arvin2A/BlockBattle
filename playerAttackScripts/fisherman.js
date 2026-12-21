@@ -5,16 +5,17 @@
 import Phaser from 'phaser';
 import { applySkin } from '../combat/skins.js';
 import { getCharacterStat } from '../combat/characterStats.js';
-import { SIDE_SPECIAL_POWER } from '../gameSettings.js';
+import { SIDE_ABILITY_POWER } from '../gameSettings.js';
 import { startUppercutArc } from '../combat/universalMoves.js';
 import { startTumble } from '../combat/hitPose.js';
+import { isHitFrozen } from '../combat/freezeState.js';
 
 function basicAttack(api, scene, attacker, victim) {
     if (attacker.variant === 'TRAPPER') return harpoonAttack(api, scene, attacker, victim);
     api.tryAttack(scene, attacker, victim, 'rodatk', 'rodatkthird');
 }
 
-function tilt(api, scene, attacker, victim, xMul, yMul, kbTime) {
+function lightAttack(api, scene, attacker, victim, xMul, yMul, kbTime) {
     let trapperSheet;
     if (harpoonsLeft(attacker) > 0) {
         trapperSheet = 'harpoonatk';
@@ -27,13 +28,13 @@ function tilt(api, scene, attacker, victim, xMul, yMul, kbTime) {
     } else {
         animKeyValue = 'rodatk';
     }
-    api.tiltAttack(scene, attacker, victim, {
+    api.lightAttack(scene, attacker, victim, {
         animKey: animKeyValue, kb: 0.035, xMul, yMul,
         range: 150, freeze: 80, sfx: 'swosh', kbTime
     });
 }
 
-const neutralSpecial = () => {};
+const neutralAbility = () => {};
 
 
 
@@ -300,7 +301,7 @@ function updateFishFlight(api, scene, player, fish, seconds) {
             return;
         }
         foe.flash?.();
-        api.landHit(scene, owner, foe, { special: true, ...FISH_HIT, damage, direction: { x: fish.facing, y: 0 } });
+        api.landHit(scene, owner, foe, { ability: true, ...FISH_HIT, damage, direction: { x: fish.facing, y: 0 } });
         flingFish(fish);
         return;
     }
@@ -354,7 +355,7 @@ function updateAngler(api, scene, player) {
     updateFishRack(scene, player);
     if (!player.thrownFish?.length) return;
     let delta;
-    if (scene.hitFreezeUntil > now) {
+    if (isHitFrozen(scene, player)) {
         delta = 0;
     } else {
         delta = scene.game.loop.delta;
@@ -446,8 +447,8 @@ function harpoonLunge(api, scene, attacker) {
     const aim = { x: facing, y: 0 };
     attacker.lastDir = { ...aim };
     api.setAttackSprite(attacker, 'harpoonatk');
-    attacker.isUsingSideSpecial = true;
-    attacker.hasHitSideSpecial = true;
+    attacker.isUsingSideAbility = true;
+    attacker.hasHitSideAbility = true;
     attacker.afterimage = true;
     attacker.setVelocityX(facing * HARPOON_LUNGE.speed);
     scene.sound.play('lunge');
@@ -462,7 +463,7 @@ function harpoonLunge(api, scene, attacker) {
     });
     scene.time.delayedCall(HARPOON_LUNGE.dashMs, () => {
         removeCheck();
-        attacker.isUsingSideSpecial = false;
+        attacker.isUsingSideAbility = false;
         attacker.afterimage = false;
     });
     scene.time.delayedCall(HARPOON_LUNGE.hideMs, () => api.hideAttackSprite(attacker));
@@ -471,7 +472,7 @@ function harpoonLunge(api, scene, attacker) {
 
 function harpoonAttack(api, scene, attacker, victim) {
     if (scene.time.now < attacker.nextAttackTime) return;
-    if (!attacker.canAttack || attacker.hitstun || attacker.shoveDashing || attacker.harpoonSpecial) return;
+    if (!attacker.canAttack || attacker.hitstun || attacker.shoveDashing || attacker.harpoonAbility) return;
 
     const armed = harpoonsLeft(attacker) > 0;
     let sheet;
@@ -694,13 +695,13 @@ function holdHarpoonOut(scene, player, angle, distance) {
     return { harpoon, place };
 }
 
-function startHarpoonSpecial(api, scene, player, currentTime, angle, distance) {
-    if (player.hitstun || player.freeze || player.harpoonSpecial || harpoonsLeft(player) <= 0) return null;
-    if (currentTime < player.nextSideSpecialTime) return null;
-    api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
-    player.harpoonSpecial = true;
-    player.isUsingSideSpecial = true;
-    player.hasHitSideSpecial = true;
+function startHarpoonAbility(api, scene, player, currentTime, angle, distance) {
+    if (player.hitstun || player.freeze || player.harpoonAbility || harpoonsLeft(player) <= 0) return null;
+    if (currentTime < player.nextSideAbilityTime) return null;
+    api.startSideAbilityCooldown(player, currentTime, player.dirAbilityCooldown);
+    player.harpoonAbility = true;
+    player.isUsingSideAbility = true;
+    player.hasHitSideAbility = true;
     player.isAttacking = true;
     player.afterimage = true;
     player.atk.setVisible(false);
@@ -708,10 +709,10 @@ function startHarpoonSpecial(api, scene, player, currentTime, angle, distance) {
     return holdHarpoonOut(scene, player, angle, distance);
 }
 
-function endHarpoonSpecial(api, player, held) {
+function endHarpoonAbility(api, player, held) {
     held.harpoon.destroy();
-    player.harpoonSpecial = false;
-    player.isUsingSideSpecial = false;
+    player.harpoonAbility = false;
+    player.isUsingSideAbility = false;
     player.isAttacking = false;
     player.afterimage = false;
     player.body.setAllowGravity(true);
@@ -733,7 +734,7 @@ function spearfish(api, scene, player, currentTime) {
     const facing = player.lastDir.x || player.facingX || 1;
     const aim = { x: facing * Math.sin(SPEARFISH.tilt), y: -Math.cos(SPEARFISH.tilt) };
     const angle = Math.atan2(aim.y, aim.x);
-    const held = startHarpoonSpecial(api, scene, player, currentTime, angle, SPEARFISH.holdAbove);
+    const held = startHarpoonAbility(api, scene, player, currentTime, angle, SPEARFISH.holdAbove);
     if (!held) return;
     const startedAt = scene.time.now;
     player.straightDash = true;
@@ -744,7 +745,7 @@ function spearfish(api, scene, player, currentTime) {
 
     const done = () => {
         player.straightDash = false;
-        endHarpoonSpecial(api, player, held);
+        endHarpoonAbility(api, player, held);
         if (player.hitstun) return;
         player.setVelocity(player.body.velocity.x, player.body.velocity.y / SPEARFISH.endSlowdown);
         if (player.body.velocity.y < 0) player.setVelocityY(player.body.velocity.y / 2);
@@ -914,7 +915,7 @@ function spearfishFinalSlash(api, scene, player, foe, facing) {
     if (!foe.active || foe.eliminated || api.isInvincible(foe)) return;
     const { slashScale, ...hit } = SPEARFISH.finalSlash;
     api.landHit(scene, player, foe, {
-        special: true,
+        ability: true,
         ...hit,
         direction: { x: facing * 0.3, y: -1 },
         knockback: null,
@@ -970,7 +971,7 @@ function harpoonFlurry(api, scene, player, foe, held, aim, onDone, onBreak) {
         api.setAttackSprite(player, 'harpoonatk');
         player.atk.setAngle(player.atkAngleOverride);
         const hit = api.landHit(scene, player, foe, {
-            special: true,
+            ability: true,
             damage: HARPOON_FLURRY.damage / HARPOON_FLURRY.stabs,
             plankDamage: 0,
             hitstun: HARPOON_FLURRY.stabMs * 3,
@@ -1001,7 +1002,7 @@ function harpoonDive(api, scene, player, currentTime) {
     const facing = player.lastDir.x || player.facingX || 1;
     const aim = { x: facing * Math.sin(HARPOON_DIVE.tilt), y: Math.cos(HARPOON_DIVE.tilt) };
     const angle = Math.atan2(aim.y, aim.x);
-    const held = startHarpoonSpecial(api, scene, player, currentTime, angle, HARPOON_DIVE.holdOut);
+    const held = startHarpoonAbility(api, scene, player, currentTime, angle, HARPOON_DIVE.holdOut);
     if (!held) return;
     const startedAt = scene.time.now;
     player.body.setAllowGravity(false);
@@ -1010,7 +1011,7 @@ function harpoonDive(api, scene, player, currentTime) {
     const finish = () => {
         removeUpdate?.();
         removeUpdate = null;
-        endHarpoonSpecial(api, player, held);
+        endHarpoonAbility(api, player, held);
     };
     const nearestFoe = reach => api.getEnemies(scene, player)
         .filter(foe => foe.active && !api.isInvincible(foe) &&
@@ -1027,7 +1028,7 @@ function harpoonDive(api, scene, player, currentTime) {
             direction = aim;
         }
         if (foe.body) foe.body.setAllowGravity(true);
-        const hit = api.landHit(scene, player, foe, { ...HARPOON_DIVE.launch, special: true, direction });
+        const hit = api.landHit(scene, player, foe, { ...HARPOON_DIVE.launch, ability: true, direction });
         if (hit) {
             useHarpoon(scene, player);
             stickHarpoon(api, scene, foe, angle, player.skin);
@@ -1094,7 +1095,7 @@ const THROWN_HARPOON_HIT = {
 
 function throwHarpoon(api, scene, attacker, target) {
     const now = scene.time.now;
-    if (attacker.hitstun || attacker.freeze || attacker.harpoonSpecial) return;
+    if (attacker.hitstun || attacker.freeze || attacker.harpoonAbility) return;
     if (now < (attacker.nextHarpoonThrowTime ?? 0) || harpoonsLeft(attacker) <= 0) return;
     attacker.nextHarpoonThrowTime = now + HARPOON_THROW_COOLDOWN;
     useHarpoon(scene, attacker);
@@ -1198,7 +1199,7 @@ function throwHarpoon(api, scene, attacker, target) {
                 return;
             }
             foe.flash();
-            api.landHit(scene, owner, foe, { special: true, ...THROWN_HARPOON_HIT, damage: THROWN_HARPOON_HIT.damage * damageScale, direction });
+            api.landHit(scene, owner, foe, { ability: true, ...THROWN_HARPOON_HIT, damage: THROWN_HARPOON_HIT.damage * damageScale, direction });
             harpoon.destroy();
             done = true;
             removeUpdate();
@@ -1241,9 +1242,9 @@ const NET_AIR_BODY = { width: 180, height: 30, offsetX: 10, offsetY: 20 };
 function netFoe(api, scene, owner, target, duration, holdInPlace) {
     const now = scene.time.now;
     api.landHit(scene, owner, target, {
-        special: true,
+        ability: true,
         ranged: true,
-        damage: 0.02 * SIDE_SPECIAL_POWER,
+        damage: 0.02 * SIDE_ABILITY_POWER,
         plankDamage: 0,
         hitstun: duration,
         hitstunGrowth: false,
@@ -1272,7 +1273,7 @@ function throwNet(api, scene, player, target, direction, currentTime) {
     const dtapDelay = 250;
 
     if (player.hitstun || player.freeze) return;
-    if (currentTime < player.nextSideSpecialTime) return;
+    if (currentTime < player.nextSideAbilityTime) return;
 
     if (currentTime - player.lastTap[direction] < dtapDelay || player.isBot) {
         player.activeNetCleanup?.();
@@ -1354,14 +1355,14 @@ function throwNet(api, scene, player, target, direction, currentTime) {
                     .map(walls => scene.physics.add.collider(net, walls, touchSurface)),
                 ...api.overlapEnemies(scene, net, player, target => {
                     if (state !== 'air' || target === bouncedOff || api.isInvincible(target)) return;
-                    if (target.blocking && api.blocksHit(scene, target, player, 0, { ranged: true, special: true })) {
+                    if (target.blocking && api.blocksHit(scene, target, player, 0, { ranged: true, ability: true })) {
                         bouncedOff = target;
                         crashed = false;
                         net.setVelocity(facing * NET_BOUNCE.x, NET_BOUNCE.y);
                         return;
                     }
                     if (canBeNetted(scene, api, target)) netFoe(api, scene, player, target, NET_STUN, false);
-                    else api.landHit(scene, player, target, { special: true, ...NET_BUMP, power: SIDE_SPECIAL_POWER, direction: { x: facing, y: 0 } });
+                    else api.landHit(scene, player, target, { ability: true, ...NET_BUMP, power: SIDE_ABILITY_POWER, direction: { x: facing, y: 0 } });
                     removeNet();
                 })
             );
@@ -1465,7 +1466,7 @@ function throwNet(api, scene, player, target, direction, currentTime) {
             }
         });
 
-        api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
+        api.startSideAbilityCooldown(player, currentTime, player.dirAbilityCooldown);
     }
 
     player.lastTap[direction] = currentTime;
@@ -1523,17 +1524,17 @@ const DOWN_REEL = { speed: 900, minMs: 150, front: 40, holdMs: 250, damage: 0.15
 
 function tryPull(api, scene, player, target, direction, currentTime) {
     const dtapDelay = 250;
-    const pullCD = player.dirSpecialCooldown;
+    const pullCD = player.dirAbilityCooldown;
 
     if (player.hitstun || player.freeze) return;
-    if (currentTime < player.nextSideSpecialTime) return;
+    if (currentTime < player.nextSideAbilityTime) return;
 
     if (currentTime - player.lastTap[direction] < dtapDelay || player.isBot) {
         player.activeHookCleanup?.();
 
-        player.isUsingSideSpecial = true;
+        player.isUsingSideAbility = true;
         player.isAttacking = true;
-        player.hasHitSideSpecial = false;
+        player.hasHitSideAbility = false;
 
         const vertical = direction === 'up' || direction === 'down';
         let facing;
@@ -1596,7 +1597,7 @@ function tryPull(api, scene, player, target, direction, currentTime) {
             if (player.activeHookCleanup === removeHook) {
                 player.activeHookCleanup = null;
                 player.idleWeaponTexture = null;
-                player.isUsingSideSpecial = false;
+                player.isUsingSideAbility = false;
                 player.isAttacking = false;
             }
         };
@@ -1615,7 +1616,7 @@ function tryPull(api, scene, player, target, direction, currentTime) {
                 hook.body.enable = false;
             }
             if (player.activeHookCleanup === removeHook) {
-                player.isUsingSideSpecial = false;
+                player.isUsingSideAbility = false;
                 player.isAttacking = false;
             }
             timeoutEvent = scene.time.delayedCall(1500, removeHook);
@@ -1678,7 +1679,7 @@ function tryPull(api, scene, player, target, direction, currentTime) {
             hook.body.enable = false;
             hook.setPosition(hitTarget.x, hitTarget.y);
             if (player.activeHookCleanup === removeHook) {
-                player.isUsingSideSpecial = false;
+                player.isUsingSideAbility = false;
                 player.isAttacking = false;
             }
             timeoutEvent = scene.time.delayedCall(750, cleanup);
@@ -1686,7 +1687,7 @@ function tryPull(api, scene, player, target, direction, currentTime) {
         };
         const reelTargetIn = target => {
             const hit = api.landHit(scene, player, target, {
-                special: true,
+                ability: true,
                 ranged: true,
                 damage: DOWN_REEL.damage,
                 plankDamage: 0,
@@ -1780,8 +1781,8 @@ function tryPull(api, scene, player, target, direction, currentTime) {
         }
         colliders.push(
             ...api.overlapEnemies(scene, hook, player, target => {
-                if (cleanedUp || player.hasHitSideSpecial || pullingToPlatform || api.isInvincible(target)) return;
-                player.hasHitSideSpecial = true;
+                if (cleanedUp || player.hasHitSideAbility || pullingToPlatform || api.isInvincible(target)) return;
+                player.hasHitSideAbility = true;
                 if (cast.reels) {
                     reelTargetIn(target);
                     return;
@@ -1797,7 +1798,7 @@ function tryPull(api, scene, player, target, direction, currentTime) {
                 if (vertical) {
                     damagePart = 1;
                 } else {
-                    damagePart = SIDE_SPECIAL_POWER;
+                    damagePart = SIDE_ABILITY_POWER;
                 }
                 let knockbackValue;
                 if (anchored) {
@@ -1806,7 +1807,7 @@ function tryPull(api, scene, player, target, direction, currentTime) {
                     knockbackValue = () => ({ x: (dx / dist) * pullStrength, y: (dy / dist) * pullStrength });
                 }
                 api.landHit(scene, player, target, {
-                    special: true,
+                    ability: true,
                     ranged: true,
                     damage: 0.22 * damagePart,
                     plankDamage: 0,
@@ -1898,7 +1899,7 @@ function tryPull(api, scene, player, target, direction, currentTime) {
         });
         timeoutEvent = scene.time.delayedCall(3000, cleanup);
 
-        api.startSideSpecialCooldown(player, currentTime, pullCD);
+        api.startSideAbilityCooldown(player, currentTime, pullCD);
     }
 
     player.lastTap[direction] = currentTime;
@@ -1990,20 +1991,20 @@ export default {
         updateAngler(api, scene, player);
     },
     aerialVariants: ['ANGLER', 'TRAPPER'],
-    upSpecialVariants: ['ANGLER', 'TRAPPER'],
-    downSpecialVariants: ['ANGLER', 'TRAPPER'],
-    handleDirSpecial: (api, scene, attacker, direction, currentTime, victim) => {
+    upAbilityVariants: ['ANGLER', 'TRAPPER'],
+    downAbilityVariants: ['ANGLER', 'TRAPPER'],
+    handleDirAbility: (api, scene, attacker, direction, currentTime, victim) => {
         if (attacker.variant !== 'TRAPPER') return tryPull(api, scene, attacker, victim, direction, currentTime);
         if (direction === 'up') return spearfish(api, scene, attacker, currentTime);
         if (direction === 'down') return harpoonDive(api, scene, attacker, currentTime);
         return throwNet(api, scene, attacker, victim, direction, currentTime);
     },
-    handleNeutralSpecial: neutralSpecial,
-    variantNeutralSpecials: { ANGLER: fishThrow, TRAPPER: throwHarpoon },
-    handleHorizantalTilt: (api, scene, attacker, victim) =>
-        tilt(api, scene, attacker, victim, 0.6, 1, 600),
-    handleDownTilt: (api, scene, attacker, victim) =>
-        tilt(api, scene, attacker, victim, 0, 2, 300),
-    handleUpTilt: (api, scene, attacker, victim) =>
-        tilt(api, scene, attacker, victim, 0, 0.88, 300)
+    handleNeutralAbility: neutralAbility,
+    variantNeutralAbilities: { ANGLER: fishThrow, TRAPPER: throwHarpoon },
+    handleHorizantalLightAttack: (api, scene, attacker, victim) =>
+        lightAttack(api, scene, attacker, victim, 0.6, 1, 600),
+    handleDownLightAttack: (api, scene, attacker, victim) =>
+        lightAttack(api, scene, attacker, victim, 0, 2, 300),
+    handleUpLightAttack: (api, scene, attacker, victim) =>
+        lightAttack(api, scene, attacker, victim, 0, 0.88, 300)
 };

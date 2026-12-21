@@ -4,7 +4,7 @@
 
 import Phaser from 'phaser';
 import './assetVersions.js';
-import {CHARGE, atChargeSpeed, startAttackCharge, orbitChargingWeapon, updateChargeEffects, stepAttackCharge, hasAerials, isAirborne, airLockedAim, handleAttack, handleMatchEnd, tryExtraJump, handleDirSpecial, handleNeutralSpecial, hasUpSpecial, hasDownSpecial, handleDirSpecialAttack, handleHorizantalTilt, handleDownTilt, handleUpTilt, downslamAttack, updateScythemanGrass, updateChainsawWood, updateCharacter, handleMisc, hasMiscButton, usesToggleAttack, getSpecialMeter, tryQuickslamJump, positionAttackSprite, hasIdleAttackSprite, getAttackSpriteOffset, getAttackSpriteAngle, getAttackSpriteFlipX, getAttackSpriteScale, triggerScreenShake, spawnDirtBurst, spawnExplosion} from './attacks.js';
+import {CHARGE, atChargeSpeed, startAttackCharge, orbitChargingWeapon, updateChargeEffects, stepAttackCharge, hasAerials, isAirborne, airLockedAim, handleAttack, handleMatchEnd, tryExtraJump, handleDirAbility, handleNeutralAbility, hasUpAbility, hasDownAbility, handleDirAbilityAttack, handleHorizantalLightAttack, handleDownLightAttack, handleUpLightAttack, downslamAttack, updateScythemanGrass, updateChainsawWood, updateCharacter, handleMisc, hasMiscButton, usesToggleAttack, getAbilityMeter, tryQuickslamJump, positionAttackSprite, hasIdleAttackSprite, getAttackSpriteOffset, getAttackSpriteAngle, getAttackSpriteFlipX, getAttackSpriteScale, triggerScreenShake, spawnDirtBurst, spawnExplosion} from './attacks.js';
 import { COLORS, FONTS, HEX, makePanel, textStyle } from './ui/theme.js';
 import { PLAYER_COLORS, buildRoster, isTeamMode } from './matchModes.js';
 import { isAlive, nearestEnemy } from './combat/targets.js';
@@ -94,7 +94,7 @@ unmuteAudio();
 //NOTE: mohsina007 and arvin2a are the same person
 // its just that mohsina007 is the account that was hard-set as the account for VSCode, the application I used to make this game.
 // and the sound effects were taken from various games as listed in the preload function.
-//WASD and arrow keys control the players; E/SHIFT attack, Q / FORWARD SLASH use special, R / PERIOD block and LEFT ALT / RIGHT ALT switch chainsaw mode.
+//WASD and arrow keys control the players; E/SHIFT attack, Q / FORWARD SLASH use ability, R / PERIOD block and LEFT ALT / RIGHT ALT switch chainsaw mode.
 
 
 function interpolateColor(startColor, endColor, amount) {
@@ -362,8 +362,8 @@ var mobileControls = {
         downPressed: false,
         attack: false,
         attackPressed: false,
-        special: false,
-        specialPressed: false,
+        ability: false,
+        abilityPressed: false,
         block: false,
         blockPressed: false
     },
@@ -378,8 +378,8 @@ var mobileControls = {
         downPressed: false,
         attack: false,
         attackPressed: false,
-        special: false,
-        specialPressed: false,
+        ability: false,
+        abilityPressed: false,
         block: false,
         blockPressed: false
     }
@@ -451,8 +451,8 @@ function isCpuIndex(scene, index) {
     return scene.simulationMode || (scene.botMode && index === 1);
 }
 
-function createSpecialMeters(scene) {
-    scene.specialMeters = {};
+function createAbilityMeters(scene) {
+    scene.abilityMeters = {};
     const meterWidth = 160;
     const meterHeight = 18;
     const fighters = scene.gameState.players;
@@ -498,7 +498,7 @@ function createSpecialMeters(scene) {
         scene.hud.add(background);
         scene.hud.add(fill);
         scene.hud.add(status);
-        scene.specialMeters[meter.key] = {
+        scene.abilityMeters[meter.key] = {
             key: meter.key,
             player: meter.player,
             fill,
@@ -531,13 +531,13 @@ function createSpecialMeters(scene) {
             scene.hud.add(woodFill);
             scene.hud.add(woodStatus);
             
-            const specialMeter = scene.specialMeters[meter.key];
-            specialMeter.woodFill = woodFill;
-            specialMeter.woodStatus = woodStatus;
-            specialMeter.woodMaxValue = MAX_WOOD_COUNT;
+            const abilityMeter = scene.abilityMeters[meter.key];
+            abilityMeter.woodFill = woodFill;
+            abilityMeter.woodStatus = woodStatus;
+            abilityMeter.woodMaxValue = MAX_WOOD_COUNT;
         }
     });
-    scene.specialPrompt = scene.add.text(500, 180, 'DOUBLE TAP OR SPECIAL + LEFT/RIGHT TO USE ABILITY', {
+    scene.abilityPrompt = scene.add.text(500, 180, 'DOUBLE TAP OR ABILITY + LEFT/RIGHT TO USE IT', {
         fontFamily: 'GameFont',
         fontSize: '18px',
         fill: '#ffffff',
@@ -545,14 +545,14 @@ function createSpecialMeters(scene) {
         strokeThickness: 4,
         align: 'center'
     }).setOrigin(0.5).setAlpha(0);
-    scene.hud.add(scene.specialPrompt);
-    scene.specialPromptShown = false;
+    scene.hud.add(scene.abilityPrompt);
+    scene.abilityPromptShown = false;
 }
 
-function updateSpecialMeters(scene) {
-    if (!scene.specialMeters) return;
+function updateAbilityMeters(scene) {
+    if (!scene.abilityMeters) return;
 
-    Object.values(scene.specialMeters).forEach(meter => {
+    Object.values(scene.abilityMeters).forEach(meter => {
         const { player, fill, status, meterWidth } = meter;
         if (player.eliminated) {
             fill.setDisplaySize(0, 18);
@@ -571,7 +571,7 @@ function updateSpecialMeters(scene) {
             meter.woodStatus.setText(`${Math.floor(woodAmount)} / ${meter.woodMaxValue}`);
         }
 
-        const customMeter = getSpecialMeter(scene, player);
+        const customMeter = getAbilityMeter(scene, player);
         if (customMeter) {
             fill.setDisplaySize(meterWidth * Phaser.Math.Clamp(customMeter.progress, 0, 1), 18);
             fill.setFillStyle(customMeter.color);
@@ -613,14 +613,14 @@ function updateSpecialMeters(scene) {
             return;
         }
         let cooldownDuration;
-        if (Number.isFinite(player.sideSpecialCooldownDuration)) {
-            cooldownDuration = player.sideSpecialCooldownDuration;
+        if (Number.isFinite(player.sideAbilityCooldownDuration)) {
+            cooldownDuration = player.sideAbilityCooldownDuration;
         } else {
             cooldownDuration = 0;
         }
-        const remaining = Math.max(0, player.nextSideSpecialTime - scene.time.now);
+        const remaining = Math.max(0, player.nextSideAbilityTime - scene.time.now);
         let progress;
-        if (!player.hasUsedSideSpecial || cooldownDuration <= 0) {
+        if (!player.hasUsedSideAbility || cooldownDuration <= 0) {
             progress = 1;
         } else {
             progress = Phaser.Math.Clamp(1 - remaining / cooldownDuration, 0, 1);
@@ -653,21 +653,21 @@ function updateSpecialMeters(scene) {
 
     const players = scene.gameState.players;
     if (
-        !scene.specialPromptShown &&
+        !scene.abilityPromptShown &&
         !scene.simulationMode &&
         scene.matchStartTime !== null &&
         scene.time.now >= scene.matchStartTime + 5000 &&
-        players.some(player => !player.hasUsedSideSpecial)
+        players.some(player => !player.hasUsedSideAbility)
     ) {
-        scene.specialPromptShown = true;
-        scene.specialPrompt.setAlpha(1);
+        scene.abilityPromptShown = true;
+        scene.abilityPrompt.setAlpha(1);
         scene.tweens.add({
-            targets: scene.specialPrompt,
+            targets: scene.abilityPrompt,
             alpha: 0,
             duration: 250,
             yoyo: true,
             repeat: 5,
-            onComplete: () => scene.specialPrompt.setAlpha(0)
+            onComplete: () => scene.abilityPrompt.setAlpha(0)
         });
     }
 }
@@ -687,7 +687,7 @@ function pollLocalInput(scene, slot) {
     if (isP1) {
         const actionKeys = actionKeySets[getActionKeybinds()];
         attackKey = actionKeys.attack;
-        modeKey = actionKeys.special;
+        modeKey = actionKeys.ability;
         blockKey = actionKeys.block;
     } else {
         attackKey = attackKey2;
@@ -721,7 +721,7 @@ function pollLocalInput(scene, slot) {
         up: mobile.upPressed,
         down: mobile.downPressed,
         attack: mobile.attackPressed,
-        special: mobile.specialPressed,
+        ability: mobile.abilityPressed,
         misc: false,
         block: mobile.blockPressed
     };
@@ -732,7 +732,7 @@ function pollLocalInput(scene, slot) {
             up: keys.up.isDown || mobile.up || pad.up,
             down: keys.down.isDown || mobile.down || pad.down,
             attack: attackKey.isDown || mobile.attack || pad.attack,
-            special: modeKey.isDown || mobile.special || pad.special,
+            ability: modeKey.isDown || mobile.ability || pad.ability,
             misc: altDown || pad.misc,
             block: blockKey.isDown || mobile.block || pad.block
         },
@@ -742,7 +742,7 @@ function pollLocalInput(scene, slot) {
             up: JustDown(keys.up) || touch.up || pad.upPressed,
             down: JustDown(keys.down) || touch.down || pad.downPressed,
             attack: JustDown(attackKey) || touch.attack || pad.attackPressed,
-            special: JustDown(modeKey) || touch.special || pad.specialPressed,
+            ability: JustDown(modeKey) || touch.ability || pad.abilityPressed,
             misc: altPressed || pad.miscPressed,
             block: JustDown(blockKey) || touch.block || pad.blockPressed
         },
@@ -1165,11 +1165,9 @@ function create() {
         if (botMode) {
             if (p1Thumbstick) {
                 p1Buttons = [
-            [850, 330, '↑', p1, 'up'],
-            [850, 420, '↓', p1, 'down'],
             [940, 420, 'A', p1, 'attack'],
-            [940, 330, 'S', p1, 'special'],
-            [760, 330, 'B', p1, 'block']
+            [940, 330, 'S', p1, 'ability'],
+            [850, 420, 'B', p1, 'block']
         ];
             } else {
                 p1Buttons = [
@@ -1178,7 +1176,7 @@ function create() {
             [150, 330, '↑', p1, 'up'],
             [150, 420, '↓', p1, 'down'],
             [850, 420, 'A', p1, 'attack'],
-            [940, 330, 'S', p1, 'special'],
+            [940, 330, 'S', p1, 'ability'],
             [940, 240, 'B', p1, 'block']
         ];
             }
@@ -1189,7 +1187,7 @@ function create() {
             [150, 330, '↑', p1, 'up'],
             [150, 420, '↓', p1, 'down'],
             [240, 330, 'A', p1, 'attack'],
-            [60, 330, 'S', p1, 'special'],
+            [60, 330, 'S', p1, 'ability'],
             [330, 330, 'B', p1, 'block', 34]
         ];
         }
@@ -1200,7 +1198,7 @@ function create() {
             [830, 330, '↑', p2, 'up'],
             [830, 420, '↓', p2, 'down'],
             [740, 330, 'A', p2, 'attack'],
-            [920, 330, 'S', p2, 'special'],
+            [920, 330, 'S', p2, 'ability'],
             [650, 330, 'B', p2, 'block', 34]
         ];
 
@@ -1247,8 +1245,12 @@ function create() {
             if (simulationMode) continue;
 
             let x;
+            let y = 420;
             if (player.id === 1) {
-                if (botMode) {
+                if (botMode && usesThumbstick()) {
+                    x = 850;
+                    y = 330;
+                } else if (botMode) {
                     x = 760;
                 } else {
                     x = 330;
@@ -1256,7 +1258,6 @@ function create() {
             } else {
                 x = 650;
             }
-            const y = 420;
             let circleArg;
             if (botMode) {
                 circleArg = 45;
@@ -1283,7 +1284,7 @@ function create() {
             player.modeSwitchButton = button;
         }
     }
-    createSpecialMeters(this);
+    createAbilityMeters(this);
 
     if (this.online) {
         this.matchSettings.players.forEach((entry, index) => {
@@ -1421,7 +1422,7 @@ function create() {
         const keys = getActionKeys(option);
         actionKeySets[option] = {
             attack: this.input.keyboard.addKey(keys.attack),
-            special: this.input.keyboard.addKey(keys.special),
+            ability: this.input.keyboard.addKey(keys.ability),
             block: this.input.keyboard.addKey(keys.block)
         };
     }
@@ -1772,7 +1773,7 @@ function cameraFollowRate(scene, baseRate, velocity, viewSize) {
 }
 const defaultMaxZoom = 1.4;
 
-const tiltThreshold = 150;
+const lightAttackThreshold = 150;
 const DOUBLE_TAP_DOWN_MS = 300;
 
 function spawnAfterimage(scene, player) {
@@ -1828,7 +1829,7 @@ function updateLaunchEffects(scene, player) {
         player.heavyLaunch = false;
         player.violentLaunch = false;
         player.ultraLaunch = false;
-        if (!player.downslamFx && !player.isUsingSideSpecial) player.afterimage = false;
+        if (!player.downslamFx && !player.isUsingSideAbility) player.afterimage = false;
     }
 
     const trailing = player.heavyLaunch && speed > 20 && !scene.hitFreezeUltra;
@@ -1956,8 +1957,8 @@ function showMatchEnd(scene, winners) {
         }
     }
 
-    scene.tweens.killTweensOf(scene.specialPrompt);
-    scene.specialPrompt.setVisible(false);
+    scene.tweens.killTweensOf(scene.abilityPrompt);
+    scene.abilityPrompt.setVisible(false);
 
     const flash = scene.add.rectangle(500, 300, 1000, 600, 0xffffff, 1);
     const topBar = scene.add.rectangle(500, -35, 1000, 70, 0x000000);
@@ -2663,7 +2664,7 @@ function updateKB(scene) {
         }
 
         player.lastKBmultiplier = player.KBmultiplier;
-        if (scene.time.now > player.nextSideSpecialTime && scene.time.now - player.nextSideSpecialTime < 100) {
+        if (scene.time.now > player.nextSideAbilityTime && scene.time.now - player.nextSideAbilityTime < 100) {
             spawnBox();
         }
     }
@@ -2712,13 +2713,13 @@ function settleNoGravity(scene) {
 
 function gravityHeldOff(player) {
     return Boolean(player.ledge || player.smackedBy || player.grabbedBy || player.carriedBy ||
-        player.isUsingSideSpecial || !player.body.enable);
+        player.isUsingSideAbility || !player.body.enable);
 }
 
 function restoreGroundFriction(player) {
     if (player.willDecelerate || player.hitstun || player.freeze) return;
     if (!(player.body.blocked.down || player.body.touching.down)) return;
-    if (player.isUsingSideSpecial || player.ledgeSlide || player.smackArc ||
+    if (player.isUsingSideAbility || player.ledgeSlide || player.smackArc ||
         player.activeGrab || player.grabbedBy || player.smackedBy) return;
     player.willDecelerate = true;
 }
@@ -2893,7 +2894,7 @@ function setMobileButtonsLocked(scene, slot, locked) {
             object.setAlpha(alphaValue2);
             return;
         }
-        if (object.inputKey === 'special') return;
+        if (object.inputKey === 'ability') return;
         object.locked = locked;
         let fillStyleValue2;
         if (locked) {
@@ -2916,7 +2917,7 @@ function applyInputLock(scene, player) {
     const input = scene.playerInputs[player.slot];
     const releasable = Boolean(player.inputLocked) && scene.time.now >= (player.inputLockReleasableAt ?? Infinity);
     const breaksOut = releasable && input &&
-        INPUT_BUTTONS.some(button => button !== 'special' && (input[button] || input[button + 'Pressed']));
+        INPUT_BUTTONS.some(button => button !== 'ability' && (input[button] || input[button + 'Pressed']));
     if (breaksOut) player.releaseInputLock?.();
     const showLocked = Boolean(player.inputLocked) && !releasable;
     if (showLocked !== Boolean(player.inputLockShown)) {
@@ -2932,7 +2933,7 @@ function applyInputLock(scene, player) {
     }
     if (!player.inputLocked || !input) return;
     for (const button of INPUT_BUTTONS) {
-        if (button === 'special') continue;
+        if (button === 'ability') continue;
         input[button] = false;
         consumePress(input, button);
     }
@@ -2968,7 +2969,7 @@ function handleAttackInput(scene, player, input, victim) {
         dimMobileButtons(scene, player.slot);
     }
     if (player.canAttack && now >= (player.nextAttackTime ?? 0)) aimFromInput(player, input);
-    const recentDirection = ['up', 'down', 'left', 'right'].find(dir => now - player.lastInput[dir] < tiltThreshold) ?? null;
+    const recentDirection = ['up', 'down', 'left', 'right'].find(dir => now - player.lastInput[dir] < lightAttackThreshold) ?? null;
     const moving = atChargeSpeed(player);
     let trigger = player.attackTrigger ?? getAttackTrigger();
     if (trigger == 'BOTH' && getCharacterStat(player, 'tapChargesAttack', false)) trigger = 'CHARGE ATKS';
@@ -2991,11 +2992,11 @@ function handleAttackInput(scene, player, input, victim) {
     } else if (hasAerials(player) && isAirborne(player)) {
         handleAttack(scene, player, victim);
     } else if (recentDirection === 'up' && lightTrigger) {
-        handleUpTilt(scene, player, victim);
+        handleUpLightAttack(scene, player, victim);
     } else if (recentDirection === 'down' && lightTrigger) {
-        handleDownTilt(scene, player, victim);
+        handleDownLightAttack(scene, player, victim);
     } else if ((recentDirection === 'left' || recentDirection === 'right') && lightTrigger) {
-        handleHorizantalTilt(scene, player, victim, recentDirection);
+        handleHorizantalLightAttack(scene, player, victim, recentDirection);
     } else {
         handleAttack(scene, player, victim);
     }
@@ -3109,7 +3110,7 @@ function inputAim(input) {
 }
 
 function aimFromInput(player, input) {
-    if (player.isBot || player.aimLock || player.moveDirLock || player.isUsingSideSpecial) return;
+    if (player.isBot || player.aimLock || player.moveDirLock || player.isUsingSideAbility) return;
     const aim = airLockedAim(player, inputAim(input), input);
     if (!aim) return;
     player.lastDir = aim;
@@ -3131,7 +3132,7 @@ function updateFacing(player, input) {
     const pose = getAttackPose(player);
     if (player.aimLock) player.lastDir = { ...player.aimLock };
     else if (player.moveDirLock) player.lastDir = { x: player.moveDirLock, y: 0 };
-    else if (!pose && !player.isUsingSideSpecial) player.lastDir = airLockedAim(player, inputAim(input), input) ?? player.lastDir;
+    else if (!pose && !player.isUsingSideAbility) player.lastDir = airLockedAim(player, inputAim(input), input) ?? player.lastDir;
     if (player.lastDir.x && !player.aerialActive) player.facingX = Math.sign(player.lastDir.x);
     faceBody(player);
     if (player.activeGrab) return;
@@ -3216,43 +3217,43 @@ function handleMovementInput(scene, player, input, victim) {
     }
     const leftPressed = input.leftPressed;
     const rightPressed = input.rightPressed;
-    const specialPressed = input.specialPressed;
-    const specialHeld = input.special;
-    let specialDirection;
+    const abilityPressed = input.abilityPressed;
+    const abilityHeld = input.ability;
+    let abilityDirection;
     if (input.left) {
-        specialDirection = 'left';
+        abilityDirection = 'left';
     } else if (input.right) {
-        specialDirection = 'right';
-    } else if (input.up && hasUpSpecial(player)) {
-        specialDirection = 'up';
-    } else if (input.down && hasDownSpecial(player)) {
-        specialDirection = 'down';
+        abilityDirection = 'right';
+    } else if (input.up && hasUpAbility(player)) {
+        abilityDirection = 'up';
+    } else if (input.down && hasDownAbility(player)) {
+        abilityDirection = 'down';
     } else {
-        specialDirection = null;
+        abilityDirection = null;
     }
     const command = type => executeStateCommand(scene, scene.gameState.players, { playerID: player.id, type });
 
     if (leftPressed) {
         player.lastInput.left = now;
         if (!consumePress(input, 'left')) markKeyboardInput(scene, slot);
-        handleDirSpecial(scene, player, 'left', now, victim, specialHeld || specialPressed);
+        handleDirAbility(scene, player, 'left', now, victim, abilityHeld || abilityPressed);
     }
     if (rightPressed) {
         player.lastInput.right = now;
         if (!consumePress(input, 'right')) markKeyboardInput(scene, slot);
-        handleDirSpecial(scene, player, 'right', now, victim, specialHeld || specialPressed);
+        handleDirAbility(scene, player, 'right', now, victim, abilityHeld || abilityPressed);
     }
-    if (specialPressed) {
-        if (!consumePress(input, 'special')) markKeyboardInput(scene, slot);
+    if (abilityPressed) {
+        if (!consumePress(input, 'ability')) markKeyboardInput(scene, slot);
         aimFromInput(player, input);
-        if (specialDirection && !leftPressed && !rightPressed) {
-            handleDirSpecial(scene, player, specialDirection, now, victim, true);
-        } else if (!specialDirection) {
-            handleNeutralSpecial(scene, player, victim);
+        if (abilityDirection && !leftPressed && !rightPressed) {
+            handleDirAbility(scene, player, abilityDirection, now, victim, true);
+        } else if (!abilityDirection) {
+            handleNeutralAbility(scene, player, victim);
         }
     }
-    if (!player.hasHitSideSpecial && player.isUsingSideSpecial && fiveframecount === 5) {
-        handleDirSpecialAttack(scene, player, victim);
+    if (!player.hasHitSideAbility && player.isUsingSideAbility && fiveframecount === 5) {
+        handleDirAbilityAttack(scene, player, victim);
     }
     if (input.left) command(Commands.LEFT);
     else if (input.right) command(Commands.RIGHT);
@@ -3261,7 +3262,7 @@ function handleMovementInput(scene, player, input, victim) {
     const standing = player.body.touching.down || Boolean(player.onRamp);
     if (input.up && standing) command(Commands.UP);
     if (standing) player.hasDoubleJumped = false;
-    if (player.body.blocked.down && player.isUsingSideSpecial === false) player.afterimage = false;
+    if (player.body.blocked.down && player.isUsingSideAbility === false) player.afterimage = false;
 
     if (input.upPressed) {
         player.lastInput.up = now;
@@ -3279,12 +3280,12 @@ function handleMovementInput(scene, player, input, victim) {
         if (!consumePress(input, 'down')) markKeyboardInput(scene, slot);
     }
 
-    if (player.isUsingSideSpecial) {
-        player.specialRising = true;
-    } else if (player.specialRising && (player.body.velocity.y >= 0 || player.hitstun)) {
-        player.specialRising = false;
+    if (player.isUsingSideAbility) {
+        player.abilityRising = true;
+    } else if (player.abilityRising && (player.body.velocity.y >= 0 || player.hitstun)) {
+        player.abilityRising = false;
     }
-    if (!input.up && player.body.velocity.y < 0 && !player.hasDoubleJumped && !player.ignoreJumpRelease && !player.specialRising) command(Commands.UP_CANCEL);
+    if (!input.up && player.body.velocity.y < 0 && !player.hasDoubleJumped && !player.ignoreJumpRelease && !player.abilityRising) command(Commands.UP_CANCEL);
     if (player.downslamArmed && player.airTime >= getCharacterStat(player, 'downslamAirTime', 1000)) {
         player.downslamArmed = false;
         command(Commands.DOWNSLAM);
@@ -3545,7 +3546,7 @@ function update() {
     const living = fighters.filter(isAlive);
     const inputOf = player => this.playerInputs[player.slot];
     const victimOf = player => nearestEnemy(this, player);
-    updateSpecialMeters(this);
+    updateAbilityMeters(this);
     updateCamera(this, living);
 
     this.gameState.map.update();

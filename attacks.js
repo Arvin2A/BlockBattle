@@ -47,7 +47,7 @@ import {
 import { damagePlank, damagePlanksInAttack, damagePlanksInBounds, isBlockedByWall, fadeOutWall } from './combat/planks.js';
 import { attackIsElligible, DEFAULT_BYPASS_OPTIONS, HITBOX, spriteRegion } from './combat/eligibility.js';
 import { blocksHit, deflects, releaseCounter, trackDeflectable, attackLockedByBlock } from './combat/block.js';
-import { startUpTiltArc, startUppercutArc, UP_TILT_RANGE } from './combat/universalMoves.js';
+import { startUpLightAttackArc, startUppercutArc, UP_LIGHT_ATTACK_RANGE } from './combat/universalMoves.js';
 import { startTumble } from './combat/hitPose.js';
 import { applyStun } from './combat/stun.js';
 import { applySkin } from './combat/skins.js';
@@ -98,10 +98,10 @@ export {
     setAttackSprite
 };
 
-function startSideSpecialCooldown(player, currentTime, duration) {
-    player.hasUsedSideSpecial = true;
-    player.sideSpecialCooldownDuration = duration;
-    player.nextSideSpecialTime = currentTime + duration;
+function startSideAbilityCooldown(player, currentTime, duration) {
+    player.hasUsedSideAbility = true;
+    player.sideAbilityCooldownDuration = duration;
+    player.nextSideAbilityTime = currentTime + duration;
 }
 
 export function getMapPlatforms(scene) {
@@ -305,7 +305,7 @@ export function thirdAttack(scene, attacker, target, animKey, overrides = {}) {
     return hit;
 }
 
-function isUpTilt(xMul, yMul) {
+function isUpLightAttack(xMul, yMul) {
     return xMul === 0 && yMul > 0 && yMul < 1;
 }
 
@@ -655,7 +655,7 @@ export function aimsDown(attacker) {
     return attacker.lastDir.y > 0 || Boolean(attacker.scene?.playerInputs?.[attacker.slot]?.down);
 }
 
-function isDownTilt(xMul, yMul) {
+function isDownLightAttack(xMul, yMul) {
     return xMul === 0 && yMul > 1;
 }
 
@@ -871,16 +871,16 @@ export function spikeAttack(scene, attacker, target, animKey, options = {}) {
     return true;
 }
 
-const UP_TILT_AIM = { degrees: 65, holdMs: 300, extraStunMs: 400 };
-const TILT_FEEL = { squash: -0.18, speedScale: 0.6, fallbackMs: 300 };
+const UP_LIGHT_ATTACK_AIM = { degrees: 65, holdMs: 300, extraStunMs: 400 };
+const LIGHT_ATTACK_FEEL = { squash: -0.18, speedScale: 0.6, fallbackMs: 300 };
 
-function aimUpTilt(scene, attacker) {
+function aimUpLightAttack(scene, attacker) {
     const facing = attacker.facingX || Math.sign(attacker.lastDir.x) || 1;
-    const angle = Phaser.Math.DegToRad(UP_TILT_AIM.degrees);
+    const angle = Phaser.Math.DegToRad(UP_LIGHT_ATTACK_AIM.degrees);
     const aim = { x: facing * Math.cos(angle), y: -Math.sin(angle) };
     attacker.aimLock = aim;
     attacker.lastDir = { ...aim };
-    attacker.atkAngleOverride = -facing * UP_TILT_AIM.degrees;
+    attacker.atkAngleOverride = -facing * UP_LIGHT_ATTACK_AIM.degrees;
     const release = () => {
         if (attacker.aimLock !== aim) return;
         attacker.aimLock = null;
@@ -888,11 +888,11 @@ function aimUpTilt(scene, attacker) {
         attacker.lastDir = { x: 0, y: -1 };
         if (!attacker.activeGrab) attacker.atk.setAngle(getAttackSpriteAngle(attacker));
     };
-    scene.time.delayedCall(UP_TILT_AIM.holdMs, release);
+    scene.time.delayedCall(UP_LIGHT_ATTACK_AIM.holdMs, release);
     return release;
 }
 
-export function tiltAttack(scene, attacker, target, {
+export function lightAttack(scene, attacker, target, {
     animKey,
     kb = 0.1,
     xMul = 1,
@@ -907,40 +907,40 @@ export function tiltAttack(scene, attacker, target, {
     if (scene.time.now < attacker.nextAttackTime) return;
     if (!attacker.canAttack || attacker.hitstun) return;
     const spikeAnim = getCharacterScript(attacker)?.spikeAnimation?.(attacker) ?? animKey;
-    let tiltAnim;
-    if (isDownTilt(xMul, yMul)) {
-        tiltAnim = spikeAnim;
+    let lightAttackAnim;
+    if (isDownLightAttack(xMul, yMul)) {
+        lightAttackAnim = spikeAnim;
     } else {
-        tiltAnim = animKey;
+        lightAttackAnim = animKey;
     }
-    const tiltMs = scene.anims.get(tiltAnim)?.duration ?? TILT_FEEL.fallbackMs;
-    kickSquash(attacker, TILT_FEEL.squash, tiltMs);
-    slowWhileAttacking(scene, attacker, TILT_FEEL.speedScale, tiltMs);
-    if (isDownTilt(xMul, yMul)) {
+    const lightAttackMs = scene.anims.get(lightAttackAnim)?.duration ?? LIGHT_ATTACK_FEEL.fallbackMs;
+    kickSquash(attacker, LIGHT_ATTACK_FEEL.squash, lightAttackMs);
+    slowWhileAttacking(scene, attacker, LIGHT_ATTACK_FEEL.speedScale, lightAttackMs);
+    if (isDownLightAttack(xMul, yMul)) {
         onUse?.(scene);
         return spikeAttack(scene, attacker, target, spikeAnim, {
             launchGrowth: false,
             hit: { damage: kb, sound: sfx, hitFreeze: freeze, hitstun: kbTime + 300, decelerateAfter: kbTime, onHit }
         });
     }
-    const arcs = isUpTilt(xMul, yMul);
-    let releaseUpTiltAim;
+    const arcs = isUpLightAttack(xMul, yMul);
+    let releaseUpLightAttackAim;
     if (arcs) {
-        releaseUpTiltAim = aimUpTilt(scene, attacker);
+        releaseUpLightAttackAim = aimUpLightAttack(scene, attacker);
     } else {
-        releaseUpTiltAim = null;
+        releaseUpLightAttackAim = null;
     }
     setAttackSprite(attacker, animKey);
     if (arcs) {
         attacker.atk.setAngle(attacker.atkAngleOverride);
-        attacker.atk.once(`animationcomplete-${animKey}`, releaseUpTiltAim);
+        attacker.atk.once(`animationcomplete-${animKey}`, releaseUpLightAttackAim);
     }
     if (onUse) {
         onUse(scene);
     }
     let bypassValue2;
     if (arcs) {
-        bypassValue2 = { verticalReach: { up: UP_TILT_RANGE, down: 25 } };
+        bypassValue2 = { verticalReach: { up: UP_LIGHT_ATTACK_RANGE, down: 25 } };
     } else {
         bypassValue2 = {};
     }
@@ -954,8 +954,8 @@ export function tiltAttack(scene, attacker, target, {
     if (arcs) {
         onHitValue = (hitScene, victim) => {
                 onHit?.(hitScene);
-                startUpTiltArc(hitScene, attacker, victim);
-                applyStun(hitScene, victim, victim.hitstunUntil - hitScene.time.now + UP_TILT_AIM.extraStunMs);
+                startUpLightAttackArc(hitScene, attacker, victim);
+                applyStun(hitScene, victim, victim.hitstunUntil - hitScene.time.now + UP_LIGHT_ATTACK_AIM.extraStunMs);
             };
     } else {
         onHitValue = onHit;
@@ -1089,12 +1089,12 @@ export function shoveDash(scene, attacker, foe, dash) {
         attacker.body.setAllowGravity(true);
         attacker.afterimage = false;
         attacker.shoveDashing = false;
-        attacker.isUsingSideSpecial = wasUsingSpecial;
+        attacker.isUsingSideAbility = wasUsingAbility;
         if (!attacker.hitstun) attacker.setVelocityX(attacker.body.velocity.x / dash.endSlowdown);
     };
-    const wasUsingSpecial = attacker.isUsingSideSpecial;
-    attacker.isUsingSideSpecial = true;
-    attacker.hasHitSideSpecial = true;
+    const wasUsingAbility = attacker.isUsingSideAbility;
+    attacker.isUsingSideAbility = true;
+    attacker.hasHitSideAbility = true;
     attacker.freezeUntil = scene.time.now - 1;
     attacker.afterimage = true;
     startDashTrail(attacker, dash.maxMs / 2);
@@ -1475,7 +1475,7 @@ export function stepAttackCharge(scene, player, input, victim) {
     if (!charge) return false;
     const now = scene.time.now;
     const interrupted = !player.active || player.hitstun || player.stunned || player.blocking ||
-        player.isUsingSideSpecial || player.ledge || player.activeGrab || player.grabbedBy;
+        player.isUsingSideAbility || player.ledge || player.activeGrab || player.grabbedBy;
     if (interrupted) {
         player.attackCharge = null;
         clearChargePose(player, charge);
@@ -1561,7 +1561,7 @@ const sharedAttackHelpers = {
     attack,
     pushAttack,
     thirdAttack,
-    tiltAttack,
+    lightAttack,
     aimsDown,
     wantsPush,
     spikeAttack,
@@ -1591,7 +1591,7 @@ const sharedAttackHelpers = {
     positionAttackSprite,
     hideAttackSprite,
     hitFreeze,
-    startSideSpecialCooldown,
+    startSideAbilityCooldown,
     spawnSlashEffect,
     spawnDirtBurst,
     spawnCrater,
@@ -1663,8 +1663,8 @@ export function usesToggleAttack(attacker) {
     return getCharacterScript(attacker)?.toggleAttackVariants?.includes(attacker.variant) ?? false;
 }
 
-export function getSpecialMeter(scene, player) {
-    return getCharacterScript(player)?.specialMeter?.(scene, player) ?? null;
+export function getAbilityMeter(scene, player) {
+    return getCharacterScript(player)?.abilityMeter?.(scene, player) ?? null;
 }
 
 export function hasMiscButton(name, variant) {
@@ -1683,55 +1683,55 @@ export function tryQuickslamJump(scene, attacker, currentTime) {
     ) ?? false;
 }
 
-function specialLockedBySmack(scene, attacker) {
+function abilityLockedBySmack(scene, attacker) {
     return scene.time.now < (attacker.smackEndlagUntil ?? 0) || isSuppressed(attacker);
 }
 
-export function handleDirSpecial(scene, attacker, direction, currentTime, victim, force = false) {
-    if (specialLockedBySmack(scene, attacker) || attackBusy(attacker)) return;
+export function handleDirAbility(scene, attacker, direction, currentTime, victim, force = false) {
+    if (abilityLockedBySmack(scene, attacker) || attackBusy(attacker)) return;
     const characterScript = getCharacterScript(attacker);
     if (force) attacker.lastTap[direction] = currentTime - 1;
-    return characterScript?.handleDirSpecial(
+    return characterScript?.handleDirAbility(
         sharedAttackHelpers, scene, attacker, direction, currentTime, victim
     );
 }
 
-export function hasUpSpecial(attacker) {
-    return Boolean(getCharacterScript(attacker)?.upSpecialVariants?.includes(attacker.variant));
+export function hasUpAbility(attacker) {
+    return Boolean(getCharacterScript(attacker)?.upAbilityVariants?.includes(attacker.variant));
 }
 
-export function hasDownSpecial(attacker) {
-    return Boolean(getCharacterScript(attacker)?.downSpecialVariants?.includes(attacker.variant));
+export function hasDownAbility(attacker) {
+    return Boolean(getCharacterScript(attacker)?.downAbilityVariants?.includes(attacker.variant));
 }
 
-export function handleNeutralSpecial(scene, attacker, victim) {
-    if (specialLockedBySmack(scene, attacker) || attackBusy(attacker)) return;
+export function handleNeutralAbility(scene, attacker, victim) {
+    if (abilityLockedBySmack(scene, attacker) || attackBusy(attacker)) return;
     const characterScript = getCharacterScript(attacker);
-    const variantHandler = characterScript?.variantNeutralSpecials?.[attacker.variant];
-    const handler = variantHandler ?? characterScript?.handleNeutralSpecial;
+    const variantHandler = characterScript?.variantNeutralAbilities?.[attacker.variant];
+    const handler = variantHandler ?? characterScript?.handleNeutralAbility;
     return handler?.(sharedAttackHelpers, scene, attacker, victim);
 }
 
-export function handleDirSpecialAttack(scene, attacker, victim) {
+export function handleDirAbilityAttack(scene, attacker, victim) {
     if (attackBusy(attacker)) return;
-    return getCharacterScript(attacker)?.handleDirSpecialAttack?.(
+    return getCharacterScript(attacker)?.handleDirAbilityAttack?.(
         sharedAttackHelpers, scene, attacker, victim
     );
 }
 
-export function handleHorizantalTilt(scene, attacker, victim, direction) {
+export function handleHorizantalLightAttack(scene, attacker, victim, direction) {
     if (deathRayAttackLocked(scene) || attackLockedByBlock(scene, attacker) || attackLocked(scene, attacker)) return;
-    return getCharacterScript(attacker)?.handleHorizantalTilt(
+    return getCharacterScript(attacker)?.handleHorizantalLightAttack(
         sharedAttackHelpers, scene, attacker, victim, direction
     );
 }
 
-export function handleDownTilt(scene, attacker, victim) {
+export function handleDownLightAttack(scene, attacker, victim) {
     if (deathRayAttackLocked(scene) || attackLockedByBlock(scene, attacker) || attackLocked(scene, attacker)) return;
-    return getCharacterScript(attacker)?.handleDownTilt(sharedAttackHelpers, scene, attacker, victim);
+    return getCharacterScript(attacker)?.handleDownLightAttack(sharedAttackHelpers, scene, attacker, victim);
 }
 
-export function handleUpTilt(scene, attacker, victim) {
+export function handleUpLightAttack(scene, attacker, victim) {
     if (deathRayAttackLocked(scene) || attackLockedByBlock(scene, attacker) || attackLocked(scene, attacker)) return;
-    return getCharacterScript(attacker)?.handleUpTilt(sharedAttackHelpers, scene, attacker, victim);
+    return getCharacterScript(attacker)?.handleUpLightAttack(sharedAttackHelpers, scene, attacker, victim);
 }

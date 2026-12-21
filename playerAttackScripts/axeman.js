@@ -4,10 +4,11 @@
 
 import Phaser from 'phaser';
 import { grindExplosion, grindTick, setGrindFloat, ALWAYS_ON_GRINDERS, interruptGrinder, grinderCanResume, holdGrinderInPlace } from '../combat/grinder.js';
-import { MIN_ABILITY_COOLDOWN_MS, SIDE_SPECIAL_POWER } from '../gameSettings.js';
+import { MIN_ABILITY_COOLDOWN_MS, SIDE_ABILITY_POWER } from '../gameSettings.js';
 import { jitterVictim } from '../combat/knockback.js';
 import { planksLastForever } from '../modifiers.js';
 import { applySkin } from '../combat/skins.js';
+import { isHitFrozen } from '../combat/freezeState.js';
 
 export const MAX_WOOD_COUNT = 225;
 const WOOD_PER_TICK = 10;
@@ -49,8 +50,8 @@ const TEAR_DOWN = {
 const WOOD_INTERVAL_MS = 100;
 const GRINDING_RAMPAGES = new Set(['up', 'downAir']);
 
-function tilt(api, scene, attacker, victim, xMul, yMul, kbTime) {
-    api.tiltAttack(scene, attacker, victim, {
+function lightAttack(api, scene, attacker, victim, xMul, yMul, kbTime) {
+    api.lightAttack(scene, attacker, victim, {
         animKey: 'axeatktilt', kb: 0.035, xMul, yMul,
         range: 150, freeze: 80, sfx: 'swosh', kbTime
     });
@@ -133,7 +134,7 @@ function tearIntoGround(api, scene, attacker) {
     for (const enemy of api.getEnemies(scene, attacker)) {
         if (!api.attackIsElligible(attacker, enemy, TEAR_DOWN.groundRange, { ignoreCanAttack: true, ignoreFacing: true })) continue;
         api.landHit(scene, attacker, enemy, {
-            special: true,
+            ability: true,
             ...TEAR_DOWN.groundHit,
             direction: { x: Math.sign(enemy.x - attacker.x) || attacker.lastDir.x || 1, y: 0 }
         });
@@ -194,7 +195,7 @@ function verticalRampageLaunch(api, scene, attacker, victim) {
     endRampage(api, scene, attacker, victim);
     attacker.chainsawContactDuration = 0;
     api.landHit(scene, attacker, victim, {
-        special: true,
+        ability: true,
         damage: VERTICAL_RAMPAGE.damage,
         plankDamage: 0,
         hitstun: VERTICAL_RAMPAGE.hitstun,
@@ -246,7 +247,7 @@ function explodeChainsaw(api, scene, attacker, victim, options = {}) {
         explosionScaleValue = 0.7;
     }
     grindExplosion(api, scene, attacker, victim, {
-        special: rampaging,
+        ability: rampaging,
         damage: (options.explosionDamage ?? 0.25) * damagePart,
         force,
         hitstun: options.explosionHitstun ?? 400,
@@ -483,7 +484,7 @@ function updateChainsaw(api, scene, attacker, victim, options = {}) {
         grindTickArg = {};
     }
     const contact = grindTick(api, scene, attacker, victim, attacker.chainsawLastContactTime, {
-        special: rampaging,
+        ability: rampaging,
         range: options.range ?? api.STANDARD_HITS.jab.range,
         extraReach: attacker.sawExtension ?? 0,
         upwardScale: upwardScaleValue,
@@ -1070,11 +1071,11 @@ function handleAttack(api, scene, attacker, victim) {
 
 function bypassPlacement(api, scene, attacker) {
     const input = scene.playerInputs?.[attacker.slot] ?? {};
-    if (!input.special && !input.specialPressed) return;
+    if (!input.ability && !input.abilityPressed) return;
     placePlank(api, scene, attacker, aimedPlank(scene, attacker));
 }
 
-function handleDirSpecial(api, scene, attacker, direction, currentTime, victim) {
+function handleDirAbility(api, scene, attacker, direction, currentTime, victim) {
     if (attacker.variant === 'CHAINSAW') {
         if (!attacker.chainsawMode) return bypassPlacement(api, scene, attacker);
         if (attacker.hitstun || attacker.freeze ||
@@ -1082,8 +1083,8 @@ function handleDirSpecial(api, scene, attacker, direction, currentTime, victim) 
 
         const doubleTap = currentTime - attacker.lastTap[direction] < 250;
         attacker.lastTap[direction] = currentTime;
-        if (!doubleTap || currentTime < (attacker.nextSideSpecialTime ?? 0)) return;
-        api.startSideSpecialCooldown(attacker, currentTime, attacker.dirSpecialCooldown);
+        if (!doubleTap || currentTime < (attacker.nextSideAbilityTime ?? 0)) return;
+        api.startSideAbilityCooldown(attacker, currentTime, attacker.dirAbilityCooldown);
         startRampage(api, scene, attacker, victim, rampageModeFor(attacker, direction));
         return;
     }
@@ -1217,7 +1218,7 @@ function hitFoes(api, scene, owner, axe, from, to, spec, direction) {
         const scale = api.deflects(scene, foe, owner, spec.damage);
         if (scale) return { kind: 'deflected', foe, scale };
         foe.flash?.();
-        const landed = api.landHit(scene, owner, foe, { special: true, ...spec, direction });
+        const landed = api.landHit(scene, owner, foe, { ability: true, ...spec, direction });
         if (landed && spec.choppedMs) foe.choppedUntil = Math.max(foe.choppedUntil ?? 0, scene.time.now + spec.choppedMs);
         return { kind: 'hit', foe };
     }
@@ -1395,7 +1396,7 @@ function updateThrownAxe(api, scene, player) {
         return;
     }
     let delta;
-    if (scene.hitFreezeUntil > scene.time.now) {
+    if (isHitFrozen(scene, player)) {
         delta = 0;
     } else {
         delta = scene.game.loop.delta;
@@ -1451,14 +1452,14 @@ function superSwing(api, scene, attacker, target, animKey) {
     const hit = api.attackIsElligible(attacker, target, 150, bypass);
     if (!hit) return false;
     api.setAttackSprite(attacker, animKey);
-    attacker.hasHitSideSpecial = true;
+    attacker.hasHitSideAbility = true;
     let landHitArg;
     if (aim) {
         landHitArg = { direction: aim };
     } else {
-        landHitArg = { power: SIDE_SPECIAL_POWER };
+        landHitArg = { power: SIDE_ABILITY_POWER };
     }
-    const landed = api.landHit(scene, attacker, target, { ...SUPER_SWING, special: true, ...landHitArg });
+    const landed = api.landHit(scene, attacker, target, { ...SUPER_SWING, ability: true, ...landHitArg });
     if (landed) target.choppedUntil = scene.time.now + CHOPPED_MS;
     api.clearQueuedStunTimers(scene, attacker, target);
     attacker.canAttack = false;
@@ -1473,8 +1474,8 @@ function superSwing(api, scene, attacker, target, animKey) {
 const DIAGONAL_POWER_SWING = { speed: 800, ms: 140, angle: Math.PI / 4, endSlowdown: 5, recoverMs: 350 };
 
 function tryDiagonalPowerSwing(api, scene, player, direction, currentTime) {
-    if (player.hitstun || player.freeze || currentTime < player.nextSideSpecialTime) return;
-    api.startSideSpecialCooldown(player, currentTime, player.dirSpecialCooldown);
+    if (player.hitstun || player.freeze || currentTime < player.nextSideAbilityTime) return;
+    api.startSideAbilityCooldown(player, currentTime, player.dirAbilityCooldown);
     const dirX = player.lastDir.x || player.facingX || 1;
     let dirY;
     if (direction === 'up') {
@@ -1484,9 +1485,9 @@ function tryDiagonalPowerSwing(api, scene, player, direction, currentTime) {
     }
     const aim = { x: dirX * Math.cos(DIAGONAL_POWER_SWING.angle), y: dirY * Math.sin(DIAGONAL_POWER_SWING.angle) };
     player.powerSwingAim = aim;
-    player.isUsingSideSpecial = true;
+    player.isUsingSideAbility = true;
     player.isAttacking = true;
-    player.hasHitSideSpecial = false;
+    player.hasHitSideAbility = false;
     player.afterimage = true;
     api.startDashTrail(player, DIAGONAL_POWER_SWING.ms);
     player.lastDir = { x: dirX, y: 0 };
@@ -1499,7 +1500,7 @@ function tryDiagonalPowerSwing(api, scene, player, direction, currentTime) {
             player.setVelocity(player.body.velocity.x / DIAGONAL_POWER_SWING.endSlowdown, player.body.velocity.y / DIAGONAL_POWER_SWING.endSlowdown);
         }
         scene.time.delayedCall(DIAGONAL_POWER_SWING.recoverMs, () => {
-            player.isUsingSideSpecial = false;
+            player.isUsingSideAbility = false;
             if (!player.atk.anims.isPlaying) player.isAttacking = false;
             if (player.powerSwingAim === aim) player.powerSwingAim = null;
         });
@@ -1508,16 +1509,16 @@ function tryDiagonalPowerSwing(api, scene, player, direction, currentTime) {
 
 function tryCleave(api, scene, player, direction, currentTime) {
     const dtapDelay = 250;
-    const cleaveCD = player.dirSpecialCooldown;
+    const cleaveCD = player.dirAbilityCooldown;
 
     if (player.hitstun || player.freeze) return;
-    if (currentTime < player.nextSideSpecialTime) return;
+    if (currentTime < player.nextSideAbilityTime) return;
 
     if (currentTime - player.lastTap[direction] < dtapDelay || player.isBot) {
 
-        player.isUsingSideSpecial = true;
+        player.isUsingSideAbility = true;
         player.isAttacking = true;
-        player.hasHitSideSpecial = false;
+        player.hasHitSideAbility = false;
 
         const speed = 800;
         player.afterimage = true;
@@ -1536,14 +1537,14 @@ function tryCleave(api, scene, player, direction, currentTime) {
 
         scene.time.delayedCall(140, () => {
             scene.time.delayedCall(350, () => {
-                player.isUsingSideSpecial = false;
+                player.isUsingSideAbility = false;
                 if (!player.atk.anims.isPlaying) player.isAttacking = false;
             });
             player.setVelocityX(player.body.velocity.x / 5);
             player.afterimage = false;
         });
 
-        api.startSideSpecialCooldown(player, currentTime, cleaveCD);
+        api.startSideAbilityCooldown(player, currentTime, cleaveCD);
     }
 
     player.lastTap[direction] = currentTime;
@@ -1588,27 +1589,27 @@ export default {
     miscVariants: ['CHAINSAW'],
     toggleAttackVariants: ['CHAINSAW'],
     handleMisc: (api, scene, attacker) => toggleChainsawMode(scene, attacker),
-    handleDirSpecial: unlessAxeOut(handleDirSpecial),
+    handleDirAbility: unlessAxeOut(handleDirAbility),
     aerialVariants: ['LUMBERER'],
-    upSpecialVariants: ['CHAINSAW', 'LUMBERER'],
-    downSpecialVariants: ['CHAINSAW', 'LUMBERER'],
-    variantNeutralSpecials: {
+    upAbilityVariants: ['CHAINSAW', 'LUMBERER'],
+    downAbilityVariants: ['CHAINSAW', 'LUMBERER'],
+    variantNeutralAbilities: {
         LUMBERER: lumbererNeutral,
         CHAINSAW: neutralPlaceAndHarvest
     },
-    handleDirSpecialAttack: unlessAxeOut((api, scene, attacker, victim) => {
+    handleDirAbilityAttack: unlessAxeOut((api, scene, attacker, victim) => {
         if (attacker.variant === 'CHAINSAW') return;
         if (api.distanceBetween(attacker, victim) <= 150) {
             superSwing(api, scene, attacker, victim, 'axeatkthird');
         }
     }),
-    handleHorizantalTilt: unlessAxeOut((api, scene, attacker, victim) => {
-        if (attacker.variant !== 'CHAINSAW') tilt(api, scene, attacker, victim, 0.6, 1, 600);
+    handleHorizantalLightAttack: unlessAxeOut((api, scene, attacker, victim) => {
+        if (attacker.variant !== 'CHAINSAW') lightAttack(api, scene, attacker, victim, 0.6, 1, 600);
     }),
-    handleDownTilt: unlessAxeOut((api, scene, attacker, victim) => {
-        if (attacker.variant !== 'CHAINSAW') tilt(api, scene, attacker, victim, 0, 2, 300);
+    handleDownLightAttack: unlessAxeOut((api, scene, attacker, victim) => {
+        if (attacker.variant !== 'CHAINSAW') lightAttack(api, scene, attacker, victim, 0, 2, 300);
     }),
-    handleUpTilt: unlessAxeOut((api, scene, attacker, victim) => {
-        if (attacker.variant !== 'CHAINSAW') tilt(api, scene, attacker, victim, 0, 0.88, 300);
+    handleUpLightAttack: unlessAxeOut((api, scene, attacker, victim) => {
+        if (attacker.variant !== 'CHAINSAW') lightAttack(api, scene, attacker, victim, 0, 0.88, 300);
     })
 };

@@ -32,7 +32,7 @@ const KEY_BINDINGS = {
     KeyW: 'up', ArrowUp: 'up',
     KeyS: 'down', ArrowDown: 'down',
     ShiftLeft: 'attack', ShiftRight: 'attack',
-    Slash: 'special',
+    Slash: 'ability',
     AltLeft: 'misc', AltRight: 'misc',
     Period: 'block'
 };
@@ -42,7 +42,7 @@ const CAPTURED_KEYS = ['W,A,S,D,UP,DOWN,LEFT,RIGHT,SHIFT,ALT,FORWARD_SLASH,PERIO
 function buttonForKey(code) {
     if (KEY_BINDINGS[code]) return KEY_BINDINGS[code];
     const actionKeys = getActionKeys();
-    for (const button of ['attack', 'special', 'block']) {
+    for (const button of ['attack', 'ability', 'block']) {
         if (code === `Key${actionKeys[button]}`) return button;
     }
     return null;
@@ -937,11 +937,9 @@ export class OnlineOverlayScene extends Phaser.Scene {
         let layout;
         if (phone) {
             layout = [
-            [850, 330, '↑', 'up'],
-            [850, 420, '↓', 'down'],
             [940, 420, 'A', 'attack'],
-            [940, 330, 'S', 'special'],
-            [760, 330, 'B', 'block']
+            [940, 330, 'S', 'ability'],
+            [850, 420, 'B', 'block']
         ];
         } else {
             layout = [
@@ -950,13 +948,17 @@ export class OnlineOverlayScene extends Phaser.Scene {
             [150, 330, '↑', 'up'],
             [150, 420, '↓', 'down'],
             [850, 420, 'A', 'attack'],
-            [940, 330, 'S', 'special'],
+            [940, 330, 'S', 'ability'],
             [940, 240, 'B', 'block']
         ];
         }
         const self = this.match.self;
         if (self && hasMiscButton(self.character, self.variant)) {
-            layout.push([760, 420, 'ALT', 'misc']);
+            if (phone) {
+                layout.push([850, 330, 'ALT', 'misc']);
+            } else {
+                layout.push([760, 420, 'ALT', 'misc']);
+            }
         }
         const touchButtons = [];
         addTouchAssist(this, touchButtons);

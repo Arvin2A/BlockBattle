@@ -153,7 +153,7 @@ function mouthCenter(trap) {
 function catchable(player) {
     return isAlive(player) && player.body?.enable && !isInvincible(player) && !player.uninterruptible &&
         !player.grabbedBy && !player.activeGrab && !player.smackedBy && !player.smack && !player.ledge &&
-        !player.isUsingSideSpecial;
+        !player.isUsingSideAbility;
 }
 
 function touches(player, point, radius) {
