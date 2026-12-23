@@ -28,8 +28,9 @@ export const BLOCK = {
     hitFillAlpha: 0.6,
     soundGapMs: 120,
     blockStunStartMs: 800,
-    blockStunHalfLifeMs: 255,
-    blockStunFloorMs: 125,
+    blockStunFloorMs: 500,
+    repelAfterMs: 200,
+    repel: { scale: 0.75, maxX: 1000, maxY: 500, hitstunMs: 250 },
     cueScale: 1.8,
     cueEndScale: 2.3,
     cueAlpha: 0.9,
@@ -53,6 +54,8 @@ export const AIR_DODGE = {
 const DEFAULT_STYLE = {
     stunStartMs: BLOCK.blockStunStartMs,
     stunFloorMs: BLOCK.blockStunFloorMs,
+    stunHalfLifeMs: 0,
+    repelAfterMs: BLOCK.repelAfterMs,
     costScale: 1,
     regrowScale: 1,
     counter: false,
@@ -334,8 +337,16 @@ export function updateBlock(scene, player, wantsBlock, input = null) {
 
 function blockStunMs(target, now) {
     const held = Math.max(0, now - (target.blockStartedAt ?? -Infinity));
-    const decayed = blockStyle(target, 'stunStartMs') * Math.pow(0.5, held / BLOCK.blockStunHalfLifeMs);
-    return Math.max(blockStyle(target, 'stunFloorMs'), decayed);
+    const start = blockStyle(target, 'stunStartMs');
+    const floor = blockStyle(target, 'stunFloorMs');
+    const halfLife = blockStyle(target, 'stunHalfLifeMs');
+    if (halfLife) return Math.max(floor, start * Math.pow(0.5, held / halfLife));
+    const progress = Math.min(1, held / blockStyle(target, 'repelAfterMs'));
+    return start + (floor - start) * progress;
+}
+
+function blockRepels(target, now) {
+    return now - (target.blockStartedAt ?? -Infinity) > blockStyle(target, 'repelAfterMs');
 }
 
 function markBlockStun(blocker, attacker, until) {
@@ -355,7 +366,7 @@ function counterLaunch(scene, blocker, attacker, stunMs, countsAsCounter = true)
     if (attacker.body) startSmackArc(scene, attacker, dir, BLOCK.counterHop);
 }
 
-export function blocksHit(scene, target, attacker, damage = 0, { minCost = BLOCK.minHitCost, ranged = false, shieldCost = null, deferCounter = false, rebound = false, ability = false, armored = false } = {}) {
+export function blocksHit(scene, target, attacker, damage = 0, { minCost = BLOCK.minHitCost, ranged = false, shieldCost = null, deferCounter = false, rebound = false, ability = false, armored = false, repel = null } = {}) {
     if (!target?.blocking) return false;
     const now = scene.time.now;
     const baseCost = shieldCost ?? Phaser.Math.Clamp(damage * BLOCK.hitCostScale, minCost, BLOCK.maxHitCost);
@@ -371,7 +382,8 @@ export function blocksHit(scene, target, attacker, damage = 0, { minCost = BLOCK
     if (target.stats) target.stats.blocks += 1;
     const stunMs = blockStunMs(target, now);
     const realCounter = !ranged && blockStyle(target, 'counter');
-    const counters = !armored && (realCounter || (!ranged && rebound));
+    const repels = !ranged && !armored && Boolean(repel) && blockRepels(target, now);
+    const counters = !repels && !armored && (realCounter || (!ranged && rebound));
     target.blockLanded = true;
     const away = Math.sign(target.x - attacker.x) || (attacker.lastDir?.x ?? 1);
     target.setVelocityX(away * BLOCK.pushback);
@@ -381,7 +393,8 @@ export function blocksHit(scene, target, attacker, damage = 0, { minCost = BLOCK
         showBlockCue(scene, target);
     }
     if (attacker.isUsingSideAbility) attacker.hasHitSideAbility = true;
-    if (counters && deferCounter) attacker.pendingCounter = { blocker: target, stunMs };
+    if (repels) repel();
+    else if (counters && deferCounter) attacker.pendingCounter = { blocker: target, stunMs };
     else if (counters) counterLaunch(scene, target, attacker, stunMs, realCounter);
     else if (!ranged && !armored) {
         attacker.freezeUntil = Math.max(attacker.freezeUntil ?? 0, now + stunMs);

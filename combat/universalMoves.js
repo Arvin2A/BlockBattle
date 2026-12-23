@@ -33,14 +33,14 @@ export const SMACK = {
     arcHeight: 70,
     arcMs: 900,
     reboundAway: 240,
-    windupMs: 220,
+    windupMs: 100,
     whiffLagMs: 300,
     holdMaxMs: 2000,
     grabFrame: 4,
     hand: { x: 30, y: -32 },
     grip: 10,
     backDegrees: -15,
-    lightAttackCancelMs: 150
+    lightAttackCancelMs: 65
 };
 
 const CLIMB_BUTTONS = ['up', 'left', 'right', 'attack', 'ability', 'misc', 'block'];

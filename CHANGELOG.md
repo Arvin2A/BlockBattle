@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-22
+
+### Changed
+- Blocking is timing-based. A melee hit blocked within 200ms of raising block freezes the attacker for 800ms down to 500ms, going down evenly the longer block was held (was 800ms halving every 255ms, down to 125ms). If block was held longer than 200ms, there's no stun: the attacker is pushed away with 3/4 of the knockback the hit would have given the blocker, capped at 1000 sideways / 500 up and always at least a little upward, with 250ms hitstun. Hits with no knockback, ranged hits, armored hits and grinding hits always stun as before. LONGSWORD's block is unchanged.
+- DAGGER's QUICKSTEP vanishes for 120ms (was 180ms), and he can only use it twice in the air before landing. QUICKSTEPs started on the ground don't count.
+- SMACK DOWN's grab windup is 100ms (was 220ms), with the arm animation sped up to match. The window to cancel it into a light attack is 65ms (was 150ms).
+
 ## 2026-12-21
 
 ### Changed

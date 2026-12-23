@@ -22,7 +22,7 @@ var navBox = null;
 var layout = []
 var selectedIndex = 0;
 var previousInput = {};
-const CHANGELOG_VERSION = "2026-12-21-1";
+const CHANGELOG_VERSION = "2026-12-22-1";
 const CHANGELOG_CHAPTERS = RELEASE_STAGES;
 const CHANGELOG_TAB = { y: 100, height: 34 };
 const CHAPTER_SELECT = { x: 370, width: 360, olderX: 150, newerX: 590, arrowWidth: 44, upcomingX: 760, upcomingWidth: 180 };
@@ -182,6 +182,18 @@ export class MenuScene extends Phaser.Scene {
                 name: "SAND ROCKMAN",
                 date: "12/11/26",
                 entries: [
+                    {
+                        title: "TIMED BLOCKS",
+                        body: "Blocking is all about timing now. Put your block up right as a melee hit comes in and the attacker gets stunned for a long time, and the closer you cut it, the longer the stun.\n\n Hold your block up early and you don't get the stun. The hit bounces off and shoves the attacker away instead, harder the more it would have launched you.\n\n LONGSWORD's block works the same as before."
+                    },
+                    {
+                        title: "DAGGER QUICKSTEP",
+                        body: "DAGGER's QUICKSTEP comes out faster, but he can only do it twice before he lands."
+                    },
+                    {
+                        title: "FASTER SMACK DOWN",
+                        body: "SMACK DOWN's grab comes out more than twice as fast. The window to cancel it into a light attack is shorter to match."
+                    },
                     {
                         title: "CPU GUNMAN",
                         body: "CPU GUNMAN doesn't hang in the air forever anymore. If he's been up there too long he heads for the ground, then backs off and waits for you to come down instead of jumping up at you."
@@ -1460,7 +1472,7 @@ export class MenuScene extends Phaser.Scene {
 
         const changelogBlurb = addLinkText(this,
             40, 180,
-            "SAND ROCKMAN is here with sand slashes, a shattering GLASS FIST, dust devils and sinkholes. GUNMAN CHARGER gets POWER SHOT, GUN SMACK and a 10 second MINI, DAGGER gets up and down abilities that can KO, SLATE's ground SLIDE skewers and carries people, LANDSCAPER's cut grass flies at people, TRAPPER's SPEARFISH ends in an uppercut, and CPUs combo, recover and chase you off stage.",
+            "SAND ROCKMAN is here with sand slashes, a shattering GLASS FIST, dust devils and sinkholes. Blocking is all about timing now: block right as a hit lands to stun the attacker, or hold it early to shove them away. GUNMAN CHARGER gets POWER SHOT, DAGGER gets up and down abilities that can KO, LANDSCAPER's cut grass flies at people, and CPUs combo, recover and chase you off stage.",
             {
                 fontFamily: "VCROSD",
                 fontSize: "16px",

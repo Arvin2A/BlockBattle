@@ -427,7 +427,7 @@ export function createGameAnimations(scene) {
     create({
         key: 'uni-grab',
         frames: frames('uni-slam', { start: 0, end: 4 }),
-        duration: 220,
+        duration: 100,
         repeat: 0
     });
     create({

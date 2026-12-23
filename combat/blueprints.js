@@ -10,7 +10,7 @@ import { damagePlanksInAttack } from './planks.js';
 import { cutGrassInSwing } from './grass.js';
 import { hideAttackSprite } from './attackSprite.js';
 import { getAttackCooldown, getAttackDamageScale, getCharacterStat, getHitSound, getKnockbackResistance } from './characterStats.js';
-import { blocksHit } from './block.js';
+import { blocksHit, BLOCK } from './block.js';
 import { showHitImpact } from './impacts.js';
 import { staleScale } from './staleMoves.js';
 
@@ -234,6 +234,19 @@ function chargeFreezeBonus(attacker, ability, now) {
     return CHARGED_HIT_FREEZE_MS * (activeCharge(attacker, ability, now)?.fraction ?? 0);
 }
 
+function repelOffBlock(scene, attacker, blocker, knockback, direction, damageScale) {
+    const { launch } = resolveLaunch(attacker, blocker, knockback, direction, damageScale, getKnockbackResistance(blocker), false);
+    if (!launch) return;
+    const now = scene.time.now;
+    const away = Math.sign(attacker.x - blocker.x) || -(blocker.lastDir?.x ?? 1);
+    const x = away * Math.min(Math.abs(launch.x) * BLOCK.repel.scale, BLOCK.repel.maxX);
+    const y = -Math.min(Math.abs(launch.y) * BLOCK.repel.scale, BLOCK.repel.maxY);
+    attacker.freezeUntil = now - 1;
+    attacker.hitstunUntil = Math.max(attacker.hitstunUntil ?? 0, now + BLOCK.repel.hitstunMs);
+    applyKnockback(scene, attacker, x, y, { noDeathRay: true, ignoreResistance: true, attacker: blocker, fixedLaunch: true });
+    scheduleDecelerate(scene, attacker, BLOCK.repel.hitstunMs);
+}
+
 export function landHit(scene, attacker, target, spec = {}) {
     const {
         damage = 0,
@@ -264,7 +277,9 @@ export function landHit(scene, attacker, target, spec = {}) {
         impact = null
     } = spec;
     if (target.uninterruptible || target.eliminated || isTeammate(attacker, target)) return false;
-    if (!unblockable && blocksHit(scene, target, attacker, damage, { ranged, shieldCost, armored, deferCounter, ability })) return false;
+    let repel = null;
+    if (knockback) repel = () => repelOffBlock(scene, attacker, target, knockback, spec.direction || attacker.lastDir, getAttackDamageScale(attacker));
+    if (!unblockable && blocksHit(scene, target, attacker, damage, { ranged, shieldCost, armored, deferCounter, ability, repel })) return false;
     const now = scene.time.now;
     const direction = spec.direction || attacker.lastDir;
     const damageScale = getAttackDamageScale(attacker);

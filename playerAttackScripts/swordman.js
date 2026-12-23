@@ -326,7 +326,8 @@ function lungeWindup(api, scene, player, aim, release) {
 }
 
 const QUICKSTEP = {
-    vanishMs: 180,
+    vanishMs: 120,
+    airLimit: 2,
     blinkDistance: 150,
     blinkStep: 10,
     blinkInset: 4,
@@ -444,6 +445,9 @@ function quickstep(api, scene, player) {
     const now = scene.time.now;
     if (player.hitstun || player.freeze || player.isUsingSideAbility) return;
     if (now < (player.nextQuickstepTime ?? 0)) return;
+    const inAir = !daggerGrounded(player);
+    if (inAir && (player.quickstepAirUses ?? 0) >= QUICKSTEP.airLimit) return;
+    if (inAir) player.quickstepAirUses = (player.quickstepAirUses ?? 0) + 1;
     const dir = quickstepDirection(scene, player);
     player.nextQuickstepTime = now + QUICKSTEP.cooldownMs;
     player.isUsingSideAbility = true;
@@ -1279,7 +1283,7 @@ export default {
     variantStats: {
         DAGGER: { attackCooldown: 100, armColor: 0x222222 },
         LONGSWORD: {
-            block: { stunStartMs: 1100, stunFloorMs: 500, costScale: 1.5, regrowScale: 1.5, counter: true, deflects: true, fullyNegates: true, sound: 'longswordparry', cueTexture: 'longswordblock' }
+            block: { stunStartMs: 1100, stunFloorMs: 500, stunHalfLifeMs: 255, repelAfterMs: Infinity, costScale: 1.5, regrowScale: 1.5, counter: true, deflects: true, fullyNegates: true, sound: 'longswordparry', cueTexture: 'longswordblock' }
         }
     },
     // Nudges the attack sprite: x along the facing direction, y down the screen.
@@ -1292,6 +1296,7 @@ export default {
     textureAttackSpriteScales: { sheathe: 2 / 3, sheatheatk: 2 / 3 },
     update: (api, scene, player) => {
         if (player.daggerFlurrySpent && !player.daggerAbilityActive && daggerGrounded(player)) player.daggerFlurrySpent = false;
+        if (player.quickstepAirUses && !player.quickstepping && daggerGrounded(player)) player.quickstepAirUses = 0;
         updateSheathe(api, scene, player);
         updateLungeTurn(scene, player);
     },
