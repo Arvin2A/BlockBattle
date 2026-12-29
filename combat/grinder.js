@@ -103,7 +103,7 @@ export function grindTick(api, scene, attacker, victim, lastContactAt, {
     setGrindFloat(scene, attacker, true, float);
 
     const now = scene.time.now;
-    if (blocksHit(scene, victim, attacker, chipDamage, { minCost: blockCost, rebound: reboundOnBlock, ability })) {
+    if (blocksHit(scene, victim, attacker, chipDamage, { minCost: blockCost, rebound: reboundOnBlock, ability, grind: true })) {
         if (!blockedBuildsContact) return 0;
         if (lastContactAt > 0) {
             return now - lastContactAt;

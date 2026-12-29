@@ -1231,7 +1231,7 @@ const NET_BUMP = {
     knockback: { x: 700, y: 500, lift: -0.7, growth: false, scaleWithDamage: false },
     resetCombo: false,
     noDeathRay: true,
-    unblockable: true
+    noPerfectBlock: true
 };
 const NET_AIR_MS = 3000;
 const NET_GROUND_MS = 6000;
@@ -1251,7 +1251,7 @@ function netFoe(api, scene, owner, target, duration, holdInPlace) {
         sound: 'grab',
         resetCombo: false,
         noDeathRay: true,
-        unblockable: true,
+        noPerfectBlock: true,
         impact: 'wee',
         knockback: () => ({ x: 0, y: Math.max(0, target.body.velocity.y) }),
         onHit: () => {
@@ -1355,7 +1355,7 @@ function throwNet(api, scene, player, target, direction, currentTime) {
                     .map(walls => scene.physics.add.collider(net, walls, touchSurface)),
                 ...api.overlapEnemies(scene, net, player, target => {
                     if (state !== 'air' || target === bouncedOff || api.isInvincible(target)) return;
-                    if (target.blocking && api.blocksHit(scene, target, player, 0, { ranged: true, ability: true })) {
+                    if (target.blocking && api.blocksHit(scene, target, player, 0, { ranged: true, ability: true, noPerfectBlock: true })) {
                         bouncedOff = target;
                         crashed = false;
                         net.setVelocity(facing * NET_BOUNCE.x, NET_BOUNCE.y);

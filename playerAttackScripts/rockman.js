@@ -874,7 +874,7 @@ function glassFist(api, scene, attacker, victim) {
                 api.landHit(scene, attacker, target, {
                     ...finisher,
                     ...GLASS_FIST.hit,
-                    unblockable: true,
+                    noPerfectBlock: true,
                     sound: null,
                     hitstun: finisher.hitstun + knockDelay,
                     decelerateAfter: finisher.decelerateAfter + knockDelay,
@@ -1207,7 +1207,7 @@ const DUST_DEVIL = {
         hitstunGrowth: false,
         noDeathRay: true,
         ranged: true,
-        unblockable: true,
+        noPerfectBlock: true,
         knockback: { x: 180, y: 160, lift: -1, growth: false, scaleWithDamage: false },
         resetCombo: false
     }

@@ -50,7 +50,7 @@ const QUICK_DRAW = {
         knockback: { x: 650, y: 300, yGrowth: false, onDown: 'popUp' },
         decelerateAfter: 1000,
         noDeathRay: true,
-        unblockable: true,
+        noPerfectBlock: true,
         bypass: { ignoreCanAttack: true }
     }
 };
@@ -250,7 +250,7 @@ function lungePush(api, scene, attacker, target, animKey) {
     api.setAttackSprite(attacker, animKey);
     api.strike(scene, attacker, target, {
         ability: true,
-        unblockable: true,
+        noPerfectBlock: true,
         power: SIDE_ABILITY_POWER,
         range: 155,
         bypass: { ignoreCanAttack: true },
@@ -270,9 +270,9 @@ function lungePush(api, scene, attacker, target, animKey) {
 const LUNGE = { speed: 900, dashMs: 333, hideMs: 270, endSlowdown: 3, invincibleAfterMs: 150, attackLockAfterMs: 200 };
 const LUNGE_WINDUP = { ms: 1000, pullPx: 28, ease: 'Quad.easeOut' };
 
-function lungeWindup(api, scene, player, aim, release) {
+function lungeWindup(api, scene, player, aim, release, windupMs = LUNGE_WINDUP.ms) {
     const facing = Math.sign(aim.x) || player.facingX || 1;
-    const windup = { hitAt: player.lastHitAt, freezeUntil: scene.time.now + LUNGE_WINDUP.ms, startedAt: scene.time.now };
+    const windup = { hitAt: player.lastHitAt, freezeUntil: scene.time.now + windupMs, startedAt: scene.time.now };
     player.lungeWindup = windup;
     player.blockDisabled = true;
     player.facingX = facing;
@@ -310,12 +310,12 @@ function lungeWindup(api, scene, player, aim, release) {
             stop();
             return;
         }
-        const pull = LUNGE_WINDUP.pullPx * ease(Math.min(1, (scene.time.now - windup.startedAt) / LUNGE_WINDUP.ms));
+        const pull = LUNGE_WINDUP.pullPx * ease(Math.min(1, (scene.time.now - windup.startedAt) / windupMs));
         pose.dx = base.dx - aim.x * pull;
         pose.dy = base.dy - aim.y * pull;
         player.atk.setAngle(angle);
     });
-    scene.time.delayedCall(LUNGE_WINDUP.ms, () => {
+    scene.time.delayedCall(windupMs, () => {
         if (player.lungeWindup !== windup) return;
         const cancelled = interrupted();
         stop();
@@ -983,9 +983,9 @@ const LUNGE_COMBO = {
     carryHoldMs: 150,
     landedAttackLockMs: 400,
     first: {
-        damage: 0.12 * 0.9,
+        damage: 0.045,
         plankDamage: 0,
-        unblockable: true,
+        noPerfectBlock: true,
         hitstun: 350,
         hitstunGrowth: false,
         stun: { target: 300, attacker: 0 },
@@ -996,9 +996,9 @@ const LUNGE_COMBO = {
         noDeathRay: true
     },
     second: {
-        damage: 0.18 * 0.9,
+        damage: 0.0675,
         plankDamage: 0,
-        unblockable: true,
+        noPerfectBlock: true,
         hitstun: 300,
         hitFreeze: 50,
         sound: 'swordslash1',
@@ -1050,7 +1050,7 @@ function tryLungeCombo(api, scene, player, direction, currentTime) {
         dirY = 1;
     }
     const aim = { x: dirX * Math.cos(LUNGE_COMBO.angle), y: dirY * Math.sin(LUNGE_COMBO.angle) };
-    lungeWindup(api, scene, player, aim, () => startLungeCombo(api, scene, player, direction, dirX));
+    lungeWindup(api, scene, player, aim, () => startLungeCombo(api, scene, player, direction, dirX), LUNGE_WINDUP.ms / 2);
 }
 
 function startLungeCombo(api, scene, player, direction, dirX) {
@@ -1283,7 +1283,7 @@ export default {
     variantStats: {
         DAGGER: { attackCooldown: 100, armColor: 0x222222 },
         LONGSWORD: {
-            block: { stunStartMs: 1100, stunFloorMs: 500, stunHalfLifeMs: 255, repelAfterMs: Infinity, costScale: 1.5, regrowScale: 1.5, counter: true, deflects: true, fullyNegates: true, sound: 'longswordparry', cueTexture: 'longswordblock' }
+            block: { stunStartMs: 1100, stunFloorMs: 500, stunHalfLifeMs: 255, repelAfterMs: Infinity, costScale: 1.5, regrowScale: 1.5, counter: true, deflects: true, sound: 'longswordparry', cueTexture: 'longswordblock' }
         }
     },
     // Nudges the attack sprite: x along the facing direction, y down the screen.

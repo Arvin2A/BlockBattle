@@ -289,7 +289,7 @@ function landGruelingSlam(api, scene, player, target, scythe, facing, options = 
     }
     const hit = api.strike(scene, player, target, {
         ability: true,
-        unblockable: Boolean(options.unblockable),
+        noPerfectBlock: Boolean(options.noPerfectBlock),
         range: options.range ?? SLAM.range,
         bypass: { ignoreCanAttack: true, ignoreAttackerStun: true, allowTargetBelow: true, ...options.bypass },
         ...strikeArg,
@@ -399,7 +399,7 @@ function tryUpReap(api, scene, player, target, currentTime) {
                     landGruelingSlam(api, scene, player, target, scythe, facing, {
                         range: UP_REAP.range,
                         damage: UP_REAP.damage,
-                        unblockable: true,
+                        noPerfectBlock: true,
                         impact: 'blunt',
                         direction: { x: 0, y: -1 },
                         bypass: { allowTargetBelow: false, direction: { x: 0, y: -1 }, minDot: UP_REAP.minDot }
@@ -1076,7 +1076,7 @@ const EJECT = {
 const PLOW_EXPLOSION = { damage: 0.25, force: 450, hitstun: 400, hitFreeze: 60, explosionScale: 0.7 };
 const PLOW_HIT = { ...PLOW_EXPLOSION, damage: 0.45 + MOWER_EXPLOSION_BONUS_DAMAGE, force: 412.5, hitstun: 500 };
 const BLOCKED_PLOW_HIT = {
-    unblockable: true,
+    noPerfectBlock: true,
     damage: 0,
     plankDamage: 0,
     hitstun: 250,
@@ -2051,7 +2051,8 @@ function tryMowerRam(api, scene, player, facing, currentTime) {
         foe.flash();
         api.landHit(scene, player, foe, {
             ability: true,
-            unblockable: true,
+            noPerfectBlock: true,
+            armored: true,
             joyride: true,
             ...MOWER_RAM.hit,
             ...MOWER_RAM.explodeHit,
@@ -2082,7 +2083,8 @@ function tryMowerRam(api, scene, player, facing, currentTime) {
             }
             landed = api.landHit(scene, player, foe, {
                 ability: true,
-                unblockable: true,
+                noPerfectBlock: true,
+                armored: true,
                 joyride: true,
                 ...MOWER_RAM.hit,
                 direction: { x: facing * 0.85, y: -0.5 }

@@ -1,5 +1,31 @@
 # Changelog
 
+## 2026-12-29
+
+### Changed
+- GUNMAN's early explosion shot: base knockback goes up to 1.2x at 1 shot (was 1.3x), and it adds up to 1000ms of reload (was 2000ms): 1000 / 750 / 500 / 250 / 0 for 1 to 5 shots. The reload sound slows down to match the longer reload.
+- GUNMAN's regular shots and MINI bullets are the same orange as his charged shots (were yellow).
+- Turning around during HOOKER's side GRAB spin moves the target to the side he's facing before the fling. Before, only the launch direction flipped, so they bounced off him and went back the first way.
+- HOOKER's grab windup is always 200ms, for side, up and down (was 500ms, or 200ms only within 600ms of blocking a hit). The attack lock after a grab still runs 600ms past the windup.
+- Moves that ignored block can be blocked, but never perfect blocked. However late block was raised, a melee one is treated as a late block (the attacker is pushed away with 400ms hitstun, no freeze, and LONGSWORD's block can't counter it), and all of them cost 1.5x shield. This covers LONGSWORD's LUNGE, DOUBLE LUNGE and QUICK DRAW, DEMOLITIONIST's slams, LANDSCAPER's UP REAP, LAWNMOWER's ram (he bounces back like he normally does instead of being stunned) and his blocked PLOW explosion, both QUICKSLAM hits, HOOKER's grab and fling, TRAPPER's net, and SAND's GLASS FIST and dust devil toss. SMACK DOWN is the only move that still goes through block.
+- Shields refill 1.5x slower for everyone: 0.167 per second (was 0.25), and 0.25 for LONGSWORD (was 0.375).
+
+### Removed
+- Blocking QUICKSLAM no longer drops the block and squashes the blocker.
+- HOOKER's custom SMACK DOWN (the straight-up bounce and the bat). He does the normal one like everyone else.
+
+## 2026-12-28
+
+### Changed
+- GUNMAN's explosion shot is reworked. It comes after 5 landed shots in a row (was 4), and letting go of attack after landing 1 to 5 shots fires it right after the current shot. Letting go early raises its base knockback, from 1x at 5 shots up to 1.3x at 1 shot, and adds up to 2000ms of reload on top of the normal 2550ms (2000 / 1500 / 1000 / 500 / 0 for 1 to 5 shots). Its knockback grows with KB at the normal rate (sideways growth was half), and shots aimed up or down are no longer capped at 400. A miss or a blocked shot still resets the count, and getting hit, blocking or using an ability after letting go cancels the explosion. Charged bursts are unchanged. CPU GUNMAN always goes for the full 5 shots.
+- GUNMAN can't be hit for the first 120ms of GUN SMACK.
+- Late blocks (held longer than 200ms) put the attacker in 400ms hitstun (was 250ms) and always push at least 400 sideways and 150 up. Before, a blocked regular swing only slid them 75 sideways.
+- Blocking a hit makes the blocker invincible for 80ms, starting after any hit freeze. Grinding hits and hits that break the shield don't give it.
+- LONGSWORD's DOUBLE LUNGE winds up for 500ms (was 1000ms) and does 4.5% + 6.75% (was 10.8% + 16.2%), half of the side LUNGE in total. Knockback is unchanged.
+
+### Fixed
+- GUNMAN's shots ended any hitstun the target was already in. They only extend it now.
+
 ## 2026-12-22
 
 ### Changed

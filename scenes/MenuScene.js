@@ -22,7 +22,7 @@ var navBox = null;
 var layout = []
 var selectedIndex = 0;
 var previousInput = {};
-const CHANGELOG_VERSION = "2026-12-22-1";
+const CHANGELOG_VERSION = "2026-12-29-4";
 const CHANGELOG_CHAPTERS = RELEASE_STAGES;
 const CHANGELOG_TAB = { y: 100, height: 34 };
 const CHAPTER_SELECT = { x: 370, width: 360, olderX: 150, newerX: 590, arrowWidth: 44, upcomingX: 760, upcomingWidth: 180 };
@@ -183,6 +183,26 @@ export class MenuScene extends Phaser.Scene {
                 date: "12/11/26",
                 entries: [
                     {
+                        title: "GUNMAN EXPLOSION SHOT",
+                        body: "You pick when GUNMAN's explosion shot goes off now. Hold attack to land up to 5 shots before it explodes, or let go early and it fires right away. The earlier you let go, the harder it launches, but the longer you're stuck reloading, up to an extra second. The reload sound slows down to match.\n\n It also launches people harder the more KB they have, like everyone else's big hits, so it can KO.\n\n GUNMAN is harder to bully up close too. Nothing can hit him while GUN SMACK comes out, and his shots don't knock people out of their stun anymore."
+                    },
+                    {
+                        title: "NO MORE UNBLOCKABLES",
+                        body: "Every move that used to go right through block can be blocked now, except SMACK DOWN. LONGSWORD's lunges and QUICK DRAW, DEMOLITIONIST's slams, QUICKSLAM, HOOKER's grab, TRAPPER's net, all of it.\n\n You just can't perfect block them. However good your timing is, melee ones only get shoved away instead of stunned, and they all take a bigger bite out of your shield.\n\n Shields refill slower for everybody too, so you can't hide behind one forever."
+                    },
+                    {
+                        title: "HOOKER GRAB",
+                        body: "HOOKER's grab comes out more than twice as fast now, and he doesn't have to block something first. His SMACK DOWN is back to the normal one everybody has.\n\n Turn around while HOOKER is spinning someone and he flings them out the side you're facing. They used to bounce off him and go the wrong way."
+                    },
+                    {
+                        title: "SAFER BLOCKS",
+                        body: "Holding your block up early gets you real space now. The attacker is always popped up and shoved away, even off a regular swing, and they're stunned a bit longer.\n\n Nothing can hit you for a split second after you block, as long as your shield doesn't break. Chainsaws and mowers still grind right through it."
+                    },
+                    {
+                        title: "FASTER DOUBLE LUNGE",
+                        body: "LONGSWORD's DOUBLE LUNGE winds up in half the time of the side LUNGE, and both hits together do half its damage. It still sends them just as far."
+                    },
+                    {
                         title: "TIMED BLOCKS",
                         body: "Blocking is all about timing now. Put your block up right as a melee hit comes in and the attacker gets stunned for a long time, and the closer you cut it, the longer the stun.\n\n Hold your block up early and you don't get the stun. The hit bounces off and shoves the attacker away instead, harder the more it would have launched you.\n\n LONGSWORD's block works the same as before."
                     },
@@ -220,7 +240,7 @@ export class MenuScene extends Phaser.Scene {
                     },
                     {
                         title: "LONGSWORD LUNGE",
-                        body: "LONGSWORD's LUNGE and DOUBLE LUNGE can't be blocked anymore. He can't be hit once the side LUNGE takes off, staying untouchable for a moment after it ends.\n\n The catch: both windups are a lot longer and can still be punished, and he can't swing for a moment after the side LUNGE."
+                        body: "LONGSWORD's LUNGE and DOUBLE LUNGE can't be perfect blocked. He can't be hit once the side LUNGE takes off, staying untouchable for a moment after it ends.\n\n The catch: the side LUNGE's windup is a lot longer, both can still be punished, and he can't swing for a moment after the side LUNGE."
                     },
                     {
                         title: "3 AND 4 PLAYER HIT FREEZE",
@@ -272,7 +292,7 @@ export class MenuScene extends Phaser.Scene {
                     },
                     {
                         title: "SLEDGEHAMMER WALLS",
-                        body: "SLEDGEHAMMER's own wall blocks his attacks again, but QUICKSLAM smashes straight through it.\n\n Blocking QUICKSLAM doesn't save you anymore. You still get squashed flat and bounced away like a smack down, just without the follow-up slam. LONGSWORD's SWORD GUARD is the exception and stops it cold.\n\n LONGSWORD can't attack or block while winding up a lunge, so pressing attack won't cancel it by accident anymore."
+                        body: "SLEDGEHAMMER's own wall blocks his attacks again, but QUICKSLAM smashes straight through it.\n\n LONGSWORD can't attack or block while winding up a lunge, so pressing attack won't cancel it by accident anymore."
                     },
                     {
                         title: "LOBBY CHAT (its kinda experiemental)",
@@ -284,7 +304,7 @@ export class MenuScene extends Phaser.Scene {
                     },
                     {
                         title: "SLEDGEHAMMER WHIFFS",
-                        body: "Missing with SLEDGEHAMMER costs you now. Whiff QUICKSLAM and he's stuck for a second and a half, holding the slam before slowly hauling the hammer back up. A missed spike leaves him stuck for 0.7 seconds.\n\n DOWN SLAM is a real slam now. In the air he dives straight down, and he can't be hit until just after he lands. Anyone on the ground gets squashed flat like a pancake and stuck there, but win or miss he's stuck for a second and a half afterwards.\n\n Anyone squashed flat hides their weapon until they pop back up.\n\n He's planted while he recovers, so he won't slide and can't be shoved around, but hitting him still knocks him out of it.\n\n He also can't start a new attack or ability until the one he's doing is finished.\n\n WHIRLWIND lifts him less the longer he's been in the air, down to half height after a second and a half, so it's a worse recovery late in a jump.\n\n MALLET's TRIPLE DASH only hits along a narrow path now, without the extra reach underneath him.\n\n SIPHONING REPAIR is now just REPAIR. Each strike heals a bit more, but landing it doesn't heal extra anymore.\n\n QUICKSLAM's slam back down always lands now and can't be blocked. It stuns a little longer, and for the same time no matter how hurt they are.\n\n HOOKER's smack down victims tumble as they float up, and the bounce actually floats slowly now, so the bat lands near the top."
+                        body: "Missing with SLEDGEHAMMER costs you now. Whiff QUICKSLAM and he's stuck for a second and a half, holding the slam before slowly hauling the hammer back up. A missed spike leaves him stuck for 0.7 seconds.\n\n DOWN SLAM is a real slam now. In the air he dives straight down, and he can't be hit until just after he lands. Anyone on the ground gets squashed flat like a pancake and stuck there, but win or miss he's stuck for a second and a half afterwards.\n\n Anyone squashed flat hides their weapon until they pop back up.\n\n He's planted while he recovers, so he won't slide and can't be shoved around, but hitting him still knocks him out of it.\n\n He also can't start a new attack or ability until the one he's doing is finished.\n\n WHIRLWIND lifts him less the longer he's been in the air, down to half height after a second and a half, so it's a worse recovery late in a jump.\n\n MALLET's TRIPLE DASH only hits along a narrow path now, without the extra reach underneath him.\n\n SIPHONING REPAIR is now just REPAIR. Each strike heals a bit more, but landing it doesn't heal extra anymore.\n\n QUICKSLAM's slam back down always lands now. It stuns a little longer, and for the same time no matter how hurt they are.\n\n HOOKER's smack down victims tumble as they float up, and the bounce actually floats slowly now, so the bat lands near the top."
                     },
                     {
                         title: "FORGOT YOUR PASSWORD",
@@ -296,7 +316,7 @@ export class MenuScene extends Phaser.Scene {
                     },
                     {
                         title: "HOOKER HOOKS",
-                        body: "HOOKER's smack down slams them into the ground so hard they bounce straight back up, and then he bats them away as hard as his combo finisher.\n\n He grabs ledges with his crowbar now, from twice as far away, and reels himself in.\n\n DAGGER's up and down ability reaches a bit ahead of him again but has a narrower hitbox, and he keeps sliding instead of stopping for the slashes. Once the first slash lands, the whole combo always finishes.\n\n Dashing up with SLATE, DAGGER or TRAPPER doesn't launch you sky high anymore, and those dashes plus DOUBLE LUNGE go in a straight line no matter what you hold."
+                        body: "HOOKER grabs ledges with his crowbar now, from twice as far away, and reels himself in.\n\n DAGGER's up and down ability reaches a bit ahead of him again but has a narrower hitbox, and he keeps sliding instead of stopping for the slashes. Once the first slash lands, the whole combo always finishes.\n\n Dashing up with SLATE, DAGGER or TRAPPER doesn't launch you sky high anymore, and those dashes plus DOUBLE LUNGE go in a straight line no matter what you hold."
                     },
                     {
                         title: "DAGGER AND DOUBLE LUNGE",
@@ -304,7 +324,7 @@ export class MenuScene extends Phaser.Scene {
                     },
                     {
                         title: "DEMOLITIONIST SLAMS",
-                        body: "DEMOLITIONIST can't be hit while he winds up his crowbar slams on side, up and down ability, right up until the slam lands. The slams can't be blocked anymore either, and he keeps facing the way he swung for the whole move.\n\n Parry a falling SUPER PRY platform and it flies straight back at the DEMOLITIONIST who threw it.\n\n DOUBLE LUNGE has 10% less knockback. SLEDGEHAMMER can't be hit during QUICKSLAM, and his charged swing gets cancelled properly when something interrupts it instead of landing anyway. Beating a CPU in an online lobby counts toward mastery and BOT MASTER now."
+                        body: "DEMOLITIONIST can't be hit while he winds up his crowbar slams on side, up and down ability, right up until the slam lands. The slams can't be perfect blocked either, and he keeps facing the way he swung for the whole move.\n\n Parry a falling SUPER PRY platform and it flies straight back at the DEMOLITIONIST who threw it.\n\n DOUBLE LUNGE has 10% less knockback. SLEDGEHAMMER can't be hit during QUICKSLAM, and his charged swing gets cancelled properly when something interrupts it instead of landing anyway. Beating a CPU in an online lobby counts toward mastery and BOT MASTER now."
                     },
                     {
                         title: "LIVE ACHIEVEMENTS",
@@ -1472,7 +1492,7 @@ export class MenuScene extends Phaser.Scene {
 
         const changelogBlurb = addLinkText(this,
             40, 180,
-            "SAND ROCKMAN is here with sand slashes, a shattering GLASS FIST, dust devils and sinkholes. Blocking is all about timing now: block right as a hit lands to stun the attacker, or hold it early to shove them away. GUNMAN CHARGER gets POWER SHOT, DAGGER gets up and down abilities that can KO, LANDSCAPER's cut grass flies at people, and CPUs combo, recover and chase you off stage.",
+            "SAND ROCKMAN is here with sand slashes, a shattering GLASS FIST, dust devils and sinkholes. Blocking is all about timing now: block right as a hit lands to stun the attacker, or hold it early to shove them away. GUNMAN CHARGER gets POWER SHOT and picks when his explosion shot goes off, DAGGER gets up and down abilities that can KO, and LANDSCAPER's cut grass flies at people.",
             {
                 fontFamily: "VCROSD",
                 fontSize: "16px",

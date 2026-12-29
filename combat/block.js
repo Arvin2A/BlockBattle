@@ -6,7 +6,7 @@ import { PLAYER_COLORS } from '../matchModes.js';
 import { HEX } from '../ui/theme.js';
 import { getAttackCooldown, getCharacterStat } from './characterStats.js';
 import { startSmackArc } from './universalMoves.js';
-import { isHitFrozen } from './freezeState.js';
+import { hitFreezeRemaining, isHitFrozen } from './freezeState.js';
 
 export const BLOCK = {
     minStart: 0.3,
@@ -14,7 +14,8 @@ export const BLOCK = {
     hitCostScale: 4,
     minHitCost: 0.08,
     maxHitCost: 0.5,
-    regrowPerSec: 0.25,
+    regrowPerSec: 0.25 / 1.5,
+    noPerfectCostScale: 1.5,
     regrowDelayMs: 500,
     breakStunMs: 1500 * 1.65,
     breakOverflowStunScale: 1.5,
@@ -30,14 +31,15 @@ export const BLOCK = {
     blockStunStartMs: 800,
     blockStunFloorMs: 500,
     repelAfterMs: 200,
-    repel: { scale: 0.75, maxX: 1000, maxY: 500, hitstunMs: 250 },
+    repel: { scale: 0.75, minX: 400, maxX: 1000, minY: 150, maxY: 500, hitstunMs: 400 },
     cueScale: 1.8,
     cueEndScale: 2.3,
     cueAlpha: 0.9,
     cueMs: 220,
     abilityCostScale: 0.85,
     counterHop: { away: 80, height: 45 },
-    releaseLagMs: 100
+    releaseLagMs: 100,
+    invincibleMs: 80
 };
 
 export const AIR_DODGE = {
@@ -60,7 +62,6 @@ const DEFAULT_STYLE = {
     regrowScale: 1,
     counter: false,
     deflects: false,
-    fullyNegates: false,
     sound: 'block',
     cueTexture: 'blockshield'
 };
@@ -366,7 +367,12 @@ function counterLaunch(scene, blocker, attacker, stunMs, countsAsCounter = true)
     if (attacker.body) startSmackArc(scene, attacker, dir, BLOCK.counterHop);
 }
 
-export function blocksHit(scene, target, attacker, damage = 0, { minCost = BLOCK.minHitCost, ranged = false, shieldCost = null, deferCounter = false, rebound = false, ability = false, armored = false, repel = null } = {}) {
+function protectBlocker(scene, blocker) {
+    const frozenMs = Math.max(0, hitFreezeRemaining(scene, blocker));
+    blocker.invincibleUntil = Math.max(blocker.invincibleUntil ?? 0, scene.time.now + frozenMs + BLOCK.invincibleMs);
+}
+
+export function blocksHit(scene, target, attacker, damage = 0, { minCost = BLOCK.minHitCost, ranged = false, shieldCost = null, deferCounter = false, rebound = false, ability = false, armored = false, repel = null, grind = false, noPerfectBlock = false } = {}) {
     if (!target?.blocking) return false;
     const now = scene.time.now;
     const baseCost = shieldCost ?? Phaser.Math.Clamp(damage * BLOCK.hitCostScale, minCost, BLOCK.maxHitCost);
@@ -376,13 +382,15 @@ export function blocksHit(scene, target, attacker, damage = 0, { minCost = BLOCK
     } else {
         cost = baseCost;
     }
+    if (noPerfectBlock) cost *= BLOCK.noPerfectCostScale;
     target.shield -= cost * blockStyle(target, 'costScale');
     target.shieldHitUntil = now + 80;
     target.lastBlockedHitAt = now;
     if (target.stats) target.stats.blocks += 1;
-    const stunMs = blockStunMs(target, now);
+    let stunMs = blockStunMs(target, now);
+    if (noPerfectBlock) stunMs = blockStyle(target, 'stunFloorMs');
     const realCounter = !ranged && blockStyle(target, 'counter');
-    const repels = !ranged && !armored && Boolean(repel) && blockRepels(target, now);
+    const repels = !ranged && !armored && Boolean(repel) && (noPerfectBlock || blockRepels(target, now));
     const counters = !repels && !armored && (realCounter || (!ranged && rebound));
     target.blockLanded = true;
     const away = Math.sign(target.x - attacker.x) || (attacker.lastDir?.x ?? 1);
@@ -409,6 +417,7 @@ export function blocksHit(scene, target, attacker, damage = 0, { minCost = BLOCK
             now + getAttackCooldown(attacker) + stunMs
         );
     }
+    if (target.shield > 0 && !grind) protectBlocker(scene, target);
     if (target.shield <= 0) breakShield(scene, target);
     else target.onBlockedHit?.(scene, attacker, { ranged });
     return true;

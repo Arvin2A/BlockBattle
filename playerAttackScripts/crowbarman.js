@@ -6,8 +6,7 @@ import demolitionist from './demolitionist.js';
 import { applySkin } from '../combat/skins.js';
 import { SIDE_ABILITY_POWER } from '../gameSettings.js';
 import { kickSquash, SQUASH } from '../combat/squash.js';
-import { overAnyPlatform, smackAftermath } from '../combat/universalMoves.js';
-import { startTumble } from '../combat/hitPose.js';
+import { overAnyPlatform } from '../combat/universalMoves.js';
 import { isHitFrozen } from '../combat/freezeState.js';
 
 function lightAttack(api, scene, attacker, victim, xMul, yMul, kbTime) {
@@ -368,16 +367,9 @@ function updateVault(scene, player) {
     pole.setPosition(pole.x + vault.velocity.x * dt, pole.y + vault.velocity.y * dt);
     pole.setRotation(pole.rotation - vault.facing * VAULT.returnSpin * scene.game.loop.delta);
 }
-const GRAB_WINDUP_MS = 500;
+const GRAB_WINDUP_MS = 200;
+const GRAB_ANIM_MS = 500;
 const GRAB_ATTACK_LOCK_EXTRA_MS = 600;
-const GRAB_BLOCK_PUNISH = { windowMs: 600, windupMs: 200 };
-
-function grabWindupMs(attacker, currentTime) {
-    if (currentTime - (attacker.lastBlockedHitAt ?? -Infinity) <= GRAB_BLOCK_PUNISH.windowMs) {
-        return GRAB_BLOCK_PUNISH.windupMs;
-    }
-    return GRAB_WINDUP_MS;
-}
 const GRAB_RETRACT_MS = 120;
 const GRAB_MOVE_SPEED_SCALE = 0.25;
 const GRAB_WINDUP_SPEED_SCALE = 0.15;
@@ -410,10 +402,9 @@ function tryGrab(api, scene, attacker, target, direction, currentTime, animKey =
             facing = attacker.lastDir.x || attacker.facingX || 1;
         }
         const reach = GRAB_REACH[mode];
-        const windupMs = grabWindupMs(attacker, currentTime);
 
         api.setAttackSprite(attacker, animKey);
-        attacker.atk.anims.timeScale = GRAB_WINDUP_MS / windupMs;
+        attacker.atk.anims.timeScale = GRAB_ANIM_MS / GRAB_WINDUP_MS;
         if (mode !== 'side') {
             attacker.atkAngleOverride = reach.spriteAngle * facing;
             attacker.atk.setAngle(attacker.atkAngleOverride);
@@ -430,10 +421,10 @@ function tryGrab(api, scene, attacker, target, direction, currentTime, animKey =
         const removeInterruptCheck = api.addSceneUpdateListener(scene, () => {
             if (attacker.hitstun) interrupted = true;
         });
-        scene.time.delayedCall(windupMs + GRAB_ATTACK_LOCK_EXTRA_MS, () => {
+        scene.time.delayedCall(GRAB_WINDUP_MS + GRAB_ATTACK_LOCK_EXTRA_MS, () => {
             attacker.canAttack = true;
         });
-        scene.time.delayedCall(windupMs, () => {
+        scene.time.delayedCall(GRAB_WINDUP_MS, () => {
             attacker.atk.anims.timeScale = 1;
             attacker.grabWindingUp = false;
             removeInterruptCheck();
@@ -446,7 +437,11 @@ function tryGrab(api, scene, attacker, target, direction, currentTime, animKey =
             const grabAnimPlaying = attacker.atk.anims.isPlaying && attacker.atk.anims.currentAnim?.key === animKey;
 
             //canAttack is already off for the windup, so skip that check; the interrupt check covers hitstun.
-            const grabLands = api.attackIsElligible(attacker, target, 200, { ignoreCanAttack: true, ...reach.bypass });
+            let grabLands = api.attackIsElligible(attacker, target, 200, { ignoreCanAttack: true, ...reach.bypass });
+            if (grabLands && target.blocking) {
+                api.landHit(scene, attacker, target, { ability: true, noPerfectBlock: true, damage: 0.03 });
+                grabLands = false;
+            }
             attacker.attackBypassesHitstun = false;
             api.damagePlanksInAttack(attacker, 0.03 * api.getAttackDamageScale(attacker));
             if (grabLands) {
@@ -555,7 +550,7 @@ const GRAB_SPIN = {
         hitstun: 500,
         hitFreeze: 60,
         knockback: { x: 1000, y: 600, growth: false },
-        unblockable: true
+        noPerfectBlock: true
     },
     verticalKnockback: { x: 300, y: 950, growth: false },
     growthAt100: 0.5,
@@ -701,6 +696,9 @@ function launchFromSpin(api, scene, attacker) {
     if (mode !== 'side') {
         const clearance = (attacker.body.width + target.body.width) / 2 + GRAB_SPIN.verticalClearance;
         target.setPosition(attacker.x + flingDirection * clearance, target.y);
+    } else if (flingDirection !== side) {
+        target.setPosition(attacker.x + flingDirection * Math.abs(target.x - attacker.x), target.y);
+        attacker.atk.setFlipX(flingDirection > 0);
     }
     target.flungAt = scene.time.now;
     const hit = GRAB_SPIN.hit;
@@ -735,54 +733,6 @@ function launchFromSpin(api, scene, attacker) {
     });
 }
 
-const SMACK_BAT = {
-    windupMs: 1000,
-    bounce: { away: 0, height: 130, ms: 2000 },
-    holdPastBatMs: 100,
-    aimLimits: { up: -80, down: 30 },
-    handHeight: 20
-};
-
-function batAim(attacker, target, dir) {
-    const across = Math.max(1, (target.x - attacker.x) * dir);
-    const rise = target.y - (attacker.y - SMACK_BAT.handHeight);
-    return Phaser.Math.Clamp(Phaser.Math.RadToDeg(Math.atan2(rise, across)), SMACK_BAT.aimLimits.up, SMACK_BAT.aimLimits.down);
-}
-
-function smackBat(api, scene, attacker, target, smack) {
-    if (weaponless(attacker)) return false;
-    smackAftermath(scene, target, smack.dir, smack.groundTop, SMACK_BAT.bounce);
-    const windupMs = SMACK_BAT.windupMs;
-    startTumble(target, smack.dir, windupMs + SMACK_BAT.holdPastBatMs);
-    target.hitstunUntil = Math.max(target.hitstunUntil ?? 0, scene.time.now + windupMs + SMACK_BAT.holdPastBatMs);
-    attacker.facingX = smack.dir;
-    const releaseCharge = api.playChargeWindup(scene, attacker, windupMs);
-    attacker.freezeUntil = Math.max(attacker.freezeUntil ?? 0, scene.time.now + windupMs);
-    scene.time.delayedCall(windupMs, () => {
-        const crashAngle = releaseCharge();
-        if (!attacker.active || attacker.hitstun || weaponless(attacker)) return;
-        const swingAngle = batAim(attacker, target, smack.dir) * smack.dir;
-        attacker.lastDir = { x: smack.dir, y: 0 };
-        attacker.atkAngleOverride = swingAngle;
-        api.setAttackSprite(attacker, 'crowbaratk');
-        attacker.atk.setAngle(swingAngle);
-        if (crashAngle === null) {
-            attacker.atk.once('animationcomplete-crowbaratk', () => {
-                attacker.atkAngleOverride = null;
-            });
-        } else {
-            api.crashFromCharge(scene, attacker, crashAngle, swingAngle);
-        }
-        if (!target.active || target.eliminated) return;
-        api.landHit(scene, attacker, target, {
-            ...api.STANDARD_HITS.finisher,
-            unblockable: true,
-            direction: { x: smack.dir, y: 0 }
-        });
-    });
-    return true;
-}
-
 const isDemolitionist = player => player.variant === 'DEMOLITIONIST';
 
 function byVariant(hooker, demolitionist) {
@@ -808,7 +758,6 @@ export default {
         HOOKER: { ledgeHook: { reachX: 300, belowY: 300, anim: 'crowbargrab', throwMs: 120, pullMs: 160, holdFrame: 6 } },
         DEMOLITIONIST: { impact: { style: 'blunt' }, armColor: 0xbe5e00, downslamAirTime: 250, chargeStyle: 'reach', chargePose: 'tuck' }
     },
-    variantSmackSlams: { HOOKER: smackBat },
     hitSounds: {
         light: ['crowbarclang1', 'crowbarclang2'],
         finisher: 'crowbarhit'

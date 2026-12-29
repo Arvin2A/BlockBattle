@@ -235,12 +235,13 @@ function chargeFreezeBonus(attacker, ability, now) {
 }
 
 function repelOffBlock(scene, attacker, blocker, knockback, direction, damageScale) {
-    const { launch } = resolveLaunch(attacker, blocker, knockback, direction, damageScale, getKnockbackResistance(blocker), false);
+    let launch = { x: 0, y: 0 };
+    if (knockback) launch = resolveLaunch(attacker, blocker, knockback, direction, damageScale, getKnockbackResistance(blocker), false).launch;
     if (!launch) return;
     const now = scene.time.now;
     const away = Math.sign(attacker.x - blocker.x) || -(blocker.lastDir?.x ?? 1);
-    const x = away * Math.min(Math.abs(launch.x) * BLOCK.repel.scale, BLOCK.repel.maxX);
-    const y = -Math.min(Math.abs(launch.y) * BLOCK.repel.scale, BLOCK.repel.maxY);
+    const x = away * Phaser.Math.Clamp(Math.abs(launch.x) * BLOCK.repel.scale, BLOCK.repel.minX, BLOCK.repel.maxX);
+    const y = -Phaser.Math.Clamp(Math.abs(launch.y) * BLOCK.repel.scale, BLOCK.repel.minY, BLOCK.repel.maxY);
     attacker.freezeUntil = now - 1;
     attacker.hitstunUntil = Math.max(attacker.hitstunUntil ?? 0, now + BLOCK.repel.hitstunMs);
     applyKnockback(scene, attacker, x, y, { noDeathRay: true, ignoreResistance: true, attacker: blocker, fixedLaunch: true });
@@ -265,6 +266,7 @@ export function landHit(scene, attacker, target, spec = {}) {
         onHit = null,
         onLaunch = null,
         unblockable = false,
+        noPerfectBlock = false,
         ranged = false,
         shieldCost = null,
         armored = false,
@@ -278,8 +280,8 @@ export function landHit(scene, attacker, target, spec = {}) {
     } = spec;
     if (target.uninterruptible || target.eliminated || isTeammate(attacker, target)) return false;
     let repel = null;
-    if (knockback) repel = () => repelOffBlock(scene, attacker, target, knockback, spec.direction || attacker.lastDir, getAttackDamageScale(attacker));
-    if (!unblockable && blocksHit(scene, target, attacker, damage, { ranged, shieldCost, armored, deferCounter, ability, repel })) return false;
+    if (knockback || noPerfectBlock) repel = () => repelOffBlock(scene, attacker, target, knockback, spec.direction || attacker.lastDir, getAttackDamageScale(attacker));
+    if (!unblockable && blocksHit(scene, target, attacker, damage, { ranged, shieldCost, armored, deferCounter, ability, repel, noPerfectBlock })) return false;
     const now = scene.time.now;
     const direction = spec.direction || attacker.lastDir;
     const damageScale = getAttackDamageScale(attacker);

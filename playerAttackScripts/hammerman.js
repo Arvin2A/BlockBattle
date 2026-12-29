@@ -6,8 +6,6 @@ import { SIDE_ABILITY_POWER } from '../gameSettings.js';
 import { planksLastForever } from '../modifiers.js';
 import { trackGrindHitbox } from '../combat/hitDebug.js';
 import { isGrounded, pinTarget } from '../combat/pin.js';
-import { smackAftermath, smackHitSpec } from '../combat/universalMoves.js';
-import { blockStyle, stopBlock } from '../combat/block.js';
 import { hitFreezeRemaining, isHitFrozen } from '../combat/freezeState.js';
 
 function attackAnim(attacker) {
@@ -497,25 +495,14 @@ function breakOwnWallsAhead(api, scene, attacker) {
     });
 }
 
-function quickslamBlockedSmack(api, scene, attacker, target, penaltyBefore) {
-    const now = scene.time.now;
-    if ((attacker.hitstunUntil ?? 0) > now || !target?.active || target.eliminated) return false;
-    if (blockStyle(target, 'fullyNegates')) return false;
-    attacker.blockPenaltyUntil = penaltyBefore;
-    stopBlock(scene, target);
-    if (!api.landHit(scene, attacker, target, { ability: true, ...smackHitSpec(), unblockable: true })) return false;
-    smackAftermath(scene, target, attacker.quickslamDirX || attacker.lastDir.x || 1, target.body.bottom);
-    return true;
-}
-
 function quickslamStrike(api, scene, attacker, target, firstCheck) {
     if (attacker.variant !== "SLEDGEHAMMER") return false;
     const blockedBefore = target?.lastBlockedHitAt;
-    const penaltyBefore = attacker.blockPenaltyUntil ?? 0;
     let laterChecks = {};
     if (!firstCheck) laterChecks = { plankDamage: 0, noGrassCut: true };
     const hit = api.strike(scene, attacker, target, {
         ability: true,
+        noPerfectBlock: true,
         range: 150,
         bypass: { ignoreCanAttack: true, hitbox: { length: 150, width: 100, back: 30 } },
         damage: 0.25 * QUICKSLAM_POWER,
@@ -536,7 +523,7 @@ function quickslamStrike(api, scene, attacker, target, firstCheck) {
     });
     if (hit) return { hit: true };
     const blocked = Boolean(target) && target.lastBlockedHitAt !== blockedBefore;
-    if (blocked) return { hit: quickslamBlockedSmack(api, scene, attacker, target, penaltyBefore) };
+    if (blocked) return { hit: true };
     return null;
 }
 
@@ -682,7 +669,7 @@ function quickslam2(api, scene, attacker, target, animKey = 'sledgehammerquicksl
         }
         const hit = api.landHit(scene, attacker, target, {
             ability: true,
-            unblockable: true,
+            noPerfectBlock: true,
             direction: aimAt(attacker, target),
             damage: 0.25 * QUICKSLAM_POWER,
             hitstun: 400,
