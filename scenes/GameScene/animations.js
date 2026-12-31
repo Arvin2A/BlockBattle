@@ -16,6 +16,12 @@ export function createGameAnimations(scene) {
         scene.anims.create(config);
     };
     createImpactAnimations(scene);
+    create({
+        key: 'stunstars',
+        frames: frames('stunstars', { start: 0, end: 8 }),
+        frameRate: 12,
+        repeat: -1
+    });
     // Attacks
     create({
         key: 'axeatk',

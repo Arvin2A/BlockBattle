@@ -289,7 +289,7 @@ function landGruelingSlam(api, scene, player, target, scythe, facing, options = 
     }
     const hit = api.strike(scene, player, target, {
         ability: true,
-        noPerfectBlock: Boolean(options.noPerfectBlock),
+        windupPerfectBlock: Boolean(options.windupPerfectBlock),
         range: options.range ?? SLAM.range,
         bypass: { ignoreCanAttack: true, ignoreAttackerStun: true, allowTargetBelow: true, ...options.bypass },
         ...strikeArg,
@@ -399,7 +399,7 @@ function tryUpReap(api, scene, player, target, currentTime) {
                     landGruelingSlam(api, scene, player, target, scythe, facing, {
                         range: UP_REAP.range,
                         damage: UP_REAP.damage,
-                        noPerfectBlock: true,
+                        windupPerfectBlock: true,
                         impact: 'blunt',
                         direction: { x: 0, y: -1 },
                         bypass: { allowTargetBelow: false, direction: { x: 0, y: -1 }, minDot: UP_REAP.minDot }
@@ -1090,6 +1090,7 @@ const BLOCKED_PLOW_HIT = {
 };
 
 const CORD_PUSH = {
+    comboHit: false,
     range: 140,
     damage: 0.04,
     plankDamage: 0.03,
@@ -2051,7 +2052,7 @@ function tryMowerRam(api, scene, player, facing, currentTime) {
         foe.flash();
         api.landHit(scene, player, foe, {
             ability: true,
-            noPerfectBlock: true,
+            windupPerfectBlock: true,
             armored: true,
             joyride: true,
             ...MOWER_RAM.hit,
@@ -2083,7 +2084,7 @@ function tryMowerRam(api, scene, player, facing, currentTime) {
             }
             landed = api.landHit(scene, player, foe, {
                 ability: true,
-                noPerfectBlock: true,
+                windupPerfectBlock: true,
                 armored: true,
                 joyride: true,
                 ...MOWER_RAM.hit,

@@ -21,6 +21,7 @@ const SHEATHE = {
     deflectDamageScale: 1.2,
     pose: { texture: 'sheathe', frame: 15 },
     push: {
+        comboHit: false,
         range: 100,
         damage: 0.02,
         plankDamage: 0.01,
@@ -50,7 +51,7 @@ const QUICK_DRAW = {
         knockback: { x: 650, y: 300, yGrowth: false, onDown: 'popUp' },
         decelerateAfter: 1000,
         noDeathRay: true,
-        noPerfectBlock: true,
+        perfectBlockOnly: true,
         bypass: { ignoreCanAttack: true }
     }
 };
@@ -202,6 +203,7 @@ const DAGGER_JAB = {
     stun: { target: 350, attacker: 200 },
     knockback: { x: 10, y: 100, growth: false, scaleWithDamage: false, lift: 0, delay: 50 },
     sound: 'light',
+    comboHit: true,
     resetCombo: false
 };
 
@@ -250,7 +252,7 @@ function lungePush(api, scene, attacker, target, animKey) {
     api.setAttackSprite(attacker, animKey);
     api.strike(scene, attacker, target, {
         ability: true,
-        noPerfectBlock: true,
+        windupPerfectBlock: true,
         power: SIDE_ABILITY_POWER,
         range: 155,
         bypass: { ignoreCanAttack: true },
@@ -985,7 +987,7 @@ const LUNGE_COMBO = {
     first: {
         damage: 0.045,
         plankDamage: 0,
-        noPerfectBlock: true,
+        windupPerfectBlock: true,
         hitstun: 350,
         hitstunGrowth: false,
         stun: { target: 300, attacker: 0 },
@@ -998,7 +1000,7 @@ const LUNGE_COMBO = {
     second: {
         damage: 0.0675,
         plankDamage: 0,
-        noPerfectBlock: true,
+        windupPerfectBlock: true,
         hitstun: 300,
         hitFreeze: 50,
         sound: 'swordslash1',
@@ -1283,7 +1285,7 @@ export default {
     variantStats: {
         DAGGER: { attackCooldown: 100, armColor: 0x222222 },
         LONGSWORD: {
-            block: { stunStartMs: 1100, stunFloorMs: 500, stunHalfLifeMs: 255, repelAfterMs: Infinity, costScale: 1.5, regrowScale: 1.5, counter: true, deflects: true, sound: 'longswordparry', cueTexture: 'longswordblock' }
+            block: { stunStartMs: 1100, stunFloorMs: 500, stunHalfLifeMs: 255, repelAfterMs: Infinity, counter: true, deflects: true, stopsSmashes: true, sound: 'longswordparry', cueTexture: 'longswordblock' }
         }
     },
     // Nudges the attack sprite: x along the facing direction, y down the screen.

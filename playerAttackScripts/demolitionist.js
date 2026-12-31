@@ -981,7 +981,7 @@ function landSlam(api, scene, player, facing, kind = 'side') {
         } else {
             powerValue = 1;
         }
-        if (!api.landHit(scene, player, foe, { ability: true, ...smackHitSpec(), damage: SLAM.damage, power: powerValue, noPerfectBlock: true })) continue;
+        if (!api.landHit(scene, player, foe, { ability: true, ...smackHitSpec(), damage: SLAM.damage, power: powerValue, windupPerfectBlock: true })) continue;
         smackAftermath(scene, foe, facing, foe.body.bottom);
     }
 }
@@ -993,7 +993,7 @@ function landPogoSlam(api, scene, player, facing) {
         if (!inSlamReach(player, foe, facing, POGO.reach)) continue;
         if (api.isInvincible(foe) || api.isBlockedByWall(player, foe)) continue;
         foe.flash();
-        api.landHit(scene, player, foe, { ability: true, ...POGO.hit, noPerfectBlock: true, direction: { x: facing * 0.25, y: 1 } });
+        api.landHit(scene, player, foe, { ability: true, ...POGO.hit, windupPerfectBlock: true, direction: { x: facing * 0.25, y: 1 } });
     }
 }
 

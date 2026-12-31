@@ -83,6 +83,13 @@ export function initiatePlayers(scene, matchSettings) {
             nextLightAttackTime: 0,
             combo: 0,
             comboTimer: 0,
+            comboId: 0,
+            comboedBy: null,
+            comboedId: 0,
+            comboRunning: false,
+            uppercutLocked: false,
+            uppercutRecovering: false,
+            uppercutEndedAt: -Infinity,
             playerKBresistance: 1,
             attackSequence: 0,
             attackLockedFor: 0,
@@ -590,6 +597,21 @@ export function initiatePlayers(scene, matchSettings) {
     return players;
 }
 
+const UPPERCUT_COMBO_GAP_MS = 400;
+
+function updateUppercutLock(player) {
+    const now = player.scene.time.now;
+    const comboRunning = player.combo > 0;
+    if (comboRunning && !player.comboRunning) {
+        player.uppercutLocked = player.uppercutRecovering || now - player.uppercutEndedAt < UPPERCUT_COMBO_GAP_MS;
+    }
+    player.comboRunning = comboRunning;
+    if (player.uppercutRecovering && player.canAttack && now >= (player.nextAttackTime ?? 0)) {
+        player.uppercutRecovering = false;
+        player.uppercutEndedAt = now;
+    }
+}
+
 export function updateCombo(player, dt) {
     if (player.name === 'GUNMAN') return;
     if (player.combo > 0) {
@@ -599,4 +621,5 @@ export function updateCombo(player, dt) {
             player.comboTimer = 0;
         }
     }
+    updateUppercutLock(player);
 }

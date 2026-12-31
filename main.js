@@ -29,7 +29,7 @@ import { resetHitPose, restoreTumbleWeapons, spinWeaponsWithTumble, updateHitPos
 import { bounceOffPlank, updateCrashes } from './combat/crash.js';
 import { KILLZONE, attachKillzoneWalls } from './combat/borders.js';
 import { INFINITE_SPAN } from './scenes/GameScene/MapDefinitions.js';
-import { updateUniversalMoves, isUniversalBusy, tryLedgeGrab, hideWeaponsForUniversalMoves, restoreHiddenWeapons } from './combat/universalMoves.js';
+import { updateUniversalMoves, isUniversalBusy, isHawkGrabbing, tryLedgeGrab, hideWeaponsForUniversalMoves, restoreHiddenWeapons } from './combat/universalMoves.js';
 import { clearStun } from './combat/stun.js';
 import { getAttackPose } from './combat/attackSprite.js';
 import { updateLaunchArc, updateLandingHitstun, isInvincible, applyVictimShakes, restoreVictimShakes, isVictimShaking } from './combat/knockback.js';
@@ -1710,7 +1710,9 @@ function clearStatusEffects(player) {
         hitstunUntil: 0,
         freezeUntil: 0,
         blockStunnedBy: null,
+        comboedBy: null,
         blockStunnedUntil: 0,
+        perfectStunUntil: 0,
         choppedUntil: 0,
         chopped: false,
         nettedUntil: 0,
@@ -3210,7 +3212,8 @@ function positionLabels(scene, player) {
 }
 
 function handleMovementInput(scene, player, input, victim) {
-    if (player.hitstun || player.stunned || player.isBot || isUniversalBusy(player)) return;
+    if (player.hitstun || player.stunned || player.isBot) return;
+    if (isUniversalBusy(player) && !isHawkGrabbing(player)) return;
     const { slot } = player;
     const now = scene.time.now;
     player.dirHeldAt ??= {};
@@ -3569,14 +3572,14 @@ function update() {
         }
         updateUniversalMoves(this, player, victimOf(player), updateUniversalMovesArg);
     }
-    const busy = new Set(living.filter(player => isUniversalBusy(player)));
+    const busy = new Set(living.filter(player => isUniversalBusy(player) && !isHawkGrabbing(player)));
     for (const player of living) {
         if (!busy.has(player)) continue;
         for (const button of ['left', 'right', 'up', 'down']) consumePress(inputOf(player), button);
     }
 
     for (const player of living) {
-        if (inputOf(player).miscPressed && !player.isBot && !busy.has(player)) {
+        if (inputOf(player).miscPressed && !player.isBot && !isUniversalBusy(player)) {
             handleMisc(this, player, victimOf(player));
         }
     }

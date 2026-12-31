@@ -43,7 +43,7 @@ function explosionShotLaunch(api, target, direction, damageScale, earliness) {
     const growth = target.KBmultiplier * api.lethalKnockbackScale(target) * strength;
     let y;
     if (direction.y === 0) {
-        y = api.capHorizontalLaunchY(-EXPLOSION_KNOCKBACK.lift * growth);
+        y = -EXPLOSION_KNOCKBACK.lift * growth;
     } else {
         y = direction.y * EXPLOSION_KNOCKBACK.y * growth;
     }
@@ -71,7 +71,21 @@ function holdGunPose(api, attacker, animation) {
         attacker.y + attacker.lastDir.y * attacker.atkYOffset - 15 + offset.y
     );
     sprite.setFlipX(api.getAttackSpriteFlipX(attacker, textureKey));
+    if (attacker.burstTarget) {
+        attacker.burstGunAngle = gunAngleTo(attacker, sprite, attacker.burstTarget);
+        attacker.atkAngleOverride = attacker.burstGunAngle;
+    }
     sprite.setAngle(api.getAttackSpriteAngle(attacker));
+}
+
+function gunAngleTo(attacker, sprite, target) {
+    let from = sprite;
+    const toTarget = { x: target.x - attacker.x, y: target.y - attacker.y };
+    const pastGun = (target.x - sprite.x) * toTarget.x + (target.y - sprite.y) * toTarget.y <= 0;
+    if (pastGun || Math.hypot(target.x - sprite.x, target.y - sprite.y) < BURST.minAimDistance) from = attacker;
+    let angle = Phaser.Math.RadToDeg(Math.atan2(target.y - from.y, target.x - from.x));
+    if (sprite.flipX) angle += 180;
+    return Phaser.Math.Angle.WrapDegrees(angle);
 }
 
 function playShotAnimation(
@@ -124,7 +138,7 @@ function playShotAnimation(
 }
 
 function createBeam(api, scene, attacker, candidates, sprite = attacker.atk, shotDir, look = {}) {
-    const { thickness = 3, color = 0xff9a2e, fadeMs = 120 } = look;
+    const { thickness = 3, color = 0xff9a2e, fadeMs = 120, aimedAt = null } = look;
     const aimLength = Math.hypot(shotDir.x, shotDir.y) || 1;
     const directionX = shotDir.x / aimLength;
     const directionY = shotDir.y / aimLength;
@@ -170,13 +184,20 @@ function createBeam(api, scene, attacker, candidates, sprite = attacker.atk, sho
         startX = nozzle.x;
         startY = nozzle.y;
     }
+    let endX = startX + directionX * beamLength;
+    let endY = startY + directionY * beamLength;
+    const reachesAim = aimedAt && target === aimedAt && (obstacleDistance === null || contactDistance < obstacleDistance);
+    if (reachesAim) {
+        endX = aimedAt.x;
+        endY = aimedAt.y;
+    }
     const beam = scene.add.rectangle(
-        startX + directionX * beamLength / 2,
-        startY + directionY * beamLength / 2,
-        beamLength,
+        (startX + endX) / 2,
+        (startY + endY) / 2,
+        Math.hypot(endX - startX, endY - startY),
         thickness,
         color
-    ).setRotation(Math.atan2(directionY, directionX)).setDepth(8);
+    ).setRotation(Math.atan2(endY - startY, endX - startX)).setDepth(8);
     scene.objs.add(beam);
     scene.tweens.add({
         targets: beam,
@@ -349,21 +370,56 @@ function reflectShot(api, scene, gunman, reflector, damage, isExplosion, launchF
     if (isExplosion) api.spawnExplosion(scene, gunman);
 }
 
-const BURST = { maxShots: 5, intervalMs: 80 };
+const BURST = { maxShots: 5, intervalMs: 80, aimHoldMs: 100, minAimDistance: 60, followUpDamage: 0.05 };
+
+function aimBurstAt(attacker, target) {
+    const aim = { ...attacker.lastDir };
+    if (aim.y === 0) aim.x = Math.sign(target.x - attacker.x) || aim.x || 1;
+    attacker.burstTarget = target;
+    attacker.lastDir = { ...aim };
+    attacker.aimLock = aim;
+    attacker.burstAimLock = aim;
+}
+
+function endBurstAim(attacker) {
+    if (!attacker.burstTarget) return;
+    attacker.burstTarget = null;
+    if (attacker.atkAngleOverride === attacker.burstGunAngle) attacker.atkAngleOverride = null;
+    if (attacker.aimLock === attacker.burstAimLock) attacker.aimLock = null;
+}
 
 function burstShot(api, scene, attacker, victim) {
     if (scene.time.now < attacker.nextAttackTime || !attacker.canAttack || attacker.hitstun) return;
     const fraction = api.chargeFraction(attacker);
     const shots = 1 + Math.round((BURST.maxShots - 1) * fraction);
     const explosive = fraction > 0;
-    handleShot(api, scene, attacker, victim, { explosive, silentReload: shots > 1 });
+    const launchDir = { ...attacker.lastDir };
+    const locked = handleShot(api, scene, attacker, victim, { explosive, silentReload: shots > 1 });
+    if (shots === 1) return;
+    let stopped = false;
     for (let shot = 1; shot < shots; shot++) {
         const silentReload = shot < shots - 1;
         scene.time.delayedCall(shot * BURST.intervalMs, () => {
-            if (!attacker.active || attacker.hitstun || attacker.gunmanAbilityActive) return;
-            handleShot(api, scene, attacker, victim, { ignoreCooldown: true, explosive, silentReload });
+            if (stopped) return;
+            if (!attacker.active || attacker.hitstun || attacker.gunmanAbilityActive || attacker.gunSmacking) {
+                stopped = true;
+                endBurstAim(attacker);
+                return;
+            }
+            const options = { ignoreCooldown: true, explosive, silentReload, explosionDamage: BURST.followUpDamage };
+            if (locked?.active && !locked.eliminated && !locked.respawnFalling) {
+                aimBurstAt(attacker, locked);
+                options.aimedAt = locked;
+                options.shotDir = { x: locked.x - attacker.x, y: locked.y - attacker.y };
+                options.launchDir = launchDir;
+            } else {
+                endBurstAim(attacker);
+            }
+            handleShot(api, scene, attacker, victim, options);
         });
     }
+    if (!locked) return;
+    scene.time.delayedCall((shots - 1) * BURST.intervalMs + BURST.aimHoldMs, () => endBurstAim(attacker));
 }
 
 function handleShot(api, scene, attacker, victim, options = {}) {
@@ -387,6 +443,7 @@ function handleShot(api, scene, attacker, victim, options = {}) {
         shotDirPart = attacker.lastDir;
     }
     const shotDir = options.shotDir ?? shotDirPart;
+    const launchDir = options.launchDir ?? shotDir;
     const isStreakExplosion = options.damageIncrement === undefined && !options.explosive &&
         (options.endStreak || attacker.combo >= EXPLOSION_SHOT.maxShots);
     const isExplosion = isStreakExplosion || (options.damageIncrement === undefined && Boolean(options.explosive));
@@ -415,11 +472,16 @@ function handleShot(api, scene, attacker, victim, options = {}) {
     }
     let beamLook = {};
     if (isExplosion) beamLook = EXPLOSION_BEAM;
+    let shotTargets = api.getEnemies(scene, attacker);
+    if (options.aimedAt) {
+        beamLook = { ...beamLook, aimedAt: options.aimedAt };
+        shotTargets = [options.aimedAt];
+    }
     const beams = [createBeam(
         api,
         scene,
         attacker,
-        api.getEnemies(scene, attacker),
+        shotTargets,
         options.sprite,
         shotDir,
         beamLook
@@ -436,6 +498,7 @@ function handleShot(api, scene, attacker, victim, options = {}) {
     scene.sound.play('gunshot');
     if (isExplosion && !options.silentReload) scene.sound.play('reload', { rate: EXPLOSION_SHOT.reloadMs / explosionReloadMs });
 
+    let landedOn = null;
     let hitCount;
     if (victim) {
         hitCount = beams.filter(beam => beam.target === victim).length;
@@ -444,7 +507,7 @@ function handleShot(api, scene, attacker, victim, options = {}) {
     }
     let shotDamagePart;
     if (isExplosion) {
-        shotDamagePart = 0.10;
+        shotDamagePart = options.explosionDamage ?? 0.10;
     } else {
         shotDamagePart = 0.02;
     }
@@ -464,6 +527,7 @@ function handleShot(api, scene, attacker, victim, options = {}) {
     const deflected = hitCount > 0 && api.deflects(scene, victim, attacker, shotDamage * hitCount, { shieldCost });
     if (deflected) reflectShot(api, scene, attacker, victim, shotDamage * hitCount * deflected, isExplosion, launchFor);
     if (hitCount > 0 && !deflected && !api.blocksHit(scene, victim, attacker, shotDamage * hitCount, { ranged: true, shieldCost, ability: Boolean(options.isAbility) })) {
+        landedOn = victim;
         victim.flash();
         const damageScale = api.getAttackDamageScale(attacker);
         victim.KBmultiplier += shotDamage * damageScale * hitCount;
@@ -491,7 +555,7 @@ function handleShot(api, scene, attacker, victim, options = {}) {
         } else {
             let launch;
             if (isExplosion) {
-                launch = launchFor(victim, shotDir, damageScale);
+                launch = launchFor(victim, launchDir, damageScale);
             } else {
                 launch = { x: 0, y: 0 };
             }
@@ -510,7 +574,7 @@ function handleShot(api, scene, attacker, victim, options = {}) {
 
         if (!options.ignoreCombo) {
             if (options.explosive) {
-                api.spawnImpact(scene, victim, CHARGE_SHOT_IMPACT, shotDir.x);
+                api.spawnImpact(scene, victim, CHARGE_SHOT_IMPACT, launchDir.x);
                 attacker.combo = 0;
                 attacker.comboTimer = 0;
             } else if (isExplosion) {
@@ -540,6 +604,7 @@ function handleShot(api, scene, attacker, victim, options = {}) {
             attacker.canAttack = true;
         });
     }
+    return landedOn;
 }
 
 function endStreakOnRelease(api, scene, player, victim) {

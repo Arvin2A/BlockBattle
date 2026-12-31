@@ -204,7 +204,7 @@ export function attack(scene, attacker, target, animKey, overrides = {}) {
     if (!attacker.canAttack || attacker.hitstun) return;
 
     setAttackSprite(attacker, animKey);
-    const hit = strike(scene, attacker, target, { ...STANDARD_HITS.jab, ...overrides });
+    const hit = strike(scene, attacker, target, { ...STANDARD_HITS.jab, comboHit: true, ...overrides });
     if (hit) {
         attacker.combo = (attacker.combo || 0) + 1;
     } else {
@@ -230,7 +230,7 @@ export function pushAttack(scene, attacker, target, animKey, overrides = {}) {
     const keepsCombo = Boolean(getCharacterScript(attacker)?.pushKeepsCombo);
     let comboOverride = {};
     if (keepsCombo) comboOverride = { resetCombo: false };
-    const hit = strike(scene, attacker, target, { ...STANDARD_HITS.push, missSound: 'miss', ...comboOverride, ...overrides });
+    const hit = strike(scene, attacker, target, { ...STANDARD_HITS.push, comboHit: true, missSound: 'miss', ...comboOverride, ...overrides });
     if (hit && keepsCombo) attacker.combo = (attacker.combo || 0) + 1;
     if (!hit) missCombo(attacker);
     clearQueuedStunTimers(scene, attacker, target);
@@ -246,7 +246,7 @@ export function pushAttack(scene, attacker, target, animKey, overrides = {}) {
     return hit;
 }
 
-export const UPPERCUT = { orbitDegrees: 65, localDegrees: 35, swingMs: 150, returnMs: 50, aimDegrees: 40, hitstun: 1000 };
+export const UPPERCUT = { orbitDegrees: 65, localDegrees: 35, swingMs: 150, returnMs: 50, aimDegrees: 40, hitstun: 1000, hitbox: { stretchDown: 100 } };
 
 function aimsUp(attacker) {
     return (attacker.lastDir?.y ?? 0) < 0;
@@ -257,6 +257,7 @@ function uppercutSpec(attacker, facing, overrides) {
     return {
         ...STANDARD_HITS.finisher,
         ...overrides,
+        bypass: { ...overrides.bypass, hitbox: { ...overrides.bypass?.hitbox, ...UPPERCUT.hitbox } },
         direction: { x: facing * Math.cos(radians), y: -Math.sin(radians) },
         knockback: null,
         hitstun: UPPERCUT.hitstun,
@@ -271,22 +272,32 @@ function uppercutSpec(attacker, facing, overrides) {
     };
 }
 
+const FINISHER_HIDE_MS = 250;
+
 export function thirdAttack(scene, attacker, target, animKey, overrides = {}) {
     let spec;
-    if (aimsUp(attacker)) {
-        const facing = attacker.facingX || Math.sign(attacker.lastDir.x) || 1;
-        const forward = { x: facing, y: 0 };
+    const aimedUp = aimsUp(attacker);
+    const facing = attacker.facingX || Math.sign(attacker.lastDir.x) || 1;
+    const forward = { x: facing, y: 0 };
+    if (aimedUp) {
         attacker.lastDir = { ...forward };
         attacker.aimLock = forward;
+    }
+    if (aimedUp && !attacker.uppercutLocked) {
         setAttackSprite(attacker, animKey);
         swingUppercut(scene, attacker, facing, forward);
         spec = uppercutSpec(attacker, facing, overrides);
     } else {
         setAttackSprite(attacker, animKey);
         spec = { ...STANDARD_HITS.finisher, ...overrides };
+        if (aimedUp) {
+            scene.time.delayedCall(FINISHER_HIDE_MS, () => {
+                if (attacker.aimLock === forward) attacker.aimLock = null;
+            });
+        }
     }
 
-    const hit = strike(scene, attacker, target, spec);
+    const hit = strike(scene, attacker, target, { ...spec, comboHit: true });
     if (hit) {
         if (attacker.name === 'SWORDMAN') scene.anims.get(animKey)?.resume();
     } else {
@@ -299,7 +310,8 @@ export function thirdAttack(scene, attacker, target, animKey, overrides = {}) {
     }
     clearQueuedStunTimers(scene, attacker, target);
 
-    let hideAfter = 250;
+    if (hit && spec.uppercut) attacker.uppercutRecovering = true;
+    let hideAfter = FINISHER_HIDE_MS;
     if (spec.uppercut) hideAfter = null;
     recoverAfterAttack(scene, attacker, { recovery: 400, hideAfter });
     return hit;
@@ -1686,6 +1698,7 @@ export function tryQuickslamJump(scene, attacker, currentTime) {
 }
 
 function abilityLockedBySmack(scene, attacker) {
+    if (attacker.smack) return true;
     return scene.time.now < (attacker.smackEndlagUntil ?? 0) || isSuppressed(attacker);
 }
 

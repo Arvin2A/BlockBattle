@@ -220,6 +220,7 @@ export function preload() {
     this.load.spritesheet('uni-slam', 'assets/sprites/universal/uni-slam.png', { frameWidth: 100, frameHeight: 100 });
     this.load.image('shieldbreak', 'assets/hud/shieldbreak.png');
     this.load.image('blockshield', 'assets/effects/resistanceshield.png');
+    this.load.spritesheet('stunstars', 'assets/effects/stunstars.png', { frameWidth: 104, frameHeight: 53 });
 
     preloadFighterSprites.call(this);
 

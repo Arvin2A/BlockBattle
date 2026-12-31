@@ -183,16 +183,36 @@ export class MenuScene extends Phaser.Scene {
                 date: "12/11/26",
                 entries: [
                     {
-                        title: "GUNMAN EXPLOSION SHOT",
-                        body: "You pick when GUNMAN's explosion shot goes off now. Hold attack to land up to 5 shots before it explodes, or let go early and it fires right away. The earlier you let go, the harder it launches, but the longer you're stuck reloading, up to an extra second. The reload sound slows down to match.\n\n It also launches people harder the more KB they have, like everyone else's big hits, so it can KO.\n\n GUNMAN is harder to bully up close too. Nothing can hit him while GUN SMACK comes out, and his shots don't knock people out of their stun anymore."
+                        title: "HAWK GRAB",
+                        body: "You can SMACK DOWN people in midair now. Press down in the air when you're right next to someone to grab them, and you keep all your movement while you hold on. After 1.5 seconds, or whenever you press attack or down, you throw them straight down until they hit the ground or the blast zone.\n\n Get close to the ground while holding them and it turns into a regular SMACK DOWN. The range is tiny and getting hit makes you let go, so it takes some practice.\n\n The regular SMACK DOWN reaches a bit further below you too."
                     },
                     {
-                        title: "NO MORE UNBLOCKABLES",
-                        body: "Every move that used to go right through block can be blocked now, except SMACK DOWN. LONGSWORD's lunges and QUICK DRAW, DEMOLITIONIST's slams, QUICKSLAM, HOOKER's grab, TRAPPER's net, all of it.\n\n You just can't perfect block them. However good your timing is, melee ones only get shoved away instead of stunned, and they all take a bigger bite out of your shield.\n\n Shields refill slower for everybody too, so you can't hide behind one forever."
+                        title: "COMBOS CONNECT",
+                        body: "Land the first hit of a combo and the rest of it won't whiff anymore, even if they slide out of reach. Just keep swinging toward them before the combo resets.\n\n They can still block, and walls still get in the way."
+                    },
+                    {
+                        title: "PERFECT BLOCK STARS",
+                        body: "Land a perfect block and stars circle over the attacker's head for as long as they're stunned. If you see stars, go hit them."
+                    },
+                    {
+                        title: "EASIER UPPERCUTS",
+                        body: "UPPERCUTS reach way further down now, so finishing a combo with one actually connects when they're right in front of you or a little below.\n\n You can't chain them forever though. Start another combo within 0.4 seconds of recovering from an UPPERCUT and the last hit is a normal finisher, even if you aim up."
+                    },
+                    {
+                        title: "BETTER THUMBSTICK",
+                        body: "The thumbstick on phones follows your thumb now when it slides past the edge, so switching directions doesn't take a huge drag back across the screen.\n\n Straight up and down are easier to hit too, so you won't walk sideways by accident when you're trying to jump or attack down."
+                    },
+                    {
+                        title: "GUNMAN EXPLOSION SHOT",
+                        body: "You pick when GUNMAN's explosion shot goes off now. Hold attack to land up to 5 shots before it explodes, or let go early and it fires right away. The earlier you let go, the harder it launches, but the longer you're stuck reloading, up to an extra second. The reload sound slows down to match.\n\n It also launches people harder the more KB they have, like everyone else's big hits, so it can KO.\n\n Charged bursts lock on too. Land the first shot and he aims the rest right at them, but the shots after the first only do half damage.\n\n GUNMAN is harder to bully up close too. Nothing can hit him while GUN SMACK comes out, and his shots don't knock people out of their stun anymore."
+                    },
+                    {
+                        title: "FEWER UNBLOCKABLES",
+                        body: "Most moves that used to go right through block can be blocked now, like LONGSWORD's lunges, DEMOLITIONIST's slams and TRAPPER's net. Only SMACK DOWN, HOOKER's grab and QUICKSLAM's second slam always go through. LONGSWORD's QUICK DRAW does too, unless you perfect block it, so you have to call it right before he draws. HOOKER's grab winds up a little longer to make up for it.\n\n The ones that wind up first, like the lunges and DEMOLITIONIST's slams, can be perfect blocked, but only if you block in the last 85ms before they hit. Block too early and melee ones only get shoved away instead of stunned, and it takes a bigger bite out of your shield. Perfect blocks don't cost any shield now, against anything.\n\n Blocking QUICKSLAM's first slam gets you squashed flat and bounced away, but it barely hurts and SLEDGEHAMMER can't follow it up. LONGSWORD's block still stops it.\n\n Every fighter's hits wear shields down faster, and shields refill slower for everybody, so you can't hide behind one forever. LONGSWORD's shield isn't weaker than everyone else's anymore, but it doesn't refill quicker either."
                     },
                     {
                         title: "HOOKER GRAB",
-                        body: "HOOKER's grab comes out more than twice as fast now, and he doesn't have to block something first. His SMACK DOWN is back to the normal one everybody has.\n\n Turn around while HOOKER is spinning someone and he flings them out the side you're facing. They used to bounce off him and go the wrong way."
+                        body: "HOOKER's grab comes out a lot faster now, and he doesn't have to block something first. His SMACK DOWN is back to the normal one everybody has.\n\n Turn around while HOOKER is spinning someone and he flings them out the side you're facing. They used to bounce off him and go the wrong way."
                     },
                     {
                         title: "SAFER BLOCKS",
@@ -240,7 +260,7 @@ export class MenuScene extends Phaser.Scene {
                     },
                     {
                         title: "LONGSWORD LUNGE",
-                        body: "LONGSWORD's LUNGE and DOUBLE LUNGE can't be perfect blocked. He can't be hit once the side LUNGE takes off, staying untouchable for a moment after it ends.\n\n The catch: the side LUNGE's windup is a lot longer, both can still be punished, and he can't swing for a moment after the side LUNGE."
+                        body: "LONGSWORD's LUNGE and DOUBLE LUNGE can only be perfect blocked right before they hit. He can't be hit once the side LUNGE takes off, staying untouchable for a moment after it ends.\n\n The catch: the side LUNGE's windup is a lot longer, both can still be punished, and he can't swing for a moment after the side LUNGE."
                     },
                     {
                         title: "3 AND 4 PLAYER HIT FREEZE",
@@ -324,7 +344,7 @@ export class MenuScene extends Phaser.Scene {
                     },
                     {
                         title: "DEMOLITIONIST SLAMS",
-                        body: "DEMOLITIONIST can't be hit while he winds up his crowbar slams on side, up and down ability, right up until the slam lands. The slams can't be perfect blocked either, and he keeps facing the way he swung for the whole move.\n\n Parry a falling SUPER PRY platform and it flies straight back at the DEMOLITIONIST who threw it.\n\n DOUBLE LUNGE has 10% less knockback. SLEDGEHAMMER can't be hit during QUICKSLAM, and his charged swing gets cancelled properly when something interrupts it instead of landing anyway. Beating a CPU in an online lobby counts toward mastery and BOT MASTER now."
+                        body: "DEMOLITIONIST can't be hit while he winds up his crowbar slams on side, up and down ability, right up until the slam lands. The slams can only be perfect blocked right before they hit, and he keeps facing the way he swung for the whole move.\n\n Parry a falling SUPER PRY platform and it flies straight back at the DEMOLITIONIST who threw it.\n\n DOUBLE LUNGE has 10% less knockback. SLEDGEHAMMER can't be hit during QUICKSLAM, and his charged swing gets cancelled properly when something interrupts it instead of landing anyway. Beating a CPU in an online lobby counts toward mastery and BOT MASTER now."
                     },
                     {
                         title: "LIVE ACHIEVEMENTS",
@@ -1492,7 +1512,7 @@ export class MenuScene extends Phaser.Scene {
 
         const changelogBlurb = addLinkText(this,
             40, 180,
-            "SAND ROCKMAN is here with sand slashes, a shattering GLASS FIST, dust devils and sinkholes. Blocking is all about timing now: block right as a hit lands to stun the attacker, or hold it early to shove them away. GUNMAN CHARGER gets POWER SHOT and picks when his explosion shot goes off, DAGGER gets up and down abilities that can KO, and LANDSCAPER's cut grass flies at people.",
+            "SAND ROCKMAN is here with sand slashes, a shattering GLASS FIST, dust devils and sinkholes. Blocking is all about timing now: block right as a hit lands to stun the attacker, or hold it early to shove them away. HAWK GRAB lets you SMACK DOWN people in midair, GUNMAN CHARGER gets POWER SHOT, DAGGER gets up and down abilities that can KO, and LANDSCAPER's cut grass flies at people.",
             {
                 fontFamily: "VCROSD",
                 fontSize: "16px",

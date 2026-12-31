@@ -10,7 +10,7 @@ import { damagePlanksInAttack } from './planks.js';
 import { cutGrassInSwing } from './grass.js';
 import { hideAttackSprite } from './attackSprite.js';
 import { getAttackCooldown, getAttackDamageScale, getCharacterStat, getHitSound, getKnockbackResistance } from './characterStats.js';
-import { blocksHit, BLOCK } from './block.js';
+import { blocksHit, blockStyle, BLOCK, isPerfectBlock } from './block.js';
 import { showHitImpact } from './impacts.js';
 import { staleScale } from './staleMoves.js';
 
@@ -266,7 +266,10 @@ export function landHit(scene, attacker, target, spec = {}) {
         onHit = null,
         onLaunch = null,
         unblockable = false,
+        perfectBlockOnly = false,
         noPerfectBlock = false,
+        windupPerfectBlock = false,
+        onSmashBlock = null,
         ranged = false,
         shieldCost = null,
         armored = false,
@@ -279,9 +282,11 @@ export function landHit(scene, attacker, target, spec = {}) {
         impact = null
     } = spec;
     if (target.uninterruptible || target.eliminated || isTeammate(attacker, target)) return false;
+    if (onSmashBlock && target.blocking && !blockStyle(target, 'stopsSmashes')) return onSmashBlock(target);
     let repel = null;
-    if (knockback || noPerfectBlock) repel = () => repelOffBlock(scene, attacker, target, knockback, spec.direction || attacker.lastDir, getAttackDamageScale(attacker));
-    if (!unblockable && blocksHit(scene, target, attacker, damage, { ranged, shieldCost, armored, deferCounter, ability, repel, noPerfectBlock })) return false;
+    if (knockback || noPerfectBlock || windupPerfectBlock) repel = () => repelOffBlock(scene, attacker, target, knockback, spec.direction || attacker.lastDir, getAttackDamageScale(attacker));
+    const beatsBlock = unblockable || (perfectBlockOnly && !isPerfectBlock(target, scene.time.now));
+    if (!beatsBlock && blocksHit(scene, target, attacker, damage, { ranged, shieldCost, armored, deferCounter, ability, repel, noPerfectBlock, windupPerfectBlock })) return false;
     const now = scene.time.now;
     const direction = spec.direction || attacker.lastDir;
     const damageScale = getAttackDamageScale(attacker);
@@ -405,6 +410,10 @@ export function strike(scene, attacker, target, spec = {}) {
     if (activeCharge(attacker, spec.ability, scene.time.now) && (aim?.y ?? 0) === 0) extraLength += CHARGE_REACH_X;
     const options = { ...bypass, direction: direction ?? bypass.direction ?? null, extraLength };
     if (spec.ranged) options.fixedRange = true;
+    if (spec.comboHit) {
+        options.comboHit = true;
+        if (!attacker.combo) attacker.comboId = (attacker.comboId ?? 0) + 1;
+    }
     let victims;
     if (spec.singleTarget || !target) {
         victims = [target];
@@ -416,7 +425,12 @@ export function strike(scene, attacker, target, spec = {}) {
     for (const victim of victims) {
         if (!victim || spec.skipTarget?.(victim) || !attackIsElligible(attacker, victim, range, options)) continue;
         anyEligible = true;
-        if (landHit(scene, attacker, victim, spec)) hit = true;
+        if (!landHit(scene, attacker, victim, spec)) continue;
+        hit = true;
+        if (spec.comboHit) {
+            victim.comboedBy = attacker;
+            victim.comboedId = attacker.comboId;
+        }
     }
     if (!anyEligible && missSound) scene.sound.play(missSound);
     return hit;

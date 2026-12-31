@@ -12,10 +12,12 @@ export const BLOCK = {
     minStart: 0.3,
     drainPerSec: 0.35,
     hitCostScale: 4,
+    fighterCostScale: 1.3,
     minHitCost: 0.08,
     maxHitCost: 0.5,
     regrowPerSec: 0.25 / 1.5,
     noPerfectCostScale: 1.5,
+    windupPerfectMs: 85,
     regrowDelayMs: 500,
     breakStunMs: 1500 * 1.65,
     breakOverflowStunScale: 1.5,
@@ -42,6 +44,8 @@ export const BLOCK = {
     invincibleMs: 80
 };
 
+const STUN_STARS = { texture: 'stunstars', aboveCenter: 30, depth: 9 };
+
 export const AIR_DODGE = {
     speed: 750,
     minSpeed: 450,
@@ -62,6 +66,7 @@ const DEFAULT_STYLE = {
     regrowScale: 1,
     counter: false,
     deflects: false,
+    stopsSmashes: false,
     sound: 'block',
     cueTexture: 'blockshield'
 };
@@ -240,6 +245,24 @@ function drawBreakMark(scene, player) {
     player.shieldBreakMark.setPosition(player.x, player.y).setVisible(broken);
 }
 
+function drawStunStars(scene, player) {
+    const now = scene.time.now;
+    const stunned = player.active && !player.eliminated && now < (player.perfectStunUntil ?? 0) &&
+        (player.lastHitAt ?? -Infinity) <= player.perfectStunAt;
+    if (!stunned) {
+        player.stunStars?.setVisible(false);
+        return;
+    }
+    if (!player.stunStars) {
+        player.stunStars = scene.add.sprite(player.x, player.y, STUN_STARS.texture)
+            .setDepth(STUN_STARS.depth);
+        scene.objs?.add(player.stunStars);
+        player.once('destroy', () => player.stunStars?.destroy());
+    }
+    player.stunStars.setPosition(player.x, player.y - STUN_STARS.aboveCenter).setVisible(true);
+    player.stunStars.play(STUN_STARS.texture, true);
+}
+
 function shieldColors(player) {
     if (player.isBot) return { fill: HEX.shieldCpu, stroke: HEX.shieldCpuStroke };
     const { hex, shieldStroke } = PLAYER_COLORS[player.color];
@@ -334,6 +357,7 @@ export function updateBlock(scene, player, wantsBlock, input = null) {
     }
     drawShield(scene, player);
     drawBreakMark(scene, player);
+    drawStunStars(scene, player);
 }
 
 function blockStunMs(target, now) {
@@ -350,9 +374,21 @@ function blockRepels(target, now) {
     return now - (target.blockStartedAt ?? -Infinity) > blockStyle(target, 'repelAfterMs');
 }
 
+export function isPerfectBlock(target, now, { noPerfectBlock = false, windupPerfectBlock = false } = {}) {
+    if (noPerfectBlock) return false;
+    let windowMs = BLOCK.repelAfterMs;
+    if (windupPerfectBlock) windowMs = BLOCK.windupPerfectMs;
+    return now - (target.blockStartedAt ?? -Infinity) <= windowMs;
+}
+
 function markBlockStun(blocker, attacker, until) {
     attacker.blockStunnedBy = blocker;
     attacker.blockStunnedUntil = until;
+}
+
+function showPerfectStun(attacker, now, stunMs) {
+    attacker.perfectStunAt = now;
+    attacker.perfectStunUntil = now + stunMs;
 }
 
 function counterLaunch(scene, blocker, attacker, stunMs, countsAsCounter = true) {
@@ -372,7 +408,7 @@ function protectBlocker(scene, blocker) {
     blocker.invincibleUntil = Math.max(blocker.invincibleUntil ?? 0, scene.time.now + frozenMs + BLOCK.invincibleMs);
 }
 
-export function blocksHit(scene, target, attacker, damage = 0, { minCost = BLOCK.minHitCost, ranged = false, shieldCost = null, deferCounter = false, rebound = false, ability = false, armored = false, repel = null, grind = false, noPerfectBlock = false } = {}) {
+export function blocksHit(scene, target, attacker, damage = 0, { minCost = BLOCK.minHitCost, ranged = false, shieldCost = null, deferCounter = false, rebound = false, ability = false, armored = false, repel = null, grind = false, noPerfectBlock = false, windupPerfectBlock = false } = {}) {
     if (!target?.blocking) return false;
     const now = scene.time.now;
     const baseCost = shieldCost ?? Phaser.Math.Clamp(damage * BLOCK.hitCostScale, minCost, BLOCK.maxHitCost);
@@ -382,15 +418,19 @@ export function blocksHit(scene, target, attacker, damage = 0, { minCost = BLOCK
     } else {
         cost = baseCost;
     }
-    if (noPerfectBlock) cost *= BLOCK.noPerfectCostScale;
+    const perfect = isPerfectBlock(target, now, { noPerfectBlock, windupPerfectBlock });
+    const forcedLate = (noPerfectBlock || windupPerfectBlock) && !perfect;
+    if (forcedLate) cost *= BLOCK.noPerfectCostScale;
+    if (baseCost < 1 && attacker.name) cost *= BLOCK.fighterCostScale;
+    if (perfect) cost = 0;
     target.shield -= cost * blockStyle(target, 'costScale');
     target.shieldHitUntil = now + 80;
     target.lastBlockedHitAt = now;
     if (target.stats) target.stats.blocks += 1;
     let stunMs = blockStunMs(target, now);
-    if (noPerfectBlock) stunMs = blockStyle(target, 'stunFloorMs');
+    if (forcedLate) stunMs = blockStyle(target, 'stunFloorMs');
     const realCounter = !ranged && blockStyle(target, 'counter');
-    const repels = !ranged && !armored && Boolean(repel) && (noPerfectBlock || blockRepels(target, now));
+    const repels = !ranged && !armored && Boolean(repel) && (forcedLate || blockRepels(target, now));
     const counters = !repels && !armored && (realCounter || (!ranged && rebound));
     target.blockLanded = true;
     const away = Math.sign(target.x - attacker.x) || (attacker.lastDir?.x ?? 1);
@@ -402,12 +442,14 @@ export function blocksHit(scene, target, attacker, damage = 0, { minCost = BLOCK
     }
     if (attacker.isUsingSideAbility) attacker.hasHitSideAbility = true;
     if (repels) repel();
-    else if (counters && deferCounter) attacker.pendingCounter = { blocker: target, stunMs };
+    else if (counters && deferCounter) attacker.pendingCounter = { blocker: target, stunMs, perfect };
     else if (counters) counterLaunch(scene, target, attacker, stunMs, realCounter);
     else if (!ranged && !armored) {
         attacker.freezeUntil = Math.max(attacker.freezeUntil ?? 0, now + stunMs);
         markBlockStun(target, attacker, now + stunMs);
     }
+    const stuns = !ranged && !armored && !repels && !(counters && deferCounter);
+    if (perfect && stuns) showPerfectStun(attacker, now, stunMs);
     if (armored && !ranged) {
         attacker.setVelocityX(-away * BLOCK.armoredPush.speed);
         attacker.blockPushUntil = now + BLOCK.armoredPush.ms;
@@ -428,6 +470,7 @@ export function releaseCounter(scene, attacker) {
     attacker.pendingCounter = null;
     if (!pending || !attacker.active || attacker.eliminated) return false;
     counterLaunch(scene, pending.blocker, attacker, pending.stunMs);
+    if (pending.perfect) showPerfectStun(attacker, scene.time.now, pending.stunMs);
     return true;
 }
 

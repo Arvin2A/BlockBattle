@@ -782,13 +782,14 @@ function isOffStage(player, surfaces) {
 
 // The real attackIsElligible check aimed along dir, with no side effects.
 // Invincibility is ignored so the bot still lines up hits on a respawning target.
-function wouldHit(attacker, target, dir, range) {
+function wouldHit(attacker, target, dir, range, hitbox = null) {
     if (target.x === attacker.x && target.y === attacker.y) return false;
     return attackIsElligible(attacker, target, range, {
         direction: dir,
         ignoreCanAttack: true,
         ignoreInvincibility: true,
-        silent: true
+        silent: true,
+        hitbox
     });
 }
 
@@ -805,11 +806,11 @@ function chooseAttackDir(bot, target, range) {
 const UPPERCUT_BOT = { skipVariants: ['SAND'] };
 
 function uppercutLands(bot, target, range) {
-    if (UPPERCUT_BOT.skipVariants.includes(bot.variant) || (bot.combo ?? 0) < comboFinisherAt(bot)) return false;
+    if (bot.uppercutLocked || UPPERCUT_BOT.skipVariants.includes(bot.variant) || (bot.combo ?? 0) < comboFinisherAt(bot)) return false;
     const side = Math.sign(target.x - bot.x) || bot.lastDir.x || 1;
     const radians = UPPERCUT.aimDegrees * Math.PI / 180;
     const aim = { x: side * Math.cos(radians), y: -Math.sin(radians) };
-    return wouldHit(bot, target, aim, range);
+    return wouldHit(bot, target, aim, range, UPPERCUT.hitbox);
 }
 
 function comboRangeDir(bot, target, difficulty) {

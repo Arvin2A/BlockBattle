@@ -830,6 +830,7 @@ function glassFist(api, scene, attacker, victim) {
         stun: null,
         knockback: null,
         hitstun: crackDelay,
+        comboHit: true,
         resetCombo: false,
         sound: null,
         damage: slashDamage,

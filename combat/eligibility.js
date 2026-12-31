@@ -26,6 +26,7 @@ export const DEFAULT_BYPASS_OPTIONS = Object.freeze({
     ignoreWalls: false,
     // A pure check: no flash, no grass cutting, no hitstun bypass. For the bots.
     silent: false,
+    comboHit: false,
     // Aim this way instead of attacker.lastDir, as { x, y }.
     direction: null,
     minDot: null,
@@ -98,6 +99,27 @@ function coneShape(origin, aim, range, minDot) {
     return points;
 }
 
+function stretchedDown(box, distance) {
+    const points = [...box, ...box.map(point => ({ x: point.x, y: point.y + distance }))]
+        .sort((a, b) => a.x - b.x || a.y - b.y);
+    const halfHull = ordered => {
+        const hull = [];
+        for (const point of ordered) {
+            while (hull.length >= 2) {
+                const from = hull[hull.length - 2];
+                const to = hull[hull.length - 1];
+                const turn = (to.x - from.x) * (point.y - from.y) - (to.y - from.y) * (point.x - from.x);
+                if (turn > 0) break;
+                hull.pop();
+            }
+            hull.push(point);
+        }
+        hull.pop();
+        return hull;
+    };
+    return [...halfHull(points), ...halfHull([...points].reverse())];
+}
+
 export function spriteRegion(sprite, region) {
     if (!sprite?.frame) return null;
     const frameWidth = sprite.frame.realWidth;
@@ -138,7 +160,9 @@ export function getHitboxes(attacker, range, options) {
         if (across > 0) acrossMax += across;
         else acrossMin += across;
     }
-    const boxes = [orientedBox(origin, aim, hitbox?.back ?? HITBOX.back, (hitbox?.length ?? range) + (extraLength ?? 0), acrossMin, acrossMax)];
+    let front = orientedBox(origin, aim, hitbox?.back ?? HITBOX.back, (hitbox?.length ?? range) + (extraLength ?? 0), acrossMin, acrossMax);
+    if (hitbox?.stretchDown) front = stretchedDown(front, hitbox.stretchDown);
+    const boxes = [front];
     if (allowTargetBelow) {
         const halfWidth = range * HITBOX.belowHalfWidthScale;
         boxes.push(boxCorners(origin.x - halfWidth, origin.y + HITBOX.belowStart, origin.x + halfWidth, origin.y + range));
@@ -172,12 +196,22 @@ export function boxesOverlap(box, hurtCorners) {
     return axes.every(axis => overlapsOnAxis(axis, box, hurtCorners));
 }
 
-export function punishesBlockStun(attacker, target, direction = null) {
-    if (!target || target.blockStunnedBy !== attacker) return false;
-    if (attacker.scene.time.now >= (target.blockStunnedUntil ?? 0)) return false;
+function aimedToward(attacker, target, direction) {
     const aim = aimOf(attacker, direction);
     if (Math.abs(aim.y) > Math.abs(aim.x)) return true;
     return aim.x * (target.x - attacker.x) > 0;
+}
+
+export function punishesBlockStun(attacker, target, direction = null) {
+    if (!target || target.blockStunnedBy !== attacker) return false;
+    if (attacker.scene.time.now >= (target.blockStunnedUntil ?? 0)) return false;
+    return aimedToward(attacker, target, direction);
+}
+
+export function continuesComboOn(attacker, target, direction = null) {
+    if (!target || target.comboedBy !== attacker || target.comboedId !== attacker.comboId) return false;
+    if (!attacker.combo || !(attacker.comboTimer > 0)) return false;
+    return aimedToward(attacker, target, direction);
 }
 
 function hurtboxInReach(attacker, target, range, options) {
@@ -240,7 +274,8 @@ function checkEligibility(attacker, target, range, bypassOptions) {
     if (!ignoreInvincibility && isInvincible(target)) return false;
     const reach = range + getHeatBonus(attacker, 'rangeBonus');
     const punishes = !options.fixedRange && punishesBlockStun(attacker, target, options.direction);
-    if (!punishes && !hurtboxInReach(attacker, target, reach, options)) return false;
+    const comboed = options.comboHit && continuesComboOn(attacker, target, options.direction);
+    if (!punishes && !comboed && !hurtboxInReach(attacker, target, reach, options)) return false;
     if (!ignoreWalls && isBlockedByWall(attacker, target)) return false;
     const platformsBlock = options.solidPlatforms || standingOnSomething(attacker);
     if (!options.ignorePlatforms && platformsBlock && isBlockedByPlatform(attacker, target)) return false;

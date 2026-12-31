@@ -6,6 +6,8 @@ import { SIDE_ABILITY_POWER } from '../gameSettings.js';
 import { planksLastForever } from '../modifiers.js';
 import { trackGrindHitbox } from '../combat/hitDebug.js';
 import { isGrounded, pinTarget } from '../combat/pin.js';
+import { smackAftermath, smackHitSpec } from '../combat/universalMoves.js';
+import { stopBlock } from '../combat/block.js';
 import { hitFreezeRemaining, isHitFrozen } from '../combat/freezeState.js';
 
 function attackAnim(attacker) {
@@ -384,7 +386,7 @@ function tryRepair(api, scene, player, target, direction, currentTime) {
 
         const repairStrike = () => {
             scene.sound.play("repair");
-            api.pushAttack(scene, player, target, null, { ability: true });
+            api.pushAttack(scene, player, target, null, { ability: true, comboHit: false });
             player.KBmultiplier -= REPAIR_HEAL;
             spawnRepairBox();
         };
@@ -495,6 +497,15 @@ function breakOwnWallsAhead(api, scene, attacker) {
     });
 }
 
+const QUICKSLAM_SQUASH_ARC = { away: 340 };
+
+function quickslamSquash(api, scene, attacker, target) {
+    stopBlock(scene, target);
+    if (!api.landHit(scene, attacker, target, { ability: true, ...smackHitSpec(), unblockable: true })) return false;
+    smackAftermath(scene, target, attacker.quickslamDirX || attacker.lastDir.x || 1, target.body.bottom, QUICKSLAM_SQUASH_ARC);
+    return true;
+}
+
 function quickslamStrike(api, scene, attacker, target, firstCheck) {
     if (attacker.variant !== "SLEDGEHAMMER") return false;
     const blockedBefore = target?.lastBlockedHitAt;
@@ -503,6 +514,7 @@ function quickslamStrike(api, scene, attacker, target, firstCheck) {
     const hit = api.strike(scene, attacker, target, {
         ability: true,
         noPerfectBlock: true,
+        onSmashBlock: victim => quickslamSquash(api, scene, attacker, victim),
         range: 150,
         bypass: { ignoreCanAttack: true, hitbox: { length: 150, width: 100, back: 30 } },
         damage: 0.25 * QUICKSLAM_POWER,
@@ -669,12 +681,11 @@ function quickslam2(api, scene, attacker, target, animKey = 'sledgehammerquicksl
         }
         const hit = api.landHit(scene, attacker, target, {
             ability: true,
-            noPerfectBlock: true,
+            unblockable: true,
             direction: aimAt(attacker, target),
             damage: 0.25 * QUICKSLAM_POWER,
             hitstun: 400,
             hitstunGrowth: false,
-            shieldCost: SHIELD_BREAK_COST,
             hitFreeze: 100,
             sound: 'sledgehammerquickslam',
             knockback: quickslamSpikeDown,

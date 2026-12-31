@@ -367,7 +367,7 @@ function updateVault(scene, player) {
     pole.setPosition(pole.x + vault.velocity.x * dt, pole.y + vault.velocity.y * dt);
     pole.setRotation(pole.rotation - vault.facing * VAULT.returnSpin * scene.game.loop.delta);
 }
-const GRAB_WINDUP_MS = 200;
+const GRAB_WINDUP_MS = 300;
 const GRAB_ANIM_MS = 500;
 const GRAB_ATTACK_LOCK_EXTRA_MS = 600;
 const GRAB_RETRACT_MS = 120;
@@ -437,11 +437,7 @@ function tryGrab(api, scene, attacker, target, direction, currentTime, animKey =
             const grabAnimPlaying = attacker.atk.anims.isPlaying && attacker.atk.anims.currentAnim?.key === animKey;
 
             //canAttack is already off for the windup, so skip that check; the interrupt check covers hitstun.
-            let grabLands = api.attackIsElligible(attacker, target, 200, { ignoreCanAttack: true, ...reach.bypass });
-            if (grabLands && target.blocking) {
-                api.landHit(scene, attacker, target, { ability: true, noPerfectBlock: true, damage: 0.03 });
-                grabLands = false;
-            }
+            const grabLands = api.attackIsElligible(attacker, target, 200, { ignoreCanAttack: true, ...reach.bypass });
             attacker.attackBypassesHitstun = false;
             api.damagePlanksInAttack(attacker, 0.03 * api.getAttackDamageScale(attacker));
             if (grabLands) {

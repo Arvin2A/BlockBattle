@@ -20,8 +20,7 @@ import { isHitFrozen } from './freezeState.js';
 export const SMACK = {
     range: 100,
     backRange: 45,
-    belowTolerance: 33,
-    extraBelow: 50,
+    belowFeet: 40,
     cooldownMs: 1500,
     grabMs: 140,
     slamMs: 80,
@@ -41,6 +40,18 @@ export const SMACK = {
     grip: 10,
     backDegrees: -15,
     lightAttackCancelMs: 65
+};
+
+const HAWK_GRAB = {
+    front: 60,
+    back: 30,
+    above: 40,
+    belowFeet: 40,
+    holdMaxMs: 1500,
+    autoSlamHeight: 50,
+    dropSpeed: 800,
+    dropMaxMs: 4000,
+    recoveryMs: 300
 };
 
 const CLIMB_BUTTONS = ['up', 'left', 'right', 'attack', 'ability', 'misc', 'block'];
@@ -147,27 +158,32 @@ function syncArm(player) {
     if (!inUse && arm.visible && !arm.anims.isPlaying) arm.setVisible(false);
 }
 
-export function canSmackDown(scene, attacker, target) {
+function canStartGrab(scene, attacker) {
     if (!attacker.active) return false;
     if (scene.time.now < (attacker.nextSmackAt ?? 0)) return false;
-    if (!isGrounded(attacker) || attacker.hitstun || attacker.freeze || attacker.isAttacking) return false;
+    if (attacker.hitstun || attacker.freeze || attacker.isAttacking) return false;
     if (isUniversalBusy(attacker) || attacker.activeGrab || attacker.grabbedBy || attacker.isUsingSideAbility) return false;
     if (attackBusy(attacker)) return false;
     return true;
 }
 
+export function canSmackDown(scene, attacker, target) {
+    return isGrounded(attacker) && canStartGrab(scene, attacker);
+}
 function smackFacing(attacker) {
     return Math.sign(attacker.lastDir?.x) || attacker.facingX || 1;
 }
 
 function smackRangeShape(attacker, facing) {
-    const bottom = attacker.body.bottom + SMACK.belowTolerance - attacker.body.height + SMACK.extraBelow;
-    const top = attacker.y - SMACK.range;
-    let left = attacker.x - SMACK.backRange;
-    let right = attacker.x + SMACK.range;
+    let reach = { front: SMACK.range, back: SMACK.backRange, above: SMACK.range, belowFeet: SMACK.belowFeet };
+    if (!isGrounded(attacker)) reach = HAWK_GRAB;
+    const bottom = attacker.body.bottom + reach.belowFeet;
+    const top = attacker.y - reach.above;
+    let left = attacker.x - reach.back;
+    let right = attacker.x + reach.front;
     if (facing < 0) {
-        left = attacker.x - SMACK.range;
-        right = attacker.x + SMACK.backRange;
+        left = attacker.x - reach.front;
+        right = attacker.x + reach.back;
     }
     return [
         { x: left, y: top },
@@ -227,7 +243,82 @@ export function smackDown(scene, attacker, target) {
     playArm(scene, attacker, 'uni-grab', dir);
     return true;
 }
+export function isHawkGrabbing(player) {
+    return Boolean(player.smack?.aerial);
+}
 
+function tryHawkGrab(scene, attacker, target, input) {
+    if (isGrounded(attacker) || attacker.downslamming || !canStartGrab(scene, attacker)) return false;
+    const facing = smackFacing(attacker);
+    if (!smackGrabLands(scene, attacker, target, facing)) return false;
+    consumePress(input, 'down');
+    const dir = Math.sign(target.x - attacker.x) || facing;
+    attacker.smack = { phase: 'windup', aerial: true, target, dir, facing, elapsed: 0 };
+    attacker.canAttack = false;
+    attacker.downslamArmed = false;
+    playArm(scene, attacker, 'uni-grab', dir);
+    return true;
+}
+
+function groundJustBelow(scene, player) {
+    const body = player.body;
+    if (body.velocity.y < 0) return null;
+    return getMapPlatforms(scene)
+        .filter(platform => {
+            const gap = platform.body.top - body.bottom;
+            return body.right > platform.body.left && body.left < platform.body.right &&
+                gap >= -6 && gap <= HAWK_GRAB.autoSlamHeight;
+        })
+        .sort((a, b) => a.body.top - b.body.top)[0] ?? null;
+}
+
+function stepHawkHold(scene, attacker, smack, pressed) {
+    const platform = groundJustBelow(scene, attacker);
+    if (platform || isGrounded(attacker)) {
+        smack.aerial = false;
+        startSmackSlam(scene, attacker, smack, platform);
+        return;
+    }
+    if (pressed || smack.elapsed >= HAWK_GRAB.holdMaxMs) throwHawkGrab(scene, attacker, smack);
+}
+
+function throwHawkGrab(scene, attacker, smack) {
+    const target = smack.target;
+    smack.phase = 'throw';
+    releaseSmack(scene, attacker);
+    attacker.canAttack = false;
+    scene.time.delayedCall(HAWK_GRAB.recoveryMs, () => {
+        if (!attacker.smack && !attacker.isUsingSideAbility) attacker.canAttack = true;
+    });
+    attacker.armFx?.play({ key: 'uni-slam', startFrame: SMACK.grabFrame + 1 }, true);
+    if (attacker.team !== undefined) target.lastHitBy = attacker;
+    target.hawkDrop = { attacker, dir: smack.dir, elapsed: 0, hitAt: target.lastHitAt };
+    target.afterimage = true;
+    target.setVelocity(0, HAWK_GRAB.dropSpeed);
+    scene.sound.play('whoosh');
+}
+
+function stepHawkDrop(scene, player, dt) {
+    const drop = player.hawkDrop;
+    if (!drop) return;
+    drop.elapsed += dt;
+    const stopped = player.eliminated || player.outOfBounds || player.respawnFalling ||
+        player.lastHitAt !== drop.hitAt || drop.elapsed > HAWK_GRAB.dropMaxMs;
+    if (stopped) {
+        player.hawkDrop = null;
+        player.afterimage = false;
+        return;
+    }
+    if (isGrounded(player)) {
+        player.hawkDrop = null;
+        player.afterimage = false;
+        landHit(scene, drop.attacker, player, { ...smackHitSpec(), unblockable: true });
+        smackAftermath(scene, player, drop.dir, player.body.bottom);
+        return;
+    }
+    player.hitstunUntil = Math.max(player.hitstunUntil ?? 0, scene.time.now + 200);
+    player.setVelocity(0, HAWK_GRAB.dropSpeed);
+}
 function grabWithSmack(scene, attacker, smack) {
     const target = smack.target;
     if (target.blocking) stopBlock(scene, target);
@@ -263,9 +354,8 @@ function smackHoldPoint(attacker, target, smack, angleDegrees) {
     return { x, y: y - target.body.height / 2 + SMACK.grip };
 }
 
-function startSmackSlam(scene, attacker, smack) {
+function startSmackSlam(scene, attacker, smack, platform = platformUnder(scene, attacker)) {
     const target = smack.target;
-    const platform = platformUnder(scene, attacker);
     let groundTop;
     if (platform) {
         groundTop = platform.body.top;
@@ -317,7 +407,12 @@ function stepSmack(scene, attacker, dt, input) {
         releaseSmack(scene, attacker);
         return;
     }
-    attacker.setVelocity(0, Math.max(0, attacker.body.velocity.y));
+    const pressed = smackPressed(input);
+    if (smack.aerial) {
+        if (input) consumePress(input, 'down');
+    } else {
+        attacker.setVelocity(0, Math.max(0, attacker.body.velocity.y));
+    }
     smack.elapsed += dt;
 
     if (smack.phase === 'windup') {
@@ -344,6 +439,7 @@ function stepSmack(scene, attacker, dt, input) {
         return;
     }
     target.setVelocity(0, 0);
+    if (smack.aerial) target.setVelocity(attacker.body.velocity.x, attacker.body.velocity.y);
 
     if (smack.phase === 'lift') {
         const t = Phaser.Math.Easing.Quadratic.Out(Math.min(1, smack.elapsed / SMACK.grabMs));
@@ -363,7 +459,8 @@ function stepSmack(scene, attacker, dt, input) {
         attacker.armFx?.setFrame(SMACK.grabFrame);
         const hold = smackHoldPoint(attacker, target, smack, angle);
         target.setPosition(hold.x, hold.y);
-        if (smack.elapsed >= SMACK.holdMaxMs || smackPressed(input)) startSmackSlam(scene, attacker, smack);
+        if (smack.aerial) stepHawkHold(scene, attacker, smack, pressed);
+        else if (smack.elapsed >= SMACK.holdMaxMs || pressed) startSmackSlam(scene, attacker, smack);
         return;
     }
     const slamT = smack.elapsed / SMACK.slamMs;
@@ -809,13 +906,15 @@ export function updateUniversalMoves(scene, player, opponent, input) {
     ensureArm(scene, player);
     const dt = frameDelta(scene, player);
     if (isGrounded(player)) player.ledgeUsed = false;
-
+    stepHawkDrop(scene, player, dt);
     stepSmackArc(scene, player, dt);
     stepSmackWeapon(scene, player);
     if (player.smack) {
         stepSmack(scene, player, dt, input);
     } else if (input?.downPressed && canSmackDown(scene, player, opponent)) {
         smackDown(scene, player, opponent);
+    } else if (input?.downPressed) {
+        tryHawkGrab(scene, player, opponent, input);
     }
 
     if (player.ledge) stepLedge(scene, player, opponent, input, dt);

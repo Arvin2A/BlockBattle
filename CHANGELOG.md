@@ -1,5 +1,37 @@
 # Changelog
 
+## 2026-12-31
+
+### Added
+- HAWK GRAB, a midair SMACK DOWN. Press down in the air with someone very close (60px ahead, 30px behind, 40px above your middle or 40px below your feet) to grab them. You keep your full movement and double jump while holding, but can't attack, block or use abilities. After 1.5 seconds, or when you press attack or down, they're thrown straight down until they hit the ground (3% and the usual small SMACK DOWN bounce) or the blast zone (you get the KO). Getting within 50px of the ground while holding turns it into a normal SMACK DOWN. Getting hit makes you let go. It goes through block and shares SMACK DOWN's 100ms windup and 1.5 second cooldown. With nobody in range, down works like before. CPUs don't use it.
+
+### Changed
+- Once a basic combo hit lands, the rest of that combo's swings (finisher and UPPERCUT included) reach that fighter from any distance until the combo resets, like hits after a perfect block. You still have to swing toward them, and blocking, invincibility, walls and platforms still stop the hit. Air attacks, downward attacks and abilities use their normal range.
+- LONGSWORD's QUICK DRAW can be perfect blocked: block raised within 200ms of the slash landing costs no shield and stuns him (it lands 70ms after he draws). Raised any earlier, the slash still goes straight through. Another LONGSWORD's SWORD GUARD only counters it with a perfect block.
+- SMACK DOWN on the ground grabs people up to 40px below your feet (was about 31px).
+- GUNMAN's charged burst locks on when its first shot lands. He turns the gun toward that fighter for every shot after it (up to 5 in a full burst), and the beam goes straight to them. Walls and platforms still stop the shots. Each shot launches the same way as the first. If the first shot misses or gets blocked, the rest fire straight like before.
+- Every shot after the first in GUNMAN's charged burst does 5% (was 10%), so a full burst does 30%.
+
+## 2026-12-30
+
+### Added
+- Stars circle over an attacker's head while they're stunned by a perfect block. They last as long as the stun and stop early if the attacker gets hit.
+
+### Changed
+- The phone thumbstick's base follows your thumb when it slides past the edge (up to 110px each way), and goes back when you let go. Switching from left to right takes a shorter drag.
+- The thumbstick's directions are more even: straight up and down are 55 degrees each (were about 41), left and right 53 (were about 67), and diagonals are still 36.
+- Every fighter's hits cost 1.3x more shield when blocked, grinding hits included. Moves that already break a full shield in one hit (like SLEDGEHAMMER's big swing) cost the same, so their shield break stun isn't longer. SNOWY's cannonballs cost the same.
+- LONGSWORD's shield is the same as everyone else's. Holding block and blocking hits cost him 1.5x more shield before, and it refilled 1.5x faster (now 0.167 per second, was 0.25).
+- Perfect blocks (block raised within 200ms of the hit) cost no shield, projectiles and shield-breaking hits included. Holding block still drains it. LONGSWORD still counters regular melee hits however long he's held block, but it's only free within the same 200ms.
+- Moves with a timed windup that couldn't be perfect blocked now can be, if block is raised within 85ms of the hit: LONGSWORD's LUNGE and DOUBLE LUNGE, DEMOLITIONIST's slams, LANDSCAPER's UP REAP and LAWNMOWER's ram (free to block, but he still isn't stunned). Raised any earlier, they work like before: late block and 1.5x shield. HOOKER's fling, TRAPPER's net, PLOW's blocked explosion, GLASS FIST and the dust devil toss still can't be perfect blocked.
+- GUNMAN's explosion shot has no knockback cap anymore. Its sideways knockback was already uncapped, but the lift on a sideways shot stopped at 500. Charged bursts keep their own 400 cap.
+- UPPERCUT's hitbox stretches 100px further down, so it lands on anyone in front of you or a bit below you instead of only up and ahead. CPUs know about the bigger hitbox. GUNMAN's upward GUN SMACK is unchanged.
+- After landing an UPPERCUT, a combo started within 400ms of recovering from it can't end in another one. Aiming up on its last hit does the normal forward finisher.
+- LONGSWORD's QUICK DRAW goes through block completely: no late block, perfect block or counter. SHEATHE's light shove can still be blocked.
+- HOOKER's grab goes through block, and its windup is 300ms (was 200ms), for side, up and down.
+- QUICKSLAM's second slam goes through block.
+- Blocking QUICKSLAM's first slam squashes you flat again: you're knocked out of your block and take the smack down effect (3%), bounced 100px further than a normal SMACK DOWN so SLEDGEHAMMER can't catch you with a swing, with no follow-up slam. It costs no shield, so it can't break it. LONGSWORD's SWORD GUARD still stops it and shoves SLEDGEHAMMER away.
+
 ## 2026-12-29
 
 ### Changed
